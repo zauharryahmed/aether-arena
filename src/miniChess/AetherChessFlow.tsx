@@ -472,11 +472,11 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
 
   // Mode Select Screen (Default entry after Login)
   return (
-    <div className="painted-world-bg safe-pad-page fixed inset-0 h-dvh w-screen overflow-y-auto ssm-scroll flex flex-col">
-      <div className="relative z-10 w-full max-w-3xl mx-auto my-auto flex flex-col gap-3.5 sm:gap-4">
+    <div className="painted-world-bg fixed inset-0 h-dvh w-screen overflow-hidden flex flex-col px-3 sm:px-5 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))]">
+      <div className="relative z-10 w-full max-w-3xl mx-auto flex-1 min-h-0 flex flex-col justify-between sm:justify-center gap-2 sm:gap-4 [@media(max-height:520px)]:justify-between [@media(max-height:520px)]:gap-2">
         {/* Clean Single-Row Top Bar */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-xs font-semibold text-[#f3ead9] truncate">
+        <div className="flex items-center justify-between gap-2 shrink-0 pt-0.5">
+          <div className="text-[11px] sm:text-xs font-semibold text-[#f3ead9] truncate">
             <span>{currentUser.displayName}</span>
             <span className="mx-1.5 opacity-55">·</span>
             <span className="tabular-nums opacity-90">
@@ -488,7 +488,8 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
             <button
               type="button"
               onClick={onToggleLanguage}
-              className="painted-btn-secondary h-8 px-2.5 rounded-lg inline-flex items-center gap-1 text-xs font-bold cursor-pointer"
+              className="painted-btn-secondary h-8 px-2 sm:px-2.5 rounded-lg inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold cursor-pointer"
+              aria-label="Ganti bahasa"
             >
               <Globe className="w-3.5 h-3.5" />
               <span>{language.toUpperCase()}</span>
@@ -511,79 +512,99 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
             <button
               type="button"
               onClick={onLogout}
-              className="painted-btn-secondary h-8 px-2.5 rounded-lg inline-flex items-center gap-1 text-xs font-bold text-red-800 cursor-pointer whitespace-nowrap"
+              className="painted-btn-secondary h-8 px-2 sm:px-2.5 rounded-lg inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-red-800 cursor-pointer whitespace-nowrap"
+              aria-label="Logout"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Logout</span>
+              <span className="hidden sm:inline">Logout</span>
             </button>
           </div>
         </div>
 
-        {/* Hero Title Card */}
-        <div className="painted-card rounded-2xl p-5 sm:p-6 text-center space-y-2">
-          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#0f766e]/12 border-2 border-[#2b221a] text-[#0f766e] flex items-center justify-center mx-auto shadow-xs">
-            <MiniChessLogoIcon className="w-7 h-7 sm:w-8 sm:h-8" />
-          </div>
-          <h1 className="font-display text-2xl sm:text-4xl font-black text-[#211b16] tracking-tight">
-            {mc.modeTitle}
-          </h1>
-          <p className="text-xs sm:text-sm text-[#5a4e42] max-w-lg mx-auto leading-relaxed">
-            {mc.modeSubtitle}
-          </p>
-        </div>
-
-        {/* Mode Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-          <div className="painted-card rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="w-10 h-10 rounded-xl bg-teal-700/12 border border-[#2b221a]/40 text-[#0f766e] flex items-center justify-center">
-                <Bot className="w-5 h-5" />
-              </div>
-              <span className="text-[11px] font-bold text-[#0f766e]">
-                {mc.modeVsBotBadge}
-              </span>
+        {/* Center Content Group (No Scroll on Mobile Portrait & Landscape) */}
+        <div className="flex-1 min-h-0 flex flex-col justify-center gap-2.5 sm:gap-4 [@media(max-height:520px)]:gap-2">
+          {/* Compact Hero Title Card */}
+          <div className="painted-card rounded-2xl p-3 sm:p-6 [@media(max-height:520px)]:p-2.5 shrink-0 flex flex-row sm:flex-col [@media(max-height:520px)]:flex-row items-center gap-3 sm:gap-2 [@media(max-height:520px)]:gap-3 text-left sm:text-center [@media(max-height:520px)]:text-left">
+            <div className="w-11 h-11 sm:w-14 sm:h-14 [@media(max-height:520px)]:w-10 [@media(max-height:520px)]:h-10 shrink-0 rounded-xl sm:rounded-2xl bg-[#0f766e]/12 border-2 border-[#2b221a] text-[#0f766e] flex items-center justify-center shadow-xs">
+              <MiniChessLogoIcon className="w-6 h-6 sm:w-8 sm:h-8 [@media(max-height:520px)]:w-5 [@media(max-height:520px)]:h-5" />
             </div>
-            <div>
-              <h2 className="font-display text-lg font-black text-[#211b16]">
-                {mc.modeVsBotTitle}
-              </h2>
-              <p className="text-xs text-[#5a4e42] mt-1 leading-relaxed">
-                {mc.modeVsBotDesc}
+            <div className="min-w-0 flex-1 sm:flex-initial [@media(max-height:520px)]:flex-1">
+              <h1 className="font-display text-lg sm:text-4xl [@media(max-height:520px)]:text-xl font-black text-[#211b16] tracking-tight leading-tight truncate">
+                {mc.modeTitle}
+              </h1>
+              <p className="text-[11px] sm:text-sm [@media(max-height:520px)]:text-[11px] text-[#5a4e42] max-w-lg sm:mx-auto [@media(max-height:520px)]:mx-0 leading-snug sm:leading-relaxed [@media(max-height:520px)]:leading-snug line-clamp-2 sm:line-clamp-none [@media(max-height:520px)]:line-clamp-1 mt-0.5 sm:mt-1 [@media(max-height:520px)]:mt-0">
+                {mc.modeSubtitle}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleOpenVsBot}
-              className="painted-btn-primary mt-auto w-full h-10 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer"
-            >
-              {mc.enterGameBtn}
-            </button>
           </div>
 
-          <div className="painted-card rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="w-10 h-10 rounded-xl bg-amber-600/15 border border-[#2b221a]/40 text-amber-800 flex items-center justify-center">
-                <Users className="w-5 h-5" />
+          {/* Mode Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 landscape:grid-cols-2 gap-2.5 sm:gap-4 [@media(max-height:520px)]:gap-2.5 shrink-0">
+            <div className="painted-card rounded-2xl p-3 sm:p-5 [@media(max-height:520px)]:p-3 flex flex-col gap-2 sm:gap-3 [@media(max-height:520px)]:gap-2">
+              <div className="flex items-center gap-2.5 sm:flex-col sm:items-stretch sm:gap-2 [@media(max-height:520px)]:flex-row [@media(max-height:520px)]:items-center [@media(max-height:520px)]:gap-2.5">
+                <div className="flex items-center justify-between gap-2 shrink-0">
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 [@media(max-height:520px)]:w-9 [@media(max-height:520px)]:h-9 rounded-xl bg-teal-700/12 border border-[#2b221a]/40 text-[#0f766e] flex items-center justify-center">
+                    <Bot className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
+                  </div>
+                  <span className="hidden sm:inline [@media(max-height:520px)]:hidden text-[11px] font-bold text-[#0f766e]">
+                    {mc.modeVsBotBadge}
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2 className="font-display text-base sm:text-lg [@media(max-height:520px)]:text-base font-black text-[#211b16] leading-tight truncate">
+                      {mc.modeVsBotTitle}
+                    </h2>
+                    <span className="sm:hidden [@media(max-height:520px)]:inline text-[10px] font-bold text-[#0f766e] shrink-0">
+                      {mc.modeVsBotBadge}
+                    </span>
+                  </div>
+                  <p className="text-[11px] sm:text-xs [@media(max-height:520px)]:text-[11px] text-[#5a4e42] mt-0.5 sm:mt-1 [@media(max-height:520px)]:mt-0.5 leading-snug sm:leading-relaxed [@media(max-height:520px)]:leading-snug line-clamp-2 sm:line-clamp-none [@media(max-height:520px)]:line-clamp-2">
+                    {mc.modeVsBotDesc}
+                  </p>
+                </div>
               </div>
-              <span className="text-[11px] font-bold text-amber-800">
-                {mc.modeVsFriendBadge}
-              </span>
+              <button
+                type="button"
+                onClick={handleOpenVsBot}
+                className="painted-btn-primary mt-auto w-full h-9 sm:h-10 [@media(max-height:520px)]:h-9 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer"
+              >
+                {mc.enterGameBtn}
+              </button>
             </div>
-            <div>
-              <h2 className="font-display text-lg font-black text-[#211b16]">
-                {mc.modeVsFriendTitle}
-              </h2>
-              <p className="text-xs text-[#5a4e42] mt-1 leading-relaxed">
-                {mc.modeVsFriendDesc}
-              </p>
+
+            <div className="painted-card rounded-2xl p-3 sm:p-5 [@media(max-height:520px)]:p-3 flex flex-col gap-2 sm:gap-3 [@media(max-height:520px)]:gap-2">
+              <div className="flex items-center gap-2.5 sm:flex-col sm:items-stretch sm:gap-2 [@media(max-height:520px)]:flex-row [@media(max-height:520px)]:items-center [@media(max-height:520px)]:gap-2.5">
+                <div className="flex items-center justify-between gap-2 shrink-0">
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 [@media(max-height:520px)]:w-9 [@media(max-height:520px)]:h-9 rounded-xl bg-amber-600/15 border border-[#2b221a]/40 text-amber-800 flex items-center justify-center">
+                    <Users className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
+                  </div>
+                  <span className="hidden sm:inline [@media(max-height:520px)]:hidden text-[11px] font-bold text-amber-800">
+                    {mc.modeVsFriendBadge}
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2 className="font-display text-base sm:text-lg [@media(max-height:520px)]:text-base font-black text-[#211b16] leading-tight truncate">
+                      {mc.modeVsFriendTitle}
+                    </h2>
+                    <span className="sm:hidden [@media(max-height:520px)]:inline text-[10px] font-bold text-amber-800 shrink-0">
+                      {mc.modeVsFriendBadge}
+                    </span>
+                  </div>
+                  <p className="text-[11px] sm:text-xs [@media(max-height:520px)]:text-[11px] text-[#5a4e42] mt-0.5 sm:mt-1 [@media(max-height:520px)]:mt-0.5 leading-snug sm:leading-relaxed [@media(max-height:520px)]:leading-snug line-clamp-2 sm:line-clamp-none [@media(max-height:520px)]:line-clamp-2">
+                    {mc.modeVsFriendDesc}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleOpenVsFriend}
+                className="painted-btn-secondary mt-auto w-full h-9 sm:h-10 [@media(max-height:520px)]:h-9 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer"
+              >
+                {mc.enterGameBtn}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={handleOpenVsFriend}
-              className="painted-btn-secondary mt-auto w-full h-10 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer"
-            >
-              {mc.enterGameBtn}
-            </button>
           </div>
         </div>
       </div>
