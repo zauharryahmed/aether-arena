@@ -2768,14 +2768,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             })()}
 
           {/* Bottom Floating Row: Bench (Center) & Collapsible Shop Dock (Right) */}
-          <div className="flex items-end justify-between gap-1.5">
-            {/* Left subtle balance spacer on desktop so bench stays nicely centered */}
-            <div className="hidden xl:block w-[162px] shrink-0" />
+          <div className="flex flex-col items-center sm:flex-row sm:items-end gap-1.5">
+            {/* Symmetric left spacer so bench stays centered on sm+/desktop */}
+            <div className="hidden sm:block sm:flex-1 sm:min-w-0" />
 
             {/* Floating 6-Slot Bench */}
             <div
               data-mc-drop-bench-bar="1"
-              className={`pointer-events-auto flex-1 max-w-[380px] sm:max-w-[430px] lg:max-w-[480px] grid grid-cols-6 gap-1 rounded-xl border p-1 shadow-xl transition-colors ${
+              className={`pointer-events-auto w-full max-w-[380px] sm:w-[320px] md:w-[380px] lg:w-[460px] shrink grid grid-cols-6 gap-1 rounded-xl border p-1 shadow-xl transition-colors ${
                 board3DDrag?.benchIndex !== null && board3DDrag !== null
                   ? 'bg-emerald-950/88 border-emerald-400 ring-2 ring-emerald-400/75'
                   : 'bg-[#1a1510]/74 border-[#c8a97e]/40'
@@ -2859,8 +2859,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               })}
             </div>
 
-            {/* Bottom-Right Collapsible Floating Shop Dock */}
-            <div className="pointer-events-auto shrink-0 flex flex-col gap-1 rounded-xl bg-[#1a1510]/86 border border-[#c8a97e]/55 p-1.5 text-[#f7f0e2] shadow-2xl">
+            {/* Bottom-Right Collapsible Floating Shop Dock (wrapped in flex-1 to keep bench centered) */}
+            <div className="w-full sm:w-auto sm:flex-1 sm:min-w-0 flex justify-center sm:justify-end">
+              <div className="pointer-events-auto shrink-0 flex flex-col gap-1 rounded-xl bg-[#1a1510]/86 border border-[#c8a97e]/55 p-1.5 text-[#f7f0e2] shadow-2xl">
               {isShopCollapsed ? (
                 <div className="flex items-center gap-1">
                   <div
@@ -3038,6 +3039,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   </div>
                 </div>
               )}
+              </div>
             </div>
           </div>
         </div>

@@ -945,6 +945,14 @@ export function createBattleUnitsFromTeam(
       if (asnCount >= 4) dodgeChance += 0.16;
     }
 
+    const summonerCount = factions.summoner ?? 0;
+    const summonerTier =
+      heroHasFaction(def, 'summoner') && summonerCount >= 2
+        ? summonerCount >= 3
+          ? 3
+          : 2
+        : 0;
+
     const totalSpeedBonus = safeCreep.atkSpeedPct + cmdFx.atkSpeedPct;
     const adjustedCd = Math.max(1, Math.round(cd / (1 + totalSpeedBonus)));
     const maxHp = Math.round((def.baseHp * starMult.hp + flatHp) * (1 + hpPct));
@@ -976,6 +984,8 @@ export function createBattleUnitsFromTeam(
       healPowerPct,
       aoeSplashRatio,
       skillDmgPct,
+      summonerTier,
+      basicAttackCounter: 0,
       targetPriority,
       customFactions: getHeroFactions(def),
       customRoles: getHeroRoles(def),
@@ -1535,75 +1545,6 @@ export function stepBattleTick(
           text: `+${heal}`,
           tone: 'heal',
         });
-      } else if (kit.effectKind === 'summon' && kit.summonKind) {
-        const summonKind = kit.summonKind;
-        const baseSummonHp = Math.round(def.baseHp * 0.45);
-        const baseSummonAtk = Math.round(def.baseAtk * 0.65);
-
-        const sameOneStar = [...units, ...spawnedUnits].filter(
-          (m) =>
-            m.team === unit.team &&
-            m.isSummonedMinion &&
-            m.specialKind === summonKind &&
-            m.star === 1 &&
-            m.currentHp > 0
-        );
-
-        if (sameOneStar.length >= 2) {
-          // 3rd identical small monster summoned: auto-merge into 1× 2-star minion
-          const keeper = sameOneStar[0];
-          const sacrifice = sameOneStar[1];
-          const star2Mult = getStarMultiplier(2);
-
-          sacrifice.currentHp = 0;
-          const spIdx = spawnedUnits.findIndex((m) => m.uid === sacrifice.uid);
-          if (spIdx >= 0) {
-            spawnedUnits.splice(spIdx, 1);
-          }
-
-          keeper.star = 2;
-          keeper.maxHp = Math.round(baseSummonHp * star2Mult.hp);
-          keeper.currentHp = keeper.maxHp;
-          keeper.atk = Math.round(baseSummonAtk * star2Mult.atk);
-          keeper.isHitFlash = true;
-
-          sfxEvents.push('merge');
-          popups.push({
-            id: `pop_${tickNum}_${createUnitUid('mg')}`,
-            row: keeper.row,
-            col: keeper.col,
-            text: '★★ MERGE!',
-            tone: 'arcane',
-          });
-        } else {
-          const spot = findEmptySpawnCell([...units, ...spawnedUnits], unit);
-          if (spot) {
-            spawnedUnits.push({
-              uid: createUnitUid('sum'),
-              heroId: unit.heroId,
-              team: unit.team,
-              star: 1,
-              row: spot.row,
-              col: spot.col,
-              maxHp: baseSummonHp,
-              currentHp: baseSummonHp,
-              shield: 0,
-              atk: baseSummonAtk,
-              range: summonKind === 'summon_beetle' ? 1 : 2,
-              attackCooldownTicks: 2,
-              cooldownLeft: 0,
-              mana: 0,
-              manaMax: 999,
-              dodgeChance: 0.05,
-              dmgReduction: 0,
-              critChance: 0.08,
-              lifesteal: 0,
-              specialKind: summonKind,
-              isSummonedMinion: true,
-              targetPriority: unit.targetPriority ?? 'nearest',
-            });
-          }
-        }
       }
 
       const isAoe = Boolean(kit.isAoe || kit.effectKind === 'aoe');
@@ -1661,6 +1602,111 @@ export function stepBattleTick(
               ? '#10B981'
               : '#EF4444',
       });
+
+      // Summoner trigger: every 4 basic attacks when >= 2 Summoner synergy is active
+      if (
+        !unit.isSummonedMinion &&
+        def?.combatKit.effectKind === 'summon' &&
+        def.combatKit.summonKind &&
+        (unit.summonerTier ?? 0) >= 2
+      ) {
+        const nextHits = (unit.basicAttackCounter ?? 0) + 1;
+        if (nextHits >= 4) {
+          unit.basicAttackCounter = 0;
+          const summonKind = def.combatKit.summonKind;
+          const spawnStar: StarLevel = (unit.summonerTier ?? 0) >= 3 ? 2 : 1;
+          const starMult = getStarMultiplier(spawnStar);
+          const baseSummonHp = Math.round(def.baseHp * 0.45);
+          const baseSummonAtk = Math.round(def.baseAtk * 0.65);
+
+          const sameOneStar =
+            spawnStar === 1
+              ? [...units, ...spawnedUnits].filter(
+                  (m) =>
+                    m.team === unit.team &&
+                    m.isSummonedMinion &&
+                    m.specialKind === summonKind &&
+                    m.star === 1 &&
+                    m.currentHp > 0
+                )
+              : [];
+
+          if (spawnStar === 1 && sameOneStar.length >= 2) {
+            // 3rd identical 1-star small monster summoned: auto-merge into 1× 2-star minion
+            const keeper = sameOneStar[0];
+            const sacrifice = sameOneStar[1];
+            const star2Mult = getStarMultiplier(2);
+
+            sacrifice.currentHp = 0;
+            const spIdx = spawnedUnits.findIndex((m) => m.uid === sacrifice.uid);
+            if (spIdx >= 0) {
+              spawnedUnits.splice(spIdx, 1);
+            }
+
+            keeper.star = 2;
+            keeper.maxHp = Math.round(baseSummonHp * star2Mult.hp);
+            keeper.currentHp = keeper.maxHp;
+            keeper.atk = Math.round(baseSummonAtk * star2Mult.atk);
+            keeper.isHitFlash = true;
+
+            sfxEvents.push('merge');
+            popups.push({
+              id: `pop_${tickNum}_${createUnitUid('mg')}`,
+              row: keeper.row,
+              col: keeper.col,
+              text: '★★ MERGE!',
+              tone: 'arcane',
+            });
+          } else {
+            const spot = findEmptySpawnCell([...units, ...spawnedUnits], unit);
+            if (spot) {
+              spawnedUnits.push({
+                uid: createUnitUid('sum'),
+                heroId: unit.heroId,
+                team: unit.team,
+                star: spawnStar,
+                row: spot.row,
+                col: spot.col,
+                maxHp: Math.round(baseSummonHp * starMult.hp),
+                currentHp: Math.round(baseSummonHp * starMult.hp),
+                shield: 0,
+                atk: Math.round(baseSummonAtk * starMult.atk),
+                range: summonKind === 'summon_beetle' ? 1 : 2,
+                attackCooldownTicks: 2,
+                cooldownLeft: 0,
+                mana: 0,
+                manaMax: 999,
+                dodgeChance: 0.05,
+                dmgReduction: 0,
+                critChance: 0.08,
+                lifesteal: 0,
+                specialKind: summonKind,
+                isSummonedMinion: true,
+                targetPriority: unit.targetPriority ?? 'nearest',
+              });
+              sfxEvents.push('skill');
+              effects.push({
+                id: `fx_${tickNum}_${createUnitUid('sm')}`,
+                kind: 'skill',
+                fromRow: unit.row,
+                fromCol: unit.col,
+                toRow: spot.row,
+                toCol: spot.col,
+                accentHex: def.accentHex,
+              });
+              popups.push({
+                id: `pop_${tickNum}_${createUnitUid('smn')}`,
+                row: spot.row,
+                col: spot.col,
+                text: spawnStar >= 2 ? '+SUMMON ★★' : '+SUMMON ★',
+                tone: 'arcane',
+              });
+            }
+          }
+        } else {
+          unit.basicAttackCounter = nextHits;
+        }
+      }
     }
 
     unit.cooldownLeft = unit.attackCooldownTicks;

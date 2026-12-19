@@ -340,22 +340,22 @@ const ChessBoard3DInner: React.FC<
     scene.environment = initialLow && !isSoftwareGl ? null : envTarget.texture;
     pmremGenerator.dispose();
 
-    // Safe-area aware perspective camera tuned for full-bleed viewport & short landscape phones
+    // Safe-area aware tactical perspective camera (~61° pitch) so crowded battles remain clearly separated per tile
     const camera = new THREE.PerspectiveCamera(37, width / height, 0.1, 70);
     const fitCamera = (w: number, h: number) => {
       const safeW = Math.max(1, w);
       const safeH = Math.max(1, h);
       const aspect = Math.max(0.55, safeW / safeH);
       const isShortLandscape = safeH < 500 && aspect >= 1.35;
-      // Keep all 6 rows cleanly framed between slim top HUD and floating bottom bench
-      const portraitZoom = aspect < 1 ? Math.min(1.58, 1.05 / aspect) : 1.0;
-      const shortLandZoom = isShortLandscape ? 1.16 : 1.0;
+      // Keep all 6 rows cleanly framed between slim top HUD and centered bottom bench
+      const portraitZoom = aspect < 1 ? Math.min(1.62, 1.08 / aspect) : 1.0;
+      const shortLandZoom = isShortLandscape ? 1.18 : 1.0;
       const wideFit = aspect > 1.8 ? 1.06 : 1.0;
       const zoom = portraitZoom * shortLandZoom * wideFit;
       camera.aspect = safeW / safeH;
-      camera.position.set(0, 6.9 * zoom, 8.1 * zoom);
+      camera.position.set(0, 9.5 * zoom, 5.7 * zoom);
       // Shift look target slightly toward player bench side so board clears the bottom bench
-      camera.lookAt(0, -0.18, isShortLandscape ? 0.65 : 0.48);
+      camera.lookAt(0, -0.1, isShortLandscape ? 0.46 : 0.34);
       camera.updateProjectionMatrix();
     };
     fitCamera(width, height);
@@ -762,10 +762,10 @@ const ChessBoard3DInner: React.FC<
         const el = unitHudRefs.current.get(entry.spec.uid);
         if (!el) return;
         const headHeight = entry.spec.specialKind === 'creep_boss'
-          ? 1.48
+          ? 1.32
           : entry.spec.specialKind === 'archer_tower'
-            ? 1.42
-            : 1.18 * (entry.spec.star === 3 ? 1.16 : entry.spec.star === 2 ? 1.06 : entry.spec.isSummonedMinion ? 0.84 : 1);
+            ? 1.26
+            : 1.04 * (entry.spec.star === 3 ? 1.14 : entry.spec.star === 2 ? 1.05 : entry.spec.isSummonedMinion ? 0.82 : 1);
         _projVec.set(entry.curX, headHeight, entry.curZ);
         _projVec.project(camera);
         if (_projVec.z < -1 || _projVec.z > 1) {

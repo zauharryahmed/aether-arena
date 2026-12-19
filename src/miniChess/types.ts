@@ -207,6 +207,8 @@ export interface BattleUnit {
   isBoss?: boolean;
   isSummonedMinion?: boolean;
   targetPriority?: TargetPriorityMode;
+  summonerTier?: number;
+  basicAttackCounter?: number;
   hasSummoned?: boolean;
 }
 
