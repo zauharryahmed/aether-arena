@@ -102,7 +102,7 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
       return;
     }
 
-    setEnterCountdownSec(3);
+    setEnterCountdownSec(10);
     setScreenMode('entering');
     timerRef.current = window.setInterval(() => {
       setEnterCountdownSec((prev) => {
@@ -295,35 +295,37 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
   if (screenMode === 'entering') {
     const selectedCmd = COMMANDER_BY_ID[selectedCommanderId];
     return (
-      <div className="painted-world-bg safe-pad-page fixed inset-0 h-dvh w-screen flex items-center justify-center overflow-y-auto">
-        <div className="relative z-10 painted-card w-full max-w-md rounded-2xl p-5 sm:p-6 text-center space-y-4">
-          <p className="text-xs font-bold tracking-wider uppercase text-[#0f766e]">
+      <div className="painted-world-bg fixed inset-0 h-dvh w-screen flex items-center justify-center overflow-hidden px-3 sm:px-5 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))]">
+        <div className="relative z-10 painted-card w-full max-w-md rounded-2xl p-4 sm:p-6 [@media(max-height:520px)]:p-3 text-center space-y-3 sm:space-y-4 [@media(max-height:520px)]:space-y-2">
+          <p className="text-[11px] sm:text-xs font-bold tracking-wider uppercase text-[#0f766e]">
             {mc.commanderEnteringTitle}
           </p>
 
           <div className="flex items-center justify-center gap-3">
-            <CommanderVectorIcon commanderId={selectedCommanderId} size={52} />
-            <div className="text-left">
-              <p className="font-display text-lg font-black text-[#211b16]">
+            <div className="shrink-0 w-11 h-11 sm:w-13 sm:h-13 [@media(max-height:520px)]:w-10 [@media(max-height:520px)]:h-10 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full">
+              <CommanderVectorIcon commanderId={selectedCommanderId} size={52} />
+            </div>
+            <div className="text-left min-w-0">
+              <p className="font-display text-base sm:text-lg font-black text-[#211b16] leading-tight">
                 {selectedCmd.name}
               </p>
               <p className={`text-xs font-bold ${selectedCmd.textAccentClass}`}>
                 {language === 'en' ? selectedCmd.skillNameEn : selectedCmd.skillName}
               </p>
-              <p className="text-xs text-[#5a4e42]">
+              <p className="text-[11px] sm:text-xs text-[#5a4e42] line-clamp-2">
                 {language === 'en' ? selectedCmd.shortDescEn : selectedCmd.shortDesc}
               </p>
             </div>
           </div>
 
-          <div className="painted-panel rounded-xl p-4 space-y-2">
-            <div className="w-12 h-12 rounded-full bg-[#0f766e] text-white border-2 border-[#211b16] flex items-center justify-center mx-auto text-lg font-extrabold tabular-nums">
+          <div className="painted-panel rounded-xl p-3 sm:p-4 [@media(max-height:520px)]:p-2.5 space-y-1.5 sm:space-y-2">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 [@media(max-height:520px)]:w-9 [@media(max-height:520px)]:h-9 rounded-full bg-[#0f766e] text-white border-2 border-[#211b16] flex items-center justify-center mx-auto text-base sm:text-lg font-extrabold tabular-nums">
               {enterCountdownSec ?? 0}
             </div>
             <p className="text-xs font-bold text-[#0b4f4a]">
               {mc.enterArenaCountdown.replace('{sec}', String(enterCountdownSec ?? 0))}
             </p>
-            <p className="text-[11px] text-[#5a4e42]">
+            <p className="text-[11px] text-[#5a4e42] line-clamp-2">
               {mc.commanderEnteringSub.replace('{name}', selectedCmd.name)}
             </p>
           </div>
@@ -335,14 +337,14 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                 clearTimers();
                 setScreenMode('commander_select');
               }}
-              className="painted-btn-secondary flex-1 h-10 rounded-xl text-xs font-bold cursor-pointer"
+              className="painted-btn-secondary flex-1 h-9 sm:h-10 rounded-xl text-xs font-bold cursor-pointer"
             >
               {mc.commanderCancelEnterBtn}
             </button>
             <button
               type="button"
               onClick={handleStartNow}
-              className="painted-btn-primary flex-1 h-10 rounded-xl text-xs font-extrabold cursor-pointer"
+              className="painted-btn-primary flex-1 h-9 sm:h-10 rounded-xl text-xs font-extrabold cursor-pointer"
             >
               {mc.commanderStartNowBtn}
             </button>
@@ -373,8 +375,8 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
     ];
 
     return (
-      <div className="painted-world-bg safe-pad-page fixed inset-0 h-dvh w-screen overflow-y-auto ssm-scroll flex items-center justify-center">
-        <div className="relative z-10 painted-card w-full max-w-2xl rounded-2xl p-4 sm:p-5 space-y-3.5">
+      <div className="painted-world-bg fixed inset-0 h-dvh w-screen overflow-hidden flex items-center justify-center px-3 sm:px-5 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))]">
+        <div className="relative z-10 painted-card w-full max-w-2xl rounded-2xl p-3 sm:p-5 [@media(max-height:520px)]:p-3 space-y-2 sm:space-y-3.5 [@media(max-height:520px)]:space-y-2">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -382,28 +384,28 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                 clearTimers();
                 setScreenMode('mode_select');
               }}
-              className="painted-btn-secondary h-9 px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+              className="painted-btn-secondary h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg sm:rounded-xl inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-bold cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>{mc.waitingCancelBtn}</span>
             </button>
-            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0b4f4a] tabular-nums">
-              <Clock className="w-4 h-4 text-[#0f766e]" />
+            <div className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold text-[#0b4f4a] tabular-nums">
+              <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#0f766e]" />
               <span>{mc.waitingCountdown.replace('{sec}', String(waitingSecLeft))}</span>
             </div>
           </div>
 
           <div>
-            <h3 className="font-display text-lg font-black text-[#211b16]">
+            <h3 className="font-display text-base sm:text-lg font-black text-[#211b16] leading-tight">
               {mc.waitingTitle}
             </h3>
-            <p className="text-xs text-[#5a4e42]">
+            <p className="text-[11px] sm:text-xs text-[#5a4e42] line-clamp-1">
               {mc.waitingSubtitle.replace('{count}', String(MINI_CHESS_MAX_PLAYERS))}
             </p>
           </div>
 
           {/* Quick Commander Switcher */}
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 landscape:grid-cols-4 gap-1.5">
             {COMMANDERS.map((cmd) => {
               const active = cmd.id === selectedCommanderId;
               return (
@@ -411,7 +413,7 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                   key={cmd.id}
                   type="button"
                   onClick={() => setSelectedCommanderId(cmd.id)}
-                  className={`rounded-xl border-2 px-2 py-1.5 flex items-center gap-1.5 min-w-0 text-left cursor-pointer transition-all ${
+                  className={`rounded-xl border-2 px-2 py-1 sm:py-1.5 flex items-center gap-1.5 min-w-0 text-left cursor-pointer transition-all ${
                     active
                       ? `${cmd.bgTintClass} border-[#211b16] shadow-xs`
                       : 'bg-[#f8f1e4] border-[#cbb797] hover:border-[#211b16]'
@@ -419,10 +421,10 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                 >
                   <CommanderVectorIcon commanderId={cmd.id} size={22} />
                   <div className="min-w-0">
-                    <p className="text-[11px] font-extrabold text-[#211b16] truncate leading-tight">
+                    <p className="text-[10.5px] sm:text-[11px] font-extrabold text-[#211b16] truncate leading-tight">
                       {cmd.name}
                     </p>
-                    <p className={`text-[9.5px] font-bold truncate leading-tight ${cmd.textAccentClass}`}>
+                    <p className={`text-[9px] sm:text-[9.5px] font-bold truncate leading-tight ${cmd.textAccentClass}`}>
                       {language === 'en' ? cmd.roleTagEn : cmd.roleTag}
                     </p>
                   </div>
@@ -432,11 +434,11 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
           </div>
 
           {/* 4-Seat Roster */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 landscape:grid-cols-4 gap-1.5 sm:gap-2">
             {seats.map((seat) => (
               <div
                 key={seat.id}
-                className={`rounded-xl border p-2.5 flex items-center gap-2.5 ${
+                className={`rounded-xl border p-2 sm:p-2.5 flex items-center gap-2 min-w-0 ${
                   seat.isPlayer
                     ? 'bg-emerald-50 border-emerald-500'
                     : 'bg-[#f8f1e4] border-[#cbb797]'
@@ -446,13 +448,13 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                   heroId={seat.avatarHero}
                   accentHex={seat.accentHex}
                   isPlayer={seat.isPlayer}
-                  size={30}
+                  size={28}
                 />
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#211b16] truncate">
+                  <p className="text-[11px] sm:text-xs font-extrabold text-[#211b16] truncate">
                     {seat.isPlayer ? `${seat.name} (${mc.you})` : seat.name}
                   </p>
-                  <p className="text-[10.5px] font-semibold text-[#0f766e]">
+                  <p className="text-[10px] sm:text-[10.5px] font-semibold text-[#0f766e] truncate">
                     {seat.role}
                   </p>
                 </div>
@@ -460,12 +462,14 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
             ))}
           </div>
 
-          <p className="text-[11px] text-[#5a4e42] leading-snug">{mc.waitingNote}</p>
+          <p className="text-[10.5px] sm:text-[11px] text-[#5a4e42] leading-snug line-clamp-2 [@media(max-height:420px)]:hidden">
+            {mc.waitingNote}
+          </p>
 
           <button
             type="button"
             onClick={handleStartNow}
-            className="painted-btn-primary w-full h-11 rounded-xl text-sm font-extrabold cursor-pointer"
+            className="painted-btn-primary w-full h-9 sm:h-11 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer"
           >
             {mc.waitingStartNowBtn}
           </button>

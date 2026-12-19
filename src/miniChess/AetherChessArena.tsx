@@ -1492,7 +1492,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       onCopy={(e) => e.preventDefault()}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDownCapture={() => unlockMiniChessAudio()}
-      className="painted-world-bg safe-pad-arena ssm-mc-no-select fixed inset-0 h-dvh w-screen overflow-y-auto landscape:overflow-hidden lg:overflow-hidden overflow-x-hidden flex flex-col gap-1 lg:gap-1.5"
+      className="painted-world-bg safe-pad-arena ssm-mc-no-select fixed inset-0 h-dvh w-screen overflow-hidden flex flex-col gap-1 lg:gap-1.5"
     >
       {/* Slim Top HUD Strip */}
       <div className="relative z-20 shrink-0 painted-panel rounded-xl px-2 py-1 flex flex-wrap items-center justify-between gap-1.5">
@@ -1663,7 +1663,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
           {/* 3-Column Stage: Left Synergies | Center 6x6 Board & Bench | Vertical 4-Player HP */}
           <div className="flex-1 min-h-0 flex flex-col landscape:flex-row lg:flex-row gap-1.5 items-stretch">
             {/* Left Vertical Synergies Panel */}
-            <div className="shrink-0 landscape:w-[116px] lg:w-[158px] painted-panel rounded-xl p-1.5 flex flex-col gap-1 min-h-0 landscape:overflow-y-auto lg:overflow-y-auto ssm-scroll">
+            <div className="shrink-0 landscape:w-[116px] lg:w-[158px] painted-panel rounded-xl p-1.5 flex flex-col gap-1 min-h-0 overflow-hidden">
               {synergies.length === 0 ? (
                 <p className="text-[9.5px] lg:text-[10.5px] leading-snug text-[#6b5d4d] text-center my-auto px-1">
                   {mc.synergyHint}
@@ -2271,7 +2271,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         </div>
 
         {/* Right Tactical Panel */}
-        <div className="shrink-0 w-full landscape:w-[244px] md:landscape:w-[288px] lg:w-[368px] flex flex-col gap-1.5 min-w-0 min-h-0 landscape:overflow-y-auto lg:overflow-y-auto ssm-scroll">
+        <div className="shrink-0 w-full landscape:w-[244px] md:landscape:w-[288px] lg:w-[368px] flex flex-col gap-1.5 min-w-0 min-h-0 overflow-hidden">
           {/* Active Commander Card */}
           <div
             className={`rounded-xl border-2 px-2 py-1.5 flex items-center gap-2 ${
@@ -2544,7 +2544,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
           onClick={() => setIsRewardModalOpen(false)}
         >
           <div
-            className="painted-card w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl p-4 space-y-3"
+            className="painted-card w-full max-w-md [@media(max-height:500px)]:max-w-2xl max-h-[94dvh] overflow-hidden rounded-2xl p-3 sm:p-4 [@media(max-height:500px)]:p-3 space-y-2 sm:space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#cbb797]">
@@ -2576,18 +2576,18 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       : mc.creepNormalRewardSub}
                   </p>
                 </div>
-                <div className="space-y-2">
+                <div className="grid grid-cols-1 [@media(max-height:500px)]:grid-cols-3 gap-1.5 sm:gap-2">
                   {CREEP_BUFF_CHOICES.map((buff) => (
                     <button
                       key={buff.id}
                       type="button"
                       onClick={() => handlePickNormalCreepBuff(buff)}
-                      className="w-full painted-panel rounded-xl p-3 text-left hover:border-[#0f766e] cursor-pointer"
+                      className="w-full painted-panel rounded-xl p-2.5 sm:p-3 text-left hover:border-[#0f766e] cursor-pointer"
                     >
-                      <p className="font-display text-sm font-black" style={{ color: buff.accentHex }}>
+                      <p className="font-display text-xs sm:text-sm font-black leading-tight" style={{ color: buff.accentHex }}>
                         {language === 'en' ? buff.titleEn : buff.title}
                       </p>
-                      <p className="text-xs text-[#5a4e42] mt-0.5">
+                      <p className="text-[11px] sm:text-xs text-[#5a4e42] mt-0.5 leading-snug line-clamp-3">
                         {language === 'en' ? buff.descEn : buff.desc}
                       </p>
                     </button>
@@ -2660,7 +2660,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   </h3>
                   <p className="text-xs text-[#5a4e42]">{mc.creepSpecialOfferSub}</p>
                 </div>
-                <div className="space-y-2">
+                <div className="grid grid-cols-1 [@media(max-height:500px)]:grid-cols-3 gap-1.5 sm:gap-2">
                   {(extraSlotCardUsed || extraSlotCardAppeared
                     ? BOSS_SPECIAL_OFFERS.filter((o) => o.id !== 'offer_slot')
                     : BOSS_SPECIAL_OFFERS.filter((o) => o.id !== 'offer_bulwark')
@@ -2669,12 +2669,12 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       key={offer.id}
                       type="button"
                       onClick={() => handlePickBossSpecialOffer(offer)}
-                      className="w-full painted-panel rounded-xl p-3 text-left hover:border-[#0f766e] cursor-pointer"
+                      className="w-full painted-panel rounded-xl p-2.5 sm:p-3 text-left hover:border-[#0f766e] cursor-pointer"
                     >
-                      <p className="font-display text-sm font-black" style={{ color: offer.accentHex }}>
+                      <p className="font-display text-xs sm:text-sm font-black leading-tight" style={{ color: offer.accentHex }}>
                         {language === 'en' ? offer.titleEn : offer.title}
                       </p>
-                      <p className="text-xs text-[#5a4e42] mt-0.5">
+                      <p className="text-[11px] sm:text-xs text-[#5a4e42] mt-0.5 leading-snug line-clamp-3">
                         {language === 'en' ? offer.descEn : offer.desc}
                       </p>
                     </button>
@@ -2688,27 +2688,27 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
       {/* GoGo Card Modal */}
       {phase === 'GO_GO_CARD' && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 bg-black/60" role="dialog" aria-modal="true">
-          <div className="painted-card w-full max-w-md rounded-2xl p-4 space-y-3">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-2.5 sm:p-3 bg-black/60" role="dialog" aria-modal="true">
+          <div className="painted-card w-full max-w-md [@media(max-height:500px)]:max-w-2xl max-h-[94dvh] overflow-hidden rounded-2xl p-3 sm:p-4 [@media(max-height:500px)]:p-3 space-y-2 sm:space-y-3">
             <div className="text-center">
-              <h3 className="font-display text-base font-black text-[#0f766e] inline-flex items-center gap-1.5">
+              <h3 className="font-display text-sm sm:text-base font-black text-[#0f766e] inline-flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4" />
                 {mc.goGoTitle.replace('{round}', String(round))}
               </h3>
-              <p className="text-xs text-[#5a4e42]">{mc.goGoSubtitle}</p>
+              <p className="text-[11px] sm:text-xs text-[#5a4e42] line-clamp-1">{mc.goGoSubtitle}</p>
             </div>
-            <div className="space-y-2">
+            <div className="grid grid-cols-1 [@media(max-height:500px)]:grid-cols-3 gap-1.5 sm:gap-2">
               {goGoChoices.map((card) => (
                 <button
                   key={card.id}
                   type="button"
                   onClick={() => handlePickGoGoCard(card)}
-                  className="w-full painted-panel rounded-xl p-3 text-left hover:border-[#0f766e] cursor-pointer"
+                  className="w-full painted-panel rounded-xl p-2.5 sm:p-3 text-left hover:border-[#0f766e] cursor-pointer"
                 >
-                  <p className="font-display text-sm font-black" style={{ color: card.accentHex }}>
+                  <p className="font-display text-xs sm:text-sm font-black leading-tight" style={{ color: card.accentHex }}>
                     {language === 'en' ? card.titleEn : card.title}
                   </p>
-                  <p className="text-xs text-[#5a4e42] mt-0.5">
+                  <p className="text-[11px] sm:text-xs text-[#5a4e42] mt-0.5 leading-snug line-clamp-3">
                     {language === 'en' ? card.descEn : card.desc}
                   </p>
                 </button>
@@ -2721,7 +2721,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       {/* Forfeit Confirmation Modal */}
       {showForfeitConfirm && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center p-3 bg-black/65" role="dialog" aria-modal="true">
-          <div className="painted-card w-full max-w-sm rounded-2xl p-4 text-center space-y-3">
+          <div className="painted-card w-full max-w-sm max-h-[92dvh] overflow-hidden rounded-2xl p-3.5 sm:p-4 text-center space-y-2.5 sm:space-y-3">
             <div className="w-11 h-11 rounded-xl bg-red-100 border border-red-400 text-red-700 flex items-center justify-center mx-auto">
               <AlertCircle className="w-6 h-6" />
             </div>
@@ -2759,36 +2759,37 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
           onClick={() => setShowHeroMatrix(false)}
         >
           <div
-            className="painted-card w-[97vw] max-w-[1080px] max-h-[92dvh] rounded-2xl flex flex-col overflow-hidden"
+            className="painted-card w-[97vw] max-w-[1080px] max-h-[95dvh] rounded-2xl flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-3 py-2 border-b border-[#cbb797]">
-              <h3 className="font-display text-sm font-black text-[#211b16] inline-flex items-center gap-1.5">
-                <Grid3x3 className="w-4 h-4 text-[#0f766e]" />
-                {mc.heroTableTitle}
+            <div className="flex items-center justify-between px-2.5 sm:px-3 py-1.5 sm:py-2 border-b border-[#cbb797] shrink-0">
+              <h3 className="font-display text-xs sm:text-sm font-black text-[#211b16] inline-flex items-center gap-1.5 truncate">
+                <Grid3x3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#0f766e] shrink-0" />
+                <span className="truncate">{mc.heroTableTitle}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setShowHeroMatrix(false)}
-                className="w-7 h-7 rounded-lg painted-btn-secondary flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-lg painted-btn-secondary flex items-center justify-center cursor-pointer shrink-0"
                 aria-label={mc.heroTableClose}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-auto p-2 ssm-scroll">
-              <table className="w-full min-w-[680px] border-collapse text-[10px]">
+            <div className="flex-1 min-h-0 overflow-hidden p-1.5 sm:p-2">
+              <table className="w-full h-full table-fixed border-collapse text-[8px] sm:text-[10px]">
                 <thead>
                   <tr>
-                    <th className="border border-[#cbb797] bg-[#efe4cf] p-1.5 text-left font-bold text-[#4e4236]">
-                      {mc.heroTableCorner}
+                    <th className="border border-[#cbb797] bg-[#efe4cf] p-0.5 sm:p-1.5 text-left font-bold text-[#4e4236] truncate w-[16%] sm:w-[14%]">
+                      <span className="hidden sm:inline">{mc.heroTableCorner}</span>
+                      <span className="sm:hidden">F\R</span>
                     </th>
                     {(Object.keys(ROLES) as RoleId[]).map((rid) => (
-                      <th key={rid} className="border border-[#cbb797] bg-[#efe4cf] p-1.5 text-center">
-                        <div className="inline-flex items-center gap-1 font-extrabold" style={{ color: ROLES[rid].colorHex }}>
+                      <th key={rid} className="border border-[#cbb797] bg-[#efe4cf] p-0.5 sm:p-1.5 text-center">
+                        <div className="inline-flex items-center justify-center gap-0.5 sm:gap-1 font-extrabold max-w-full" style={{ color: ROLES[rid].colorHex }}>
                           <RoleVectorIcon roleId={rid} size={11} />
-                          <span>{ROLES[rid].name}</span>
+                          <span className="hidden sm:inline truncate">{ROLES[rid].name}</span>
                         </div>
                       </th>
                     ))}
@@ -2797,20 +2798,20 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                 <tbody>
                   {(Object.keys(FACTIONS) as FactionId[]).map((fid) => (
                     <tr key={fid}>
-                      <td className="border border-[#cbb797] bg-[#f8f1e4] p-1.5 font-extrabold text-[#211b16]">
-                        <div className="inline-flex items-center gap-1">
+                      <td className="border border-[#cbb797] bg-[#f8f1e4] p-0.5 sm:p-1.5 font-extrabold text-[#211b16]">
+                        <div className="inline-flex items-center gap-0.5 sm:gap-1 max-w-full">
                           <FactionVectorIcon factionId={fid} size={11} />
-                          <span>{FACTIONS[fid].name}</span>
+                          <span className="truncate text-[7.5px] sm:text-[10px]">{FACTIONS[fid].name}</span>
                         </div>
                       </td>
                       {(Object.keys(ROLES) as RoleId[]).map((rid) => {
                         const matches = HERO_ROSTER.filter((h) => heroHasFaction(h, fid) && heroHasRole(h, rid));
                         return (
-                          <td key={`${fid}-${rid}`} className="border border-[#cbb797] bg-[#fffdf8] p-1 align-middle text-center">
+                          <td key={`${fid}-${rid}`} className="border border-[#cbb797] bg-[#fffdf8] p-0.5 sm:p-1 align-middle text-center">
                             {matches.length === 0 ? (
-                              <span className="text-stone-300">—</span>
+                              <span className="text-stone-300">·</span>
                             ) : (
-                              <div className="flex flex-wrap gap-1 justify-center">
+                              <div className="flex flex-wrap gap-0.5 sm:gap-1 justify-center">
                                 {matches.map((h) => {
                                   const owned = (copyCountByHero[h.id] ?? 0) > 0;
                                   return (
@@ -2818,16 +2819,17 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                       key={h.id}
                                       type="button"
                                       onClick={() => setHeroTableSelectedId(h.id)}
-                                      className={`rounded-lg border px-1.5 py-1 inline-flex items-center gap-1 cursor-pointer ${
+                                      className={`rounded-md sm:rounded-lg border p-0.5 sm:px-1.5 sm:py-0.5 inline-flex items-center gap-0.5 sm:gap-1 cursor-pointer max-w-full ${
                                         heroTableSelectedId === h.id
                                           ? 'bg-violet-100 border-violet-500'
                                           : owned
                                             ? 'bg-emerald-100 border-emerald-600'
                                             : 'bg-[#f8f1e4] border-[#cbb797]'
                                       }`}
+                                      aria-label={h.name}
                                     >
-                                      <MiniChessHeroVector heroId={h.id} team={owned ? 'player' : 'neutral'} size={18} />
-                                      <span className="font-bold text-[#211b16]">{h.name}</span>
+                                      <MiniChessHeroVector heroId={h.id} team={owned ? 'player' : 'neutral'} size={15} />
+                                      <span className="hidden lg:inline font-bold text-[#211b16] truncate">{h.name}</span>
                                     </button>
                                   );
                                 })}
@@ -2845,16 +2847,16 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             {(() => {
               const h = HERO_BY_ID[heroTableSelectedId] ?? HERO_ROSTER[0];
               return (
-                <div className="border-t border-[#cbb797] bg-[#efe4cf] px-3 py-2 flex items-center gap-2 text-xs">
-                  <MiniChessHeroVector heroId={h.id} team="neutral" size={26} />
-                  <div className="min-w-0">
+                <div className="border-t border-[#cbb797] bg-[#efe4cf] px-2.5 sm:px-3 py-1.5 sm:py-2 flex items-center gap-2 text-[10.5px] sm:text-xs shrink-0">
+                  <MiniChessHeroVector heroId={h.id} team="neutral" size={22} />
+                  <div className="min-w-0 line-clamp-2">
                     <span className="font-black text-[#211b16]">{h.name} ({h.cost}G)</span>
-                    <span className="mx-1.5 opacity-45">·</span>
+                    <span className="mx-1 opacity-45">·</span>
                     <span className="text-[#4e4236]">
                       <strong>{mc.basicAtkLabel}:</strong>{' '}
                       {language === 'en' ? h.combatKit.basicNameEn : h.combatKit.basicName}
                     </span>
-                    <span className="mx-1.5 opacity-45">·</span>
+                    <span className="mx-1 opacity-45">·</span>
                     <span className="text-violet-900">
                       <strong>{mc.skillLabel}:</strong>{' '}
                       {language === 'en' ? `${h.combatKit.nameEn} — ${h.combatKit.skillDescEn}` : `${h.combatKit.name} — ${h.combatKit.skillDesc}`}
@@ -2869,54 +2871,56 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
       {/* Game Over / Top 2 Victory Modal */}
       {phase === 'GAME_OVER' && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center p-3 bg-black/65" role="dialog" aria-modal="true">
-          <div className="painted-card w-full max-w-sm max-h-[85dvh] overflow-y-auto rounded-2xl p-4 space-y-3">
-            <div className="text-center space-y-1">
-              <div className="flex justify-center">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-2.5 sm:p-3 bg-black/65" role="dialog" aria-modal="true">
+          <div className="painted-card w-full max-w-sm [@media(max-height:500px)]:max-w-lg max-h-[94dvh] overflow-hidden rounded-2xl p-3 sm:p-4 [@media(max-height:500px)]:p-3 space-y-2 sm:space-y-3">
+            <div className="text-center space-y-0.5 sm:space-y-1 [@media(max-height:500px)]:flex [@media(max-height:500px)]:items-center [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-2.5 [@media(max-height:500px)]:text-left [@media(max-height:500px)]:space-y-0">
+              <div className="flex justify-center shrink-0">
                 {playerPlacement <= 2 ? (
-                  <div className="w-12 h-12 rounded-2xl bg-amber-100 border-2 border-amber-600 flex items-center justify-center">
-                    <TrophyVectorIcon className="w-7 h-7" />
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 rounded-xl sm:rounded-2xl bg-amber-100 border-2 border-amber-600 flex items-center justify-center">
+                    <TrophyVectorIcon className="w-6 h-6 sm:w-7 sm:h-7" />
                   </div>
                 ) : (
-                  <div className="w-12 h-12 rounded-2xl bg-red-100 border-2 border-red-600 flex items-center justify-center">
-                    <EliminatedVectorIcon className="w-7 h-7" />
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 rounded-xl sm:rounded-2xl bg-red-100 border-2 border-red-600 flex items-center justify-center">
+                    <EliminatedVectorIcon className="w-6 h-6 sm:w-7 sm:h-7" />
                   </div>
                 )}
               </div>
-              <h3 className="font-display text-lg font-black text-[#211b16]">
-                {playerPlacement <= 2
-                  ? mc.winTitle.replace('{rank}', String(playerPlacement))
-                  : mc.loseTitle.replace('{rank}', String(playerPlacement))}
-              </h3>
-              <p className="text-xs font-bold text-[#0f766e]">
-                {playerPlacement <= 2
-                  ? mc.coinRewardLabel.replace('{coins}', String(playerPlacement === 1 ? 45 : 30))
-                  : mc.noRewardTop2Note}
-              </p>
+              <div className="min-w-0">
+                <h3 className="font-display text-base sm:text-lg font-black text-[#211b16] leading-tight">
+                  {playerPlacement <= 2
+                    ? mc.winTitle.replace('{rank}', String(playerPlacement))
+                    : mc.loseTitle.replace('{rank}', String(playerPlacement))}
+                </h3>
+                <p className="text-[11px] sm:text-xs font-bold text-[#0f766e]">
+                  {playerPlacement <= 2
+                    ? mc.coinRewardLabel.replace('{coins}', String(playerPlacement === 1 ? 45 : 30))
+                    : mc.noRewardTop2Note}
+                </p>
+              </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="grid grid-cols-1 [@media(max-height:500px)]:grid-cols-2 gap-1.5">
               {rankedParticipants.map((p, idx) => (
                 <div
                   key={p.id}
-                  className={`rounded-xl border p-2 flex items-center justify-between gap-2 ${
+                  className={`rounded-xl border p-1.5 sm:p-2 flex items-center justify-between gap-2 min-w-0 ${
                     p.isPlayer ? 'bg-emerald-50 border-[#0f766e]' : 'bg-[#f8f1e4] border-[#cbb797]'
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-xs font-black text-[#5a4e42] tabular-nums w-5">#{idx + 1}</span>
+                  <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                    <span className="text-[11px] sm:text-xs font-black text-[#5a4e42] tabular-nums w-5 shrink-0">#{idx + 1}</span>
                     <ParticipantVectorAvatar
                       heroId={p.avatarHero}
                       accentHex={p.accentHex}
                       isPlayer={p.isPlayer}
                       eliminated={p.eliminated}
-                      size={26}
+                      size={24}
                     />
-                    <span className="text-xs font-extrabold text-[#211b16] truncate">
+                    <span className="text-[11px] sm:text-xs font-extrabold text-[#211b16] truncate">
                       {p.isPlayer ? mc.youTag.replace('{name}', playerName || mc.you) : p.name}
                     </span>
                   </div>
-                  <span className="text-xs font-bold tabular-nums text-[#5a4e42]">
+                  <span className="text-[11px] sm:text-xs font-bold tabular-nums text-[#5a4e42] shrink-0">
                     {p.eliminated ? `KO R${p.eliminatedRound ?? round}` : `${p.hp} HP`}
                   </span>
                 </div>
@@ -2927,14 +2931,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               <button
                 type="button"
                 onClick={handlePlayAgain}
-                className="painted-btn-primary flex-1 h-10 rounded-xl text-xs font-extrabold cursor-pointer"
+                className="painted-btn-primary flex-1 h-9 sm:h-10 rounded-xl text-xs font-extrabold cursor-pointer"
               >
                 {mc.playAgain}
               </button>
               <button
                 type="button"
                 onClick={handleExit}
-                className="painted-btn-secondary flex-1 h-10 rounded-xl text-xs font-bold cursor-pointer"
+                className="painted-btn-secondary flex-1 h-9 sm:h-10 rounded-xl text-xs font-bold cursor-pointer"
               >
                 {mc.backToLobby}
               </button>

@@ -130,21 +130,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
   };
 
   return (
-    <div className="painted-world-bg safe-pad-page fixed inset-0 min-h-dvh w-full flex items-center justify-center overflow-y-auto overflow-x-hidden">
-      <div className="relative z-10 painted-card max-w-sm w-full mx-auto my-auto rounded-2xl p-4 sm:p-6 flex flex-col gap-2.5 sm:gap-3">
+    <div className="painted-world-bg fixed inset-0 h-dvh w-screen flex items-center justify-center overflow-hidden px-3 sm:px-5 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))]">
+      <div className="relative z-10 painted-card max-w-sm [@media(max-height:480px)]:max-w-2xl w-full mx-auto rounded-2xl p-3.5 sm:p-6 [@media(max-height:480px)]:p-3 flex flex-col [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:items-center gap-2 sm:gap-3 [@media(max-height:480px)]:gap-4">
         {/* Brand Header (1-line title on small screens) */}
-        <div className="text-center space-y-0.5">
-          <div className="w-10 h-10 sm:w-12 sm:h-12 mx-auto rounded-xl bg-teal-700/12 border-2 border-[#2b221a] text-[#0f766e] flex items-center justify-center shadow-xs mb-1">
-            <MiniChessLogoIcon className="w-6 h-6 sm:w-7 sm:h-7" />
+        <div className="text-center space-y-0.5 [@media(max-height:480px)]:w-[38%] [@media(max-height:480px)]:shrink-0">
+          <div className="w-9 h-9 sm:w-12 sm:h-12 [@media(max-height:480px)]:w-11 [@media(max-height:480px)]:h-11 mx-auto rounded-xl bg-teal-700/12 border-2 border-[#2b221a] text-[#0f766e] flex items-center justify-center shadow-xs mb-0.5 sm:mb-1">
+            <MiniChessLogoIcon className="w-5 h-5 sm:w-7 sm:h-7" />
           </div>
-          <h1 className="font-display text-xl sm:text-3xl font-black leading-tight tracking-tight text-[#211b16] whitespace-nowrap">
+          <h1 className="font-display text-lg sm:text-3xl [@media(max-height:480px)]:text-lg font-black leading-tight tracking-tight text-[#211b16] whitespace-nowrap [@media(max-height:480px)]:whitespace-normal">
             AETHER CHESS ARENA
           </h1>
-          <p className="text-[11px] font-semibold text-[#5a4e42] tracking-wide">
+          <p className="text-[10.5px] sm:text-[11px] font-semibold text-[#5a4e42] tracking-wide">
             Hand-Painted 2.5D Auto-Battler
           </p>
         </div>
 
+        <div className="flex-1 min-w-0 flex flex-col gap-2 sm:gap-2.5 [@media(max-height:480px)]:gap-1.5">
         {/* Auth Tabs (Masuk / Daftar) */}
         <div
           className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#e6d7be] border border-[#b9a282]"
@@ -156,7 +157,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
             role="tab"
             aria-selected={tab === 'login'}
             onClick={() => handleSwitchTab('login')}
-            className={`h-9 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+            className={`h-8 sm:h-9 [@media(max-height:480px)]:h-7 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
               tab === 'login'
                 ? 'bg-[#0f766e] text-[#fffdf8] shadow-xs'
                 : 'text-[#4e4236] hover:text-[#211b16]'
@@ -169,7 +170,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
             role="tab"
             aria-selected={tab === 'signup'}
             onClick={() => handleSwitchTab('signup')}
-            className={`h-9 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+            className={`h-8 sm:h-9 [@media(max-height:480px)]:h-7 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
               tab === 'signup'
                 ? 'bg-[#0f766e] text-[#fffdf8] shadow-xs'
                 : 'text-[#4e4236] hover:text-[#211b16]'
@@ -240,7 +241,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
             <button
               type="submit"
               disabled={submitting}
-              className="painted-btn-primary w-full h-10 rounded-xl text-sm font-extrabold cursor-pointer disabled:opacity-60"
+              className="painted-btn-primary w-full h-9 sm:h-10 [@media(max-height:480px)]:h-8 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer disabled:opacity-60"
             >
               {submitting ? 'Memproses...' : 'Masuk'}
             </button>
@@ -306,7 +307,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
                 onChange={(e) => setSignupHint(e.target.value)}
                 className="auth-input"
               />
-              <span className="text-[10.5px] text-[#6b5d4d] leading-tight">
+              <span className="text-[10px] sm:text-[10.5px] [@media(max-height:480px)]:hidden text-[#6b5d4d] leading-tight">
                 Disimpan lokal di browser ini (jangan tulis password asli).
               </span>
             </div>
@@ -314,7 +315,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
             <button
               type="submit"
               disabled={submitting}
-              className="painted-btn-primary w-full h-10 rounded-xl text-sm font-extrabold cursor-pointer disabled:opacity-60"
+              className="painted-btn-primary w-full h-9 sm:h-10 [@media(max-height:480px)]:h-8 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer disabled:opacity-60"
             >
               {submitting ? 'Mendaftarkan...' : 'Daftar'}
             </button>
@@ -354,10 +355,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
         <button
           type="button"
           onClick={handleGuestPlay}
-          className="painted-btn-secondary w-full h-10 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer"
+          className="painted-btn-secondary w-full h-9 sm:h-10 [@media(max-height:480px)]:h-8 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer"
         >
           Main sebagai Guest (Offline)
         </button>
+        </div>
       </div>
     </div>
   );

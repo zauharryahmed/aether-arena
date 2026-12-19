@@ -337,3 +337,12 @@
     font-size: 0.84rem;
   }
 }
+
+@media (max-height: 480px) {
+  .auth-input {
+    height: 32px;
+    padding: 4px 10px;
+    font-size: 0.8rem;
+    border-radius: 8px;
+  }
+}

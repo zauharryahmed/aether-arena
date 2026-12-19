@@ -930,7 +930,7 @@ export function createBattleUnitsFromTeam(
       currentHp: 980,
       shield: 120,
       atk: 82,
-      range: 5,
+      range: BOARD_SIZE * 2,
       attackCooldownTicks: 2,
       cooldownLeft: 0,
       mana: 0,
@@ -1083,7 +1083,7 @@ export function generateCreepWave(
         currentHp: Math.round(520 * scale),
         shield: 0,
         atk: Math.round(48 * scale),
-        range: 4,
+        range: BOARD_SIZE * 2,
         attackCooldownTicks: 3,
         cooldownLeft: 0,
         mana: 0,
@@ -1202,29 +1202,117 @@ function manhattan(a: { row: number; col: number }, b: { row: number; col: numbe
   return Math.abs(a.row - b.row) + Math.abs(a.col - b.col);
 }
 
-function findEmptyAdjacentCell(
-  units: BattleUnit[],
+const MOVE_DIRS: ReadonlyArray<readonly [number, number]> = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [0, 1],
+  [-1, -1],
+  [-1, 1],
+  [1, -1],
+  [1, 1],
+];
+
+function findEmptySpawnCell(
+  allUnits: BattleUnit[],
   origin: { row: number; col: number }
 ): { row: number; col: number } | null {
   const occupied = new Set(
-    units.filter((u) => u.currentHp > 0).map((u) => `${u.row},${u.col}`)
+    allUnits.filter((u) => u.currentHp > 0).map((u) => `${u.row},${u.col}`)
   );
-  const dirs = [
-    [0, 1],
-    [0, -1],
-    [1, 0],
-    [-1, 0],
-    [1, 1],
-    [-1, -1],
+  const visited = new Set<string>([`${origin.row},${origin.col}`]);
+  const queue: Array<{ row: number; col: number }> = [
+    { row: origin.row, col: origin.col },
   ];
-  for (const [dr, dc] of dirs) {
-    const r = origin.row + dr;
-    const c = origin.col + dc;
-    if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && !occupied.has(`${r},${c}`)) {
-      return { row: r, col: c };
+
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const [dr, dc] of MOVE_DIRS) {
+      const nr = cur.row + dr;
+      const nc = cur.col + dc;
+      if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+      const key = `${nr},${nc}`;
+      if (visited.has(key)) continue;
+      visited.add(key);
+      if (!occupied.has(key)) {
+        return { row: nr, col: nc };
+      }
+      queue.push({ row: nr, col: nc });
     }
   }
   return null;
+}
+
+function findNextStepToward(
+  unit: BattleUnit,
+  target: BattleUnit,
+  enemies: BattleUnit[],
+  allUnits: BattleUnit[],
+  effectiveRange: number
+): { row: number; col: number } | null {
+  const occupied = new Set(
+    allUnits
+      .filter((o) => o.currentHp > 0 && o.uid !== unit.uid)
+      .map((o) => `${o.row},${o.col}`)
+  );
+
+  // BFS for the shortest unobstructed path to any tile within range of the preferred target
+  // (or any living enemy if the preferred target is completely surrounded).
+  const isGoal = (r: number, c: number, goalEnemies: BattleUnit[]) =>
+    goalEnemies.some((e) => Math.abs(r - e.row) + Math.abs(c - e.col) <= effectiveRange);
+
+  const runBfs = (goalEnemies: BattleUnit[]): { row: number; col: number } | null => {
+    const startKey = `${unit.row},${unit.col}`;
+    const visited = new Set<string>([startKey]);
+    const queue: Array<{
+      row: number;
+      col: number;
+      firstStep: { row: number; col: number } | null;
+    }> = [{ row: unit.row, col: unit.col, firstStep: null }];
+
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      if (cur.firstStep && isGoal(cur.row, cur.col, goalEnemies)) {
+        return cur.firstStep;
+      }
+      for (const [dr, dc] of MOVE_DIRS) {
+        const nr = cur.row + dr;
+        const nc = cur.col + dc;
+        if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+        const key = `${nr},${nc}`;
+        if (visited.has(key) || occupied.has(key)) continue;
+        visited.add(key);
+        queue.push({
+          row: nr,
+          col: nc,
+          firstStep: cur.firstStep ?? { row: nr, col: nc },
+        });
+      }
+    }
+    return null;
+  };
+
+  const preferredStep = runBfs([target]);
+  if (preferredStep) return preferredStep;
+
+  const anyEnemyStep = runBfs(enemies);
+  if (anyEnemyStep) return anyEnemyStep;
+
+  // Final fallback: pick any open neighboring tile that reduces distance to the closest living enemy
+  let bestCell: { row: number; col: number } | null = null;
+  let bestDist = Infinity;
+  for (const [dr, dc] of MOVE_DIRS) {
+    const nr = unit.row + dr;
+    const nc = unit.col + dc;
+    if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+    if (occupied.has(`${nr},${nc}`)) continue;
+    const d = Math.min(...enemies.map((e) => Math.abs(nr - e.row) + Math.abs(nc - e.col)));
+    if (d < bestDist) {
+      bestDist = d;
+      bestCell = { row: nr, col: nc };
+    }
+  }
+  return bestCell;
 }
 
 export function stepBattleTick(
@@ -1242,6 +1330,7 @@ export function stepBattleTick(
     ...u,
     isHitFlash: false,
   }));
+  const spawnedUnits: BattleUnit[] = [];
   const popups: FloatingCombatPopup[] = [];
   const effects: CombatVisualEffect[] = [];
   const sfxEvents: SfxKind[] = [];
@@ -1303,43 +1392,42 @@ export function stepBattleTick(
       continue;
     }
 
-    const enemies = units.filter((e) => e.team !== unit.team && e.currentHp > 0);
+    const activeAll = [...units, ...spawnedUnits];
+    const enemies = activeAll.filter((e) => e.team !== unit.team && e.currentHp > 0);
     if (enemies.length === 0) break;
 
-    let target: BattleUnit;
-    if (unit.targetPriority === 'lowest_hp') {
-      target = [...enemies].sort((a, b) => a.currentHp - b.currentHp)[0];
-    } else {
-      target = [...enemies].sort((a, b) => manhattan(unit, a) - manhattan(unit, b))[0];
+    const isTower = unit.specialKind === 'archer_tower';
+    const effectiveRange = isTower ? BOARD_SIZE * 2 : Math.max(1, unit.range);
+
+    const pickPreferred = (pool: BattleUnit[]): BattleUnit => {
+      if (unit.targetPriority === 'lowest_hp') {
+        return [...pool].sort(
+          (a, b) => a.currentHp - b.currentHp || manhattan(unit, a) - manhattan(unit, b)
+        )[0];
+      }
+      return [...pool].sort(
+        (a, b) => manhattan(unit, a) - manhattan(unit, b) || a.currentHp - b.currentHp
+      )[0];
+    };
+
+    let target = pickPreferred(enemies);
+    const inRangeEnemies = isTower
+      ? enemies
+      : enemies.filter((e) => manhattan(unit, e) <= effectiveRange);
+
+    if (manhattan(unit, target) > effectiveRange && inRangeEnemies.length > 0) {
+      // Attack an enemy already inside range instead of idling/walking past them
+      target = pickPreferred(inRangeEnemies);
     }
 
-    const dist = manhattan(unit, target);
-    if (dist > unit.range && unit.specialKind !== 'archer_tower') {
-      // Step closer
-      const occupied = new Set(
-        units.filter((o) => o.currentHp > 0 && o.uid !== unit.uid).map((o) => `${o.row},${o.col}`)
-      );
-      const stepR = Math.sign(target.row - unit.row);
-      const stepC = Math.sign(target.col - unit.col);
-      const candidates = [
-        [unit.row + stepR, unit.col],
-        [unit.row, unit.col + stepC],
-        [unit.row + stepR, unit.col + stepC],
-      ];
-      for (const [nr, nc] of candidates) {
-        if (
-          nr >= 0 &&
-          nr < BOARD_SIZE &&
-          nc >= 0 &&
-          nc < BOARD_SIZE &&
-          !occupied.has(`${nr},${nc}`)
-        ) {
-          unit.row = nr;
-          unit.col = nc;
-          break;
-        }
+    if (!isTower && manhattan(unit, target) > effectiveRange) {
+      const nextStep = findNextStepToward(unit, target, enemies, activeAll, effectiveRange);
+      if (nextStep) {
+        unit.row = nextStep.row;
+        unit.col = nextStep.col;
       }
-      unit.cooldownLeft = 1;
+      // Ready to step again or strike immediately on the very next tick once in range
+      unit.cooldownLeft = 0;
       continue;
     }
 
@@ -1377,10 +1465,10 @@ export function stepBattleTick(
           tone: 'heal',
         });
       } else if (kit.effectKind === 'summon' && kit.summonKind && !unit.hasSummoned) {
-        const spot = findEmptyAdjacentCell(units, unit);
+        const spot = findEmptySpawnCell([...units, ...spawnedUnits], unit);
         if (spot) {
           unit.hasSummoned = true;
-          units.push({
+          spawnedUnits.push({
             uid: createUnitUid('sum'),
             heroId: unit.heroId,
             team: unit.team,
@@ -1391,9 +1479,9 @@ export function stepBattleTick(
             currentHp: Math.round(unit.maxHp * 0.45),
             shield: 0,
             atk: Math.round(unit.atk * 0.65),
-            range: kit.summonKind === 'summon_tadpole' ? 2 : 1,
+            range: kit.summonKind === 'summon_beetle' ? 1 : 2,
             attackCooldownTicks: 2,
-            cooldownLeft: 1,
+            cooldownLeft: 0,
             mana: 0,
             manaMax: 999,
             dodgeChance: 0.05,
@@ -1402,6 +1490,7 @@ export function stepBattleTick(
             lifesteal: 0,
             specialKind: kit.summonKind,
             isSummonedMinion: true,
+            targetPriority: unit.targetPriority ?? 'nearest',
           });
         }
       }
@@ -1464,6 +1553,10 @@ export function stepBattleTick(
     }
 
     unit.cooldownLeft = unit.attackCooldownTicks;
+  }
+
+  if (spawnedUnits.length > 0) {
+    units.push(...spawnedUnits);
   }
 
   const playerAlive = units.some((u) => u.team === 'player' && u.currentHp > 0);
