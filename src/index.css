@@ -294,6 +294,107 @@
   padding-left: max(6px, env(safe-area-inset-left));
 }
 
+/* Mode Select Arena Backdrop Ambient Animations */
+@keyframes mabBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes mabFloat {
+  0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+  50% { transform: translateY(-10px) rotate(1.5deg); }
+}
+
+@keyframes mabShot {
+  0% { stroke-dashoffset: 68; opacity: 0; }
+  20% { opacity: 0.92; }
+  80% { opacity: 0.92; }
+  100% { stroke-dashoffset: -68; opacity: 0; }
+}
+
+@keyframes mabShotRev {
+  0% { stroke-dashoffset: -72; opacity: 0; }
+  20% { opacity: 0.92; }
+  80% { opacity: 0.92; }
+  100% { stroke-dashoffset: 72; opacity: 0; }
+}
+
+@keyframes mabRingPulse {
+  0% { opacity: 0.85; transform: scale(0.55); }
+  100% { opacity: 0; transform: scale(1.65); }
+}
+
+@keyframes mabPulse {
+  0%, 100% { opacity: 0.72; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+@keyframes mabBanner {
+  0%, 100% { transform: skewY(0deg); }
+  50% { transform: skewY(2.2deg); }
+}
+
+@keyframes mabEmber {
+  0%, 100% { transform: translateY(0px); opacity: 0.3; }
+  50% { transform: translateY(-18px); opacity: 0.92; }
+}
+
+.mab-bob {
+  animation: mabBob 2.8s ease-in-out infinite;
+}
+
+.mab-bob-slow {
+  animation: mabBob 4.2s ease-in-out infinite;
+}
+
+.mab-bob-delay {
+  animation: mabBob 3.1s ease-in-out 0.9s infinite;
+}
+
+.mab-float {
+  animation: mabFloat 3.6s ease-in-out infinite;
+}
+
+.mab-float-delay {
+  animation: mabFloat 3.9s ease-in-out 1.1s infinite;
+}
+
+.mab-shot {
+  animation: mabShot 2.6s linear infinite;
+}
+
+.mab-shot-rev {
+  animation: mabShotRev 3s linear 0.7s infinite;
+}
+
+.mab-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mabRingPulse 2.4s ease-out infinite;
+}
+
+.mab-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mabPulse 2.2s ease-in-out infinite;
+}
+
+.mab-banner {
+  transform-box: fill-box;
+  transform-origin: top left;
+  animation: mabBanner 3.4s ease-in-out infinite;
+}
+
+.mab-banner-delay {
+  transform-box: fill-box;
+  transform-origin: top right;
+  animation: mabBanner 3.8s ease-in-out 0.8s infinite;
+}
+
+.mab-ember {
+  animation: mabEmber 4.2s ease-in-out infinite;
+}
+
 /* Respect reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .ssm-mc-float-up,
@@ -302,7 +403,19 @@
   .ssm-mc-fx-line,
   .ssm-mc-fx-ring,
   .ssm-mc-fx-aoe-ripple,
-  .ssm-mc-fx-slash {
+  .ssm-mc-fx-slash,
+  .mab-bob,
+  .mab-bob-slow,
+  .mab-bob-delay,
+  .mab-float,
+  .mab-float-delay,
+  .mab-shot,
+  .mab-shot-rev,
+  .mab-ring,
+  .mab-pulse,
+  .mab-banner,
+  .mab-banner-delay,
+  .mab-ember {
     animation: none !important;
   }
 }

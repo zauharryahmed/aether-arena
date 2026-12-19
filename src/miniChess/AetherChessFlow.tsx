@@ -24,6 +24,7 @@ import {
 } from './constants';
 import { unlockMiniChessAudio } from './engine';
 import { AetherChessArena } from './AetherChessArena';
+import { ModeArenaBackdrop } from './ModeArenaBackdrop';
 import type { CommanderId, Language, MiniChessScreenMode } from './types';
 import type { AuthUserSummary, PlayerChessStats } from '../services/authService';
 
@@ -480,14 +481,15 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
 
   // Mode Select Screen (Default entry after Login)
   return (
-    <div className="painted-world-bg fixed inset-0 h-dvh w-screen overflow-hidden flex flex-col px-3 sm:px-5 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))]">
+    <div className="fixed inset-0 h-dvh w-screen overflow-hidden flex flex-col bg-[#162220] px-3 sm:px-5 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))]">
+      <ModeArenaBackdrop />
       <div className="relative z-10 w-full max-w-3xl mx-auto flex-1 min-h-0 flex flex-col justify-between sm:justify-center gap-2 sm:gap-4 [@media(max-height:520px)]:justify-between [@media(max-height:520px)]:gap-2">
         {/* Clean Single-Row Top Bar */}
         <div className="flex items-center justify-between gap-2 shrink-0 pt-0.5">
-          <div className="text-[11px] sm:text-xs font-semibold text-[#f3ead9] truncate">
+          <div className="text-[11px] sm:text-xs font-semibold text-[#f3ead9] truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
             <span>{currentUser.displayName}</span>
-            <span className="mx-1.5 opacity-55">·</span>
-            <span className="tabular-nums opacity-90">
+            <span className="mx-1.5 opacity-65">·</span>
+            <span className="tabular-nums opacity-95">
               {stats.wins}W / {stats.top2} Top 2 / {stats.points} pts
             </span>
           </div>
@@ -532,7 +534,7 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
         {/* Center Content Group (No Scroll on Mobile Portrait & Landscape) */}
         <div className="flex-1 min-h-0 flex flex-col justify-center gap-2.5 sm:gap-4 [@media(max-height:520px)]:gap-2">
           {/* Compact Hero Title Card */}
-          <div className="painted-card rounded-2xl p-3 sm:p-6 [@media(max-height:520px)]:p-2.5 shrink-0 flex flex-row sm:flex-col [@media(max-height:520px)]:flex-row items-center gap-3 sm:gap-2 [@media(max-height:520px)]:gap-3 text-left sm:text-center [@media(max-height:520px)]:text-left">
+          <div className="painted-card opacity-[0.95] backdrop-blur-[2px] rounded-2xl p-3 sm:p-6 [@media(max-height:520px)]:p-2.5 shrink-0 flex flex-row sm:flex-col [@media(max-height:520px)]:flex-row items-center gap-3 sm:gap-2 [@media(max-height:520px)]:gap-3 text-left sm:text-center [@media(max-height:520px)]:text-left">
             <div className="w-11 h-11 sm:w-14 sm:h-14 [@media(max-height:520px)]:w-10 [@media(max-height:520px)]:h-10 shrink-0 rounded-xl sm:rounded-2xl bg-[#0f766e]/12 border-2 border-[#2b221a] text-[#0f766e] flex items-center justify-center shadow-xs">
               <MiniChessLogoIcon className="w-6 h-6 sm:w-8 sm:h-8 [@media(max-height:520px)]:w-5 [@media(max-height:520px)]:h-5" />
             </div>
@@ -548,7 +550,7 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
 
           {/* Mode Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 landscape:grid-cols-2 gap-2.5 sm:gap-4 [@media(max-height:520px)]:gap-2.5 shrink-0">
-            <div className="painted-card rounded-2xl p-3 sm:p-5 [@media(max-height:520px)]:p-3 flex flex-col gap-2 sm:gap-3 [@media(max-height:520px)]:gap-2">
+            <div className="painted-card opacity-[0.95] backdrop-blur-[2px] rounded-2xl p-3 sm:p-5 [@media(max-height:520px)]:p-3 flex flex-col gap-2 sm:gap-3 [@media(max-height:520px)]:gap-2">
               <div className="flex items-center gap-2.5 sm:flex-col sm:items-stretch sm:gap-2 [@media(max-height:520px)]:flex-row [@media(max-height:520px)]:items-center [@media(max-height:520px)]:gap-2.5">
                 <div className="flex items-center justify-between gap-2 shrink-0">
                   <div className="w-9 h-9 sm:w-10 sm:h-10 [@media(max-height:520px)]:w-9 [@media(max-height:520px)]:h-9 rounded-xl bg-teal-700/12 border border-[#2b221a]/40 text-[#0f766e] flex items-center justify-center">
@@ -581,7 +583,7 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
               </button>
             </div>
 
-            <div className="painted-card rounded-2xl p-3 sm:p-5 [@media(max-height:520px)]:p-3 flex flex-col gap-2 sm:gap-3 [@media(max-height:520px)]:gap-2">
+            <div className="painted-card opacity-[0.95] backdrop-blur-[2px] rounded-2xl p-3 sm:p-5 [@media(max-height:520px)]:p-3 flex flex-col gap-2 sm:gap-3 [@media(max-height:520px)]:gap-2">
               <div className="flex items-center gap-2.5 sm:flex-col sm:items-stretch sm:gap-2 [@media(max-height:520px)]:flex-row [@media(max-height:520px)]:items-center [@media(max-height:520px)]:gap-2.5">
                 <div className="flex items-center justify-between gap-2 shrink-0">
                   <div className="w-9 h-9 sm:w-10 sm:h-10 [@media(max-height:520px)]:w-9 [@media(max-height:520px)]:h-9 rounded-xl bg-amber-600/15 border border-[#2b221a]/40 text-amber-800 flex items-center justify-center">
