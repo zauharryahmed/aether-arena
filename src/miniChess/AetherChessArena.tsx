@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Box,
   Crosshair,
   Gift,
   Grid3x3,
@@ -13,6 +14,7 @@ import {
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   CoinVectorIcon,
@@ -82,7 +84,7 @@ import {
   resolveAutoMerges,
   resolveBotMirrorPairing,
   rollGoGoCardOptions,
-  rollOneCostHeroRewardChoices,
+  rollTwoCostHeroRewardChoices,
   rollShopSlots,
   startMiniChessBgm,
   stepBattleTick,
@@ -120,6 +122,10 @@ import type {
   TargetPriorityMode,
   TeamCreepBuffs,
 } from './types';
+import { isPlayerZoneRow } from './arena3d/BoardAdapter';
+import { detectWebGLSupport } from './arena3d/WebGLGuard';
+
+const LazyArena3DStage = React.lazy(() => import('./arena3d/Arena3DStage'));
 
 interface AetherChessArenaProps {
   playerName: string;
@@ -287,6 +293,30 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   );
   const [shopSlots, setShopSlots] = useState<ShopSlot[]>(() => rollShopSlots(1));
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const selectedUidRef = useRef<string | null>(null);
+  selectedUidRef.current = selectedUid;
+  const webglSupport = useMemo(() => detectWebGLSupport(), []);
+  const [renderMode, setRenderMode] = useState<'3d' | '2d'>(() => {
+    try {
+      const saved = window.sessionStorage.getItem('aether_chess_render_mode');
+      if (saved === '2d' || saved === '3d') return saved;
+    } catch {
+      // Ignore storage access errors
+    }
+    return webglSupport.supported ? '3d' : '2d';
+  });
+  const [webglFailed, setWebglFailed] = useState(false);
+  const [arena3dQuality, setArena3dQuality] = useState<'auto' | 'low'>(() => {
+    try {
+      const saved = window.sessionStorage.getItem('aether_chess_3d_quality');
+      if (saved === 'low' || saved === 'auto') return saved;
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'auto';
+  });
+  const [matchResetKey, setMatchResetKey] = useState(0);
+  const use3DView = renderMode === '3d' && webglSupport.supported && !webglFailed;
   const [shopLocked, setShopLocked] = useState(false);
   const shopLockedRef = useRef(shopLocked);
   shopLockedRef.current = shopLocked;
@@ -836,6 +866,59 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     [mc.towerEmptyTileOnly, showNotice]
   );
 
+  const handle3DTileClick = useCallback(
+    (row: number, col: number) => {
+      if (phaseRef.current !== 'PREP' || !isPlayerZoneRow(row)) return;
+      const occupant = ownedUnitsRef.current.find(
+        (u) => u.location === 'board' && u.row === row && u.col === col
+      );
+      if (occupant) {
+        setSelectedUid((prev) => (prev === occupant.uid ? null : occupant.uid));
+        playMiniChessSfx('place', soundEnabledRef.current);
+        return;
+      }
+      const towerOcc = summonedTowersRef.current.some(
+        (tw) => tw.row === row && tw.col === col
+      );
+      if (towerOcc) {
+        setSelectedUid(null);
+        return;
+      }
+      const curSelected = selectedUidRef.current;
+      if (curSelected) {
+        moveOrSwapUnitToBoard(curSelected, row, col);
+      } else {
+        setSelectedUid(null);
+      }
+    },
+    [moveOrSwapUnitToBoard]
+  );
+
+  const handle3DContextLost = useCallback(() => {
+    setWebglFailed(true);
+  }, []);
+
+  const handle3DQualityDrop = useCallback(
+    (reason: 'low_fps' | 'context_lost') => {
+      if (reason === 'low_fps') {
+        setArena3dQuality('low');
+        try {
+          window.sessionStorage.setItem('aether_chess_3d_quality', 'low');
+        } catch {
+          // Ignore storage access errors
+        }
+        showNotice(
+          language === 'en'
+            ? '3D switched to Eco mode (DPR 1.0, shadows off) for smoother FPS.'
+            : 'Mode 3D beralih ke Eco (DPR 1.0, shadow mati) agar FPS lebih mulus.'
+        );
+      } else {
+        setWebglFailed(true);
+      }
+    },
+    [language, showNotice]
+  );
+
   const detectDropTargetAtPoint = useCallback((clientX: number, clientY: number) => {
     const el = document.elementFromPoint(clientX, clientY);
     if (!el) return null;
@@ -1302,7 +1385,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             creepRoundKind === 'mid_monster'
               ? { id: rewardId, sourceRound: currentRound, mode: 'mid_monster_reward' }
               : creepRoundKind === 'mid_gold_hp'
-                ? { id: rewardId, sourceRound: currentRound, mode: 'mid_gold_hp', heroChoices: rollOneCostHeroRewardChoices(3) }
+                ? { id: rewardId, sourceRound: currentRound, mode: 'mid_gold_hp', heroChoices: rollTwoCostHeroRewardChoices(3) }
                 : creepRoundKind === 'boss'
                   ? { id: rewardId, sourceRound: currentRound, mode: 'boss_special_offer' }
                   : { id: rewardId, sourceRound: currentRound, mode: 'normal_buff' };
@@ -1523,6 +1606,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     setCombatEffects([]);
     setRoundSummary(null);
     setActiveOpponentBotId(BOT_PARTICIPANT_TEMPLATES[0].id);
+    setMatchResetKey((k) => k + 1);
     playMiniChessSfx('place', isSoundEnabled);
   };
 
@@ -1631,6 +1715,77 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             {phase !== 'PREP' ? <Lock className="w-3 h-3" /> : <Crosshair className="w-3 h-3" />}
             <span>{targetPriority === 'lowest_hp' ? mc.targetLowestHp : mc.targetNearest}</span>
           </button>
+
+          <button
+            type="button"
+            disabled={!webglSupport.supported || webglFailed}
+            onClick={() => {
+              if (!webglSupport.supported || webglFailed) return;
+              setRenderMode((prev) => {
+                const next = prev === '3d' ? '2d' : '3d';
+                try {
+                  window.sessionStorage.setItem('aether_chess_render_mode', next);
+                } catch {
+                  // Ignore storage access errors
+                }
+                return next;
+              });
+            }}
+            className={`inline-flex items-center gap-1 h-7 px-2 rounded-lg border text-[10px] font-extrabold whitespace-nowrap ${
+              !webglSupport.supported || webglFailed
+                ? 'bg-stone-200 border-stone-300 text-stone-500 cursor-not-allowed'
+                : use3DView
+                  ? 'bg-teal-100 border-teal-600 text-teal-900 hover:bg-teal-200 cursor-pointer'
+                  : 'painted-btn-secondary cursor-pointer'
+            }`}
+            title={
+              !webglSupport.supported || webglFailed
+                ? language === 'en'
+                  ? 'WebGL unavailable — using 2.5D/SVG fallback'
+                  : 'WebGL tidak tersedia — memakai fallback 2.5D/SVG'
+                : language === 'en'
+                  ? 'Toggle 3D / 2.5D board view'
+                  : 'Ganti tampilan papan 3D / 2.5D'
+            }
+          >
+            <Box className="w-3 h-3" />
+            <span>{use3DView ? '3D' : '2D'}</span>
+          </button>
+
+          {use3DView && (
+            <button
+              type="button"
+              onClick={() => {
+                setArena3dQuality((prev) => {
+                  const next = prev === 'low' ? 'auto' : 'low';
+                  try {
+                    window.sessionStorage.setItem('aether_chess_3d_quality', next);
+                  } catch {
+                    // Ignore storage access errors
+                  }
+                  return next;
+                });
+              }}
+              className={`inline-flex items-center gap-0.5 h-7 px-1.5 rounded-lg border text-[10px] font-bold whitespace-nowrap cursor-pointer ${
+                arena3dQuality === 'low'
+                  ? 'bg-amber-100 border-amber-500 text-amber-900'
+                  : 'painted-btn-secondary text-[#0f766e]'
+              }`}
+              title={
+                language === 'en'
+                  ? 'Toggle 3D Eco quality (lower DPR, no shadows)'
+                  : 'Ganti kualitas 3D Eco (DPR 1.0, tanpa shadow)'
+              }
+              aria-label={
+                language === 'en'
+                  ? 'Toggle 3D Eco quality'
+                  : 'Ganti kualitas 3D Eco'
+              }
+            >
+              <Zap className="w-3 h-3" />
+              <span className="hidden sm:inline">{arena3dQuality === 'low' ? 'Eco' : 'HQ'}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -1829,7 +1984,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     R{round} · {arenaThemeName}
                   </div>
 
-                  <div className="relative z-10 grid grid-cols-6 gap-0.5 sm:gap-1">
+                  {(() => {
+                    const board2DFallback = (
+                      <div className="relative z-10 grid grid-cols-6 gap-0.5 sm:gap-1">
                     {Array.from({ length: BOARD_SIZE * BOARD_SIZE }).map((_, idx) => {
                       const row = Math.floor(idx / BOARD_SIZE);
                       const col = idx % BOARD_SIZE;
@@ -2183,6 +2340,43 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       </svg>
                     )}
                   </div>
+                    );
+
+                    if (use3DView) {
+                      return (
+                        <div className="relative z-10 w-full aspect-square rounded-xl overflow-hidden">
+                          <Suspense fallback={board2DFallback}>
+                            <LazyArena3DStage
+                              phase={phase}
+                              boardUnits={boardUnits}
+                              placedTowers={placedTowers}
+                              previewCreepUnits={previewCreepUnits}
+                              previewBotUnits={previewBotUnits}
+                              placedBotTowers={placedBotTowers}
+                              battleUnits={battleUnits}
+                              popups={popups}
+                              combatEffects={combatEffects}
+                              roundKey={`${matchResetKey}-${round}`}
+                              selectedUid={selectedUid}
+                              deployCap={deployCap}
+                              isSelectedFromBench={Boolean(
+                                selectedUnit && selectedUnit.location === 'bench'
+                              )}
+                              qualityMode={arena3dQuality}
+                              className="w-full h-full"
+                              fallback={board2DFallback}
+                              onTileClick={handle3DTileClick}
+                              onTileMoveOrDeploy={moveOrSwapUnitToBoard}
+                              onQualityDrop={handle3DQualityDrop}
+                              onContextLost={handle3DContextLost}
+                            />
+                          </Suspense>
+                        </div>
+                      );
+                    }
+
+                    return board2DFallback;
+                  })()}
 
                   {/* Round Result Overlay Banner */}
                   {phase === 'ROUND_RESULT' && roundSummary && (

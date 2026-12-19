@@ -1,0 +1,143 @@
+import React, { useCallback, useMemo } from 'react';
+import { isPlayerZoneRow } from './BoardAdapter';
+import {
+  ChessBoard3D,
+  type Arena3DQualityMode,
+  type TileDropState,
+} from './ChessBoard3D';
+import { useMiniChessGlbOverrides } from './glbLoader';
+import { useArena3DSync, type UseArena3DSyncParams } from './useArena3DSync';
+import type { CombatVisualEffect, FloatingCombatPopup } from '../types';
+import type { UnitModelOverrideMap } from './UnitMesh3D';
+
+export interface Arena3DStageProps extends UseArena3DSyncParams {
+  popups?: FloatingCombatPopup[];
+  combatEffects?: CombatVisualEffect[];
+  roundKey?: string | number;
+  selectedUid?: string | null;
+  deployCap: number;
+  isSelectedFromBench?: boolean;
+  qualityMode?: Arena3DQualityMode;
+  className?: string;
+  fallback?: React.ReactNode;
+  modelOverrides?: UnitModelOverrideMap;
+  onTileClick?: (row: number, col: number) => void;
+  onTileMoveOrDeploy?: (unitUid: string, row: number, col: number) => void;
+  onQualityDrop?: (reason: 'low_fps' | 'context_lost') => void;
+  onContextLost?: () => void;
+}
+
+/**
+ * Lazy-loadable wrapper combining useArena3DSync + ChessBoard3D + CombatVfxPool
+ * so Three.js splits into its own async chunk instead of inflating the initial bundle.
+ */
+const Arena3DStage: React.FC<Arena3DStageProps> = ({
+  phase,
+  boardUnits,
+  placedTowers,
+  previewCreepUnits,
+  previewBotUnits,
+  placedBotTowers,
+  battleUnits,
+  popups = [],
+  combatEffects = [],
+  roundKey,
+  selectedUid,
+  deployCap,
+  isSelectedFromBench = false,
+  qualityMode = 'auto',
+  className,
+  fallback,
+  modelOverrides,
+  onTileClick,
+  onTileMoveOrDeploy,
+  onQualityDrop,
+  onContextLost,
+}) => {
+  const syncUnits = useArena3DSync({
+    phase,
+    boardUnits,
+    placedTowers,
+    previewCreepUnits,
+    previewBotUnits,
+    placedBotTowers,
+    battleUnits,
+  });
+
+  const { overrides: mergedOverrides } = useMiniChessGlbOverrides({
+    enabled: qualityMode !== 'low',
+    externalOverrides: modelOverrides,
+  });
+
+  const boardCount = boardUnits.length;
+
+  const boardUnitByCell = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const u of boardUnits) {
+      map.set(`${u.row},${u.col}`, u.uid);
+    }
+    return map;
+  }, [boardUnits]);
+
+  const towerCellSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const pt of placedTowers) {
+      set.add(`${pt.row},${pt.col}`);
+    }
+    return set;
+  }, [placedTowers]);
+
+  const getDraggableUnitAtTile = useCallback(
+    (row: number, col: number) => boardUnitByCell.get(`${row},${col}`) ?? null,
+    [boardUnitByCell]
+  );
+
+  const getTileDropState = useCallback(
+    (row: number, col: number, draggingUid: string | null): TileDropState => {
+      if (phase !== 'PREP') return 'none';
+      if (!isPlayerZoneRow(row)) return 'invalid';
+
+      const key = `${row},${col}`;
+      const activeUid = draggingUid ?? selectedUid;
+      if (!activeUid) return 'none';
+
+      const occUid = boardUnitByCell.get(key);
+      if (occUid) {
+        return occUid === activeUid ? 'none' : 'swap';
+      }
+      if (towerCellSet.has(key)) {
+        return 'invalid';
+      }
+
+      const draggingFromBench = !draggingUid && isSelectedFromBench;
+      if (draggingFromBench && boardCount >= deployCap) {
+        return 'invalid';
+      }
+      return 'valid';
+    },
+    [phase, selectedUid, boardUnitByCell, towerCellSet, isSelectedFromBench, boardCount, deployCap]
+  );
+
+  return (
+    <ChessBoard3D
+      syncUnits={syncUnits}
+      popups={popups}
+      combatEffects={combatEffects}
+      phase={phase}
+      roundKey={roundKey}
+      selectedUid={selectedUid}
+      qualityMode={qualityMode}
+      className={className}
+      fallback={fallback}
+      modelOverrides={mergedOverrides}
+      getTileDropState={getTileDropState}
+      getDraggableUnitAtTile={getDraggableUnitAtTile}
+      onTileClick={onTileClick}
+      onTileMoveOrDeploy={onTileMoveOrDeploy}
+      onQualityDrop={onQualityDrop}
+      onContextLost={onContextLost}
+    />
+  );
+};
+
+export default Arena3DStage;

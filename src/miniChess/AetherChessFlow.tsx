@@ -24,6 +24,7 @@ import {
 } from './constants';
 import { unlockMiniChessAudio } from './engine';
 import { AetherChessArena } from './AetherChessArena';
+import { CommanderCardScene } from './CommanderCardScene';
 import { ModeArenaBackdrop } from './ModeArenaBackdrop';
 import type { CommanderId, Language, MiniChessScreenMode } from './types';
 import type { AuthUserSummary, PlayerChessStats } from '../services/authService';
@@ -224,17 +225,19 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                     unlockMiniChessAudio();
                     setSelectedCommanderId(cmd.id);
                   }}
-                  className={`rounded-2xl border-2 p-2.5 sm:p-3 [@media(max-height:520px)]:p-2 text-left flex flex-col gap-1 sm:gap-2 [@media(max-height:520px)]:gap-1 min-h-0 min-w-0 overflow-hidden transition-all cursor-pointer ${
+                  className={`group relative rounded-2xl border-2 p-2.5 sm:p-3 [@media(max-height:520px)]:p-2 text-left flex flex-col gap-1 sm:gap-2 [@media(max-height:520px)]:gap-1 min-h-0 min-w-0 overflow-hidden transition-all cursor-pointer ${
                     isSelected
                       ? `${cmd.bgTintClass} border-[#211b16] ring-2 ring-amber-400 shadow-lg`
                       : 'painted-panel hover:border-[#211b16]'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-1 shrink-0">
-                    <div className="shrink-0 w-9 h-9 sm:w-10 sm:h-10 [@media(max-height:520px)]:w-8 [@media(max-height:520px)]:h-8 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full">
+                  <CommanderCardScene commanderId={cmd.id} isSelected={isSelected} />
+
+                  <div className="relative z-10 flex items-start justify-between gap-1 shrink-0">
+                    <div className="shrink-0 w-9 h-9 sm:w-10 sm:h-10 [@media(max-height:520px)]:w-8 [@media(max-height:520px)]:h-8 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full drop-shadow-[0_2px_4px_rgba(0,0,0,0.2)]">
                       <CommanderVectorIcon commanderId={cmd.id} size={40} />
                     </div>
-                    <span className="text-[9.5px] sm:text-[10.5px] font-bold text-[#5a4e42] truncate text-right max-w-[65%]">
+                    <span className="text-[9.5px] sm:text-[10.5px] font-bold text-[#3f352c] truncate text-right max-w-[65%]">
                       {isSelected
                         ? mc.commanderSelectedTag
                         : language === 'en'
@@ -243,7 +246,7 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                     </span>
                   </div>
 
-                  <div className="min-w-0 shrink-0">
+                  <div className="relative z-10 min-w-0 shrink-0">
                     <div className="flex items-center justify-between gap-1">
                       <p className="font-display text-sm sm:text-base [@media(max-height:520px)]:text-sm font-black text-[#211b16] leading-tight truncate">
                         {cmd.name}
@@ -260,10 +263,10 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                     </p>
                   </div>
 
-                  <p className="text-[10.5px] sm:text-[11px] font-bold text-[#211b16] leading-snug line-clamp-2 sm:line-clamp-3 [@media(max-height:520px)]:line-clamp-2">
+                  <p className="relative z-10 text-[10.5px] sm:text-[11px] font-bold text-[#211b16] leading-snug line-clamp-2 sm:line-clamp-3 [@media(max-height:520px)]:line-clamp-2 drop-shadow-[0_1px_1px_rgba(255,255,255,0.65)]">
                     {language === 'en' ? cmd.shortDescEn : cmd.shortDesc}
                   </p>
-                  <p className="hidden sm:block [@media(max-height:520px)]:hidden text-[11px] text-[#5a4e42] leading-snug mt-auto line-clamp-3">
+                  <p className="relative z-10 hidden sm:block [@media(max-height:520px)]:hidden text-[11px] font-medium text-[#3b3229] leading-snug mt-auto line-clamp-3 drop-shadow-[0_1px_1px_rgba(255,255,255,0.75)]">
                     {language === 'en' ? cmd.detailDescEn : cmd.detailDesc}
                   </p>
                 </button>

@@ -195,6 +195,10 @@ export interface BattleUnit {
   dmgReduction: number;
   critChance: number;
   lifesteal: number;
+  bonusManaPerHit?: number;
+  healPowerPct?: number;
+  aoeSplashRatio?: number;
+  skillDmgPct?: number;
   isHitFlash?: boolean;
   specialKind?: SpecialUnitId;
   customName?: string;

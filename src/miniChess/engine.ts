@@ -196,7 +196,7 @@ export function rollGoGoCardOptions(_excludeIds: string[] = []): GoGoCardDef[] {
   ];
 }
 
-export function rollOneCostHeroRewardChoices(count = 3): HeroDef[] {
+export function rollTwoCostHeroRewardChoices(count = 3): HeroDef[] {
   const pool = HERO_ROSTER.filter((h) => h.cost === 2);
   const copy = [...pool];
   const out: HeroDef[] = [];
@@ -813,7 +813,9 @@ export function previewUnitCombatStats(
   }
 
   const maxHp = Math.round((def.baseHp * starMult.hp + flatHp) * (1 + hpPct));
-  const atk = Math.round(def.baseAtk * starMult.atk * (1 + atkPct));
+  const atk = Math.round(
+    def.baseAtk * starMult.atk * (1 + atkPct) * (1 + cmdFx.skillDmgPct * 0.25)
+  );
 
   return { maxHp, atk, shield };
 }
@@ -866,6 +868,10 @@ export function createBattleUnitsFromTeam(
     let dmgReduction = safeCreep.defPct;
     let critChance = 0.08;
     let lifesteal = 0;
+    let bonusManaPerHit = 0;
+    let healPowerPct = 0;
+    let aoeSplashRatio: number | undefined;
+    let skillDmgPct = 0;
 
     const rimbaCount = factions.rim_rimba ?? 0;
     if (heroHasFaction(def, 'rim_rimba') && rimbaCount >= 2) {
@@ -888,6 +894,11 @@ export function createBattleUnitsFromTeam(
     if (heroHasFaction(def, 'taring_liar') && taringCount >= 2) {
       critChance += taringCount >= 3 ? 0.32 : 0.15;
       lifesteal += taringCount >= 3 ? 0.22 : 0.1;
+    }
+    const embunCount = factions.embunnusa ?? 0;
+    if (heroHasFaction(def, 'embunnusa') && embunCount >= 2) {
+      bonusManaPerHit += embunCount >= 3 ? 18 : 10;
+      healPowerPct += embunCount >= 3 ? 0.26 : 0.12;
     }
     if ((factions.kilau_fajar ?? 0) >= 2) {
       atkPct += 0.28;
@@ -916,6 +927,11 @@ export function createBattleUnitsFromTeam(
       atkPct += mmCount >= 4 ? 0.38 : 0.18;
       range += 1;
       if (mmCount >= 4) critChance += 0.18;
+    }
+    const mageCount = roles.mage ?? 0;
+    if (heroHasRole(def, 'mage') && mageCount >= 2) {
+      aoeSplashRatio = mageCount >= 4 ? 0.75 : 0.45;
+      if (mageCount >= 4) skillDmgPct += 0.25;
     }
     const asnCount = roles.assassin ?? 0;
     if (heroHasRole(def, 'assassin') && asnCount >= 2) {
@@ -950,6 +966,10 @@ export function createBattleUnitsFromTeam(
       dmgReduction: Math.min(0.6, dmgReduction),
       critChance: Math.min(0.75, critChance),
       lifesteal: Math.min(0.45, lifesteal),
+      bonusManaPerHit,
+      healPowerPct,
+      aoeSplashRatio,
+      skillDmgPct,
       targetPriority,
       customFactions: getHeroFactions(def),
       customRoles: getHeroRoles(def),
@@ -1482,7 +1502,7 @@ export function stepBattleTick(
     if (castSkill && def) {
       unit.mana = 0;
       const kit = def.combatKit;
-      const skillDmg = unit.atk * kit.skillMultiplier;
+      const skillDmg = unit.atk * kit.skillMultiplier * (1 + (unit.skillDmgPct ?? 0));
       sfxEvents.push('skill');
 
       if (kit.effectKind === 'shield_self') {
@@ -1496,7 +1516,11 @@ export function stepBattleTick(
           tone: 'shield',
         });
       } else if (kit.effectKind === 'heal_self') {
-        const heal = Math.round(130 * (unit.star === 3 ? 1.7 : unit.star === 2 ? 1.3 : 1));
+        const heal = Math.round(
+          130 *
+            (unit.star === 3 ? 1.7 : unit.star === 2 ? 1.3 : 1) *
+            (1 + (unit.healPowerPct ?? 0))
+        );
         unit.currentHp = Math.min(unit.maxHp, unit.currentHp + heal);
         popups.push({
           id: `pop_${tickNum}_${createUnitUid('hl')}`,
@@ -1590,7 +1614,7 @@ export function stepBattleTick(
         applyDamage(target, skillDmg, false, true);
         for (const other of enemies) {
           if (other.uid !== target.uid && manhattan(other, target) <= 1) {
-            applyDamage(other, skillDmg * 0.55, false, true);
+            applyDamage(other, skillDmg * (unit.aoeSplashRatio ?? 0.55), false, true);
           }
         }
       } else {
@@ -1616,7 +1640,7 @@ export function stepBattleTick(
         unit.currentHp = Math.min(unit.maxHp, unit.currentHp + Math.round(dealt * unit.lifesteal));
       }
 
-      unit.mana = Math.min(unit.manaMax, unit.mana + 18);
+      unit.mana = Math.min(unit.manaMax, unit.mana + 18 + (unit.bonusManaPerHit ?? 0));
       effects.push({
         id: `fx_${tickNum}_${createUnitUid('ba')}`,
         kind: 'basic',

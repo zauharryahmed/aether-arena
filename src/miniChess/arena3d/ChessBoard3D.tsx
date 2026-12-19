@@ -1,0 +1,878 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { BOARD_SIZE } from '../constants';
+import {
+  BOARD_SPAN,
+  getTileColorHex,
+  gridToWorld,
+  isPlayerZoneRow,
+  TILE_GAP,
+  TILE_HEIGHT,
+  TILE_SIZE,
+  worldToGrid,
+} from './BoardAdapter';
+import { arena3dCache, sharedUnitGeos } from './sharedResources';
+import type { UnitModelOverrideMap } from './UnitMesh3D';
+import { Arena3DUnitAnimator, type Arena3DSyncUnit } from './useArena3DSync';
+import { CombatVfxPool } from './CombatVfxPool';
+import { Arena3DErrorBoundary, detectWebGLSupport } from './WebGLGuard';
+import type { CombatVisualEffect, FloatingCombatPopup, GamePhase } from '../types';
+
+export type TileDropState = 'valid' | 'swap' | 'invalid' | 'none';
+export type Arena3DQualityMode = 'auto' | 'high' | 'low';
+
+export interface ChessBoard3DProps {
+  syncUnits: Arena3DSyncUnit[];
+  popups?: FloatingCombatPopup[];
+  combatEffects?: CombatVisualEffect[];
+  phase?: GamePhase;
+  roundKey?: string | number;
+  selectedUid?: string | null;
+  qualityMode?: Arena3DQualityMode;
+  className?: string;
+  fallback?: React.ReactNode;
+  modelOverrides?: UnitModelOverrideMap;
+  getTileDropState?: (row: number, col: number, draggingUid: string | null) => TileDropState;
+  getDraggableUnitAtTile?: (row: number, col: number) => string | null;
+  onTileClick?: (row: number, col: number) => void;
+  onTileMoveOrDeploy?: (unitUid: string, row: number, col: number) => void;
+  onQualityDrop?: (reason: 'low_fps' | 'context_lost') => void;
+  onContextLost?: () => void;
+}
+
+// Reusable module-scope scratch objects to avoid GC in animation/raycast loops
+const _ndc = new THREE.Vector2();
+const _raycaster = new THREE.Raycaster();
+const _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const _hitPoint = new THREE.Vector3();
+const _projVec = new THREE.Vector3();
+
+function renderStarsBadge(star: 1 | 2 | 3): string {
+  return star === 3 ? '★★★' : star === 2 ? '★★' : '★';
+}
+
+function buildBoardStructure(castShadow: boolean): {
+  boardGroup: THREE.Group;
+  ownedGeos: THREE.BufferGeometry[];
+  ownedMats: THREE.Material[];
+} {
+  const boardGroup = new THREE.Group();
+  boardGroup.name = 'chess_board_6x6';
+  const ownedGeos: THREE.BufferGeometry[] = [];
+  const ownedMats: THREE.Material[] = [];
+
+  // Shared single tile geometry across all 36 cells
+  const tileGeo = new THREE.BoxGeometry(
+    TILE_SIZE - TILE_GAP,
+    TILE_HEIGHT,
+    TILE_SIZE - TILE_GAP
+  );
+  ownedGeos.push(tileGeo);
+
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      const hex = getTileColorHex(r, c);
+      const mat = arena3dCache.getToonMaterial(hex);
+      const tile = new THREE.Mesh(tileGeo, mat);
+      const pos = gridToWorld(r, c, -TILE_HEIGHT / 2);
+      tile.position.set(pos.x, pos.y, pos.z);
+      tile.receiveShadow = true;
+      boardGroup.add(tile);
+    }
+  }
+
+  // Carved stone rim framing the 6x6 board
+  const rimOuterSpan = BOARD_SPAN + 0.62;
+  const rimGeo = new THREE.BoxGeometry(rimOuterSpan, 0.36, rimOuterSpan);
+  const rimMat = arena3dCache.getToonMaterial('#5c4635');
+  const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+  rimMesh.position.y = -TILE_HEIGHT - 0.17;
+  rimMesh.receiveShadow = true;
+  boardGroup.add(rimMesh);
+  ownedGeos.push(rimGeo);
+
+  // Wider natural stone plinth so the board feels grounded instead of floating
+  const plinthGeo = new THREE.CylinderGeometry(
+    BOARD_SPAN * 0.79,
+    BOARD_SPAN * 0.9,
+    0.42,
+    8
+  );
+  const plinthMat = arena3dCache.getToonMaterial('#3a3127');
+  const plinth = new THREE.Mesh(plinthGeo, plinthMat);
+  plinth.position.y = -TILE_HEIGHT - 0.54;
+  plinth.rotation.y = Math.PI / 8;
+  plinth.receiveShadow = true;
+  boardGroup.add(plinth);
+  ownedGeos.push(plinthGeo);
+
+  // Crisp gold center battle divider line (polygonOffset avoids z-fighting)
+  const dividerGeo = new THREE.PlaneGeometry(BOARD_SPAN - 0.08, 0.06);
+  const dividerMat = arena3dCache.getBasicMaterial('#f59e0b', 0.9, true);
+  const divider = new THREE.Mesh(dividerGeo, dividerMat);
+  divider.rotation.x = -Math.PI / 2;
+  divider.position.y = 0.004;
+  boardGroup.add(divider);
+  ownedGeos.push(dividerGeo);
+
+  // 4 corner stone pillars with warm twilight amber caps
+  const pillarGeo = new THREE.BoxGeometry(0.42, 0.66, 0.42);
+  const capGeo = new THREE.OctahedronGeometry(0.14, 0);
+  const capMat = arena3dCache.getToonMaterial('#fbbf24', {
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.65,
+  });
+  const halfCorner = BOARD_SPAN / 2 + 0.18;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const pillar = new THREE.Mesh(pillarGeo, plinthMat);
+      pillar.position.set(sx * halfCorner, 0.02, sz * halfCorner);
+      pillar.castShadow = castShadow;
+      pillar.receiveShadow = true;
+      boardGroup.add(pillar);
+
+      const cap = new THREE.Mesh(capGeo, capMat);
+      cap.position.set(sx * halfCorner, 0.46, sz * halfCorner);
+      boardGroup.add(cap);
+    }
+  }
+  ownedGeos.push(pillarGeo, capGeo);
+
+  return { boardGroup, ownedGeos, ownedMats };
+}
+
+const ChessBoard3DInner: React.FC<
+  ChessBoard3DProps & { isSoftwareGl: boolean }
+> = ({
+  syncUnits,
+  popups = [],
+  combatEffects = [],
+  phase = 'PREP',
+  roundKey = 1,
+  selectedUid = null,
+  qualityMode = 'auto',
+  className = '',
+  modelOverrides,
+  getTileDropState,
+  getDraggableUnitAtTile,
+  onTileClick,
+  onTileMoveOrDeploy,
+  onQualityDrop,
+  onContextLost,
+  isSoftwareGl,
+}) => {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const animatorRef = useRef<Arena3DUnitAnimator | null>(null);
+  const vfxPoolRef = useRef<CombatVfxPool | null>(null);
+  const selectRingRef = useRef<THREE.Mesh | null>(null);
+  const hoverRingRef = useRef<THREE.Mesh | null>(null);
+  const zonePlateRef = useRef<THREE.Mesh | null>(null);
+  const applyQualityRef = useRef<((low: boolean) => void) | null>(null);
+
+  const unitHudRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const popupHudRefs = useRef<Map<string, HTMLSpanElement>>(new Map());
+  const popupsRef = useRef<FloatingCombatPopup[]>(popups);
+  popupsRef.current = popups;
+  const combatEffectsRef = useRef<CombatVisualEffect[]>(combatEffects);
+  combatEffectsRef.current = combatEffects;
+  const phaseRef = useRef<GamePhase>(phase);
+  phaseRef.current = phase;
+  const selectedUidRef = useRef<string | null>(selectedUid);
+  selectedUidRef.current = selectedUid;
+  const qualityModeRef = useRef<Arena3DQualityMode>(qualityMode);
+  qualityModeRef.current = qualityMode;
+  const syncUnitsRef = useRef<Arena3DSyncUnit[]>(syncUnits);
+  syncUnitsRef.current = syncUnits;
+  const getTileDropStateRef = useRef(getTileDropState);
+  getTileDropStateRef.current = getTileDropState;
+  const getDraggableUnitAtTileRef = useRef(getDraggableUnitAtTile);
+  getDraggableUnitAtTileRef.current = getDraggableUnitAtTile;
+  const onTileClickRef = useRef(onTileClick);
+  onTileClickRef.current = onTileClick;
+  const onTileMoveOrDeployRef = useRef(onTileMoveOrDeploy);
+  onTileMoveOrDeployRef.current = onTileMoveOrDeploy;
+  const onQualityDropRef = useRef(onQualityDrop);
+  onQualityDropRef.current = onQualityDrop;
+  const onContextLostRef = useRef(onContextLost);
+  onContextLostRef.current = onContextLost;
+  const modelOverridesRef = useRef(modelOverrides);
+  modelOverridesRef.current = modelOverrides;
+  const castShadowRef = useRef(!isSoftwareGl && qualityMode !== 'low');
+
+  // Initialize Three.js scene, lighting, renderer, and animation loop ONCE
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
+
+    arena3dCache.acquire();
+
+    let width = Math.max(1, mount.clientWidth || 320);
+    let height = Math.max(1, mount.clientHeight || 240);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isSoftwareGl,
+      alpha: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    const initialLow = isSoftwareGl || qualityModeRef.current === 'low';
+    renderer.setPixelRatio(
+      initialLow ? 1 : Math.min(window.devicePixelRatio || 1, 1.5)
+    );
+    renderer.setSize(width, height);
+    renderer.shadowMap.enabled = !initialLow;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.style.touchAction = 'none';
+    mount.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2('#1d2522', 0.03);
+
+    // Lightweight procedural studio environment for metallic pedestal rims & crowns
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = initialLow && !isSoftwareGl ? null : envTarget.texture;
+    pmremGenerator.dispose();
+
+    // Responsive perspective camera angled to show full 6x6 board clearly
+    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 60);
+    const fitCamera = (w: number, h: number) => {
+      const aspect = Math.max(0.55, w / Math.max(1, h));
+      const zoomOut = aspect < 1 ? Math.min(1.45, 1.0 / aspect) : 1.0;
+      camera.aspect = w / Math.max(1, h);
+      camera.position.set(0, 6.2 * zoomOut, 6.8 * zoomOut);
+      camera.lookAt(0, -0.05, 0.2);
+      camera.updateProjectionMatrix();
+    };
+    fitCamera(width, height);
+
+    // Lightweight 3-point dusk twilight lighting rig
+    const hemi = new THREE.HemisphereLight('#99d5cf', '#4d3826', 0.94);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight('#ffe0b2', 1.45);
+    keyLight.position.set(5.5, 9.5, 6.2);
+    if (!isSoftwareGl) {
+      keyLight.castShadow = !initialLow;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 26;
+      const d = 5.2;
+      keyLight.shadow.camera.left = -d;
+      keyLight.shadow.camera.right = d;
+      keyLight.shadow.camera.top = d;
+      keyLight.shadow.camera.bottom = -d;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 0.02;
+    }
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight('#5eead4', 0.55);
+    rimLight.position.set(-6, 4.5, -6);
+    scene.add(rimLight);
+
+    const { boardGroup, ownedGeos, ownedMats } = buildBoardStructure(!initialLow);
+    scene.add(boardGroup);
+
+    // Subtle player-zone placement sheet visible when selecting/dragging in PREP
+    const zonePlateGeo = new THREE.PlaneGeometry(BOARD_SPAN - 0.08, BOARD_SPAN * 0.5 - 0.06);
+    ownedGeos.push(zonePlateGeo);
+    const zonePlate = new THREE.Mesh(
+      zonePlateGeo,
+      arena3dCache.getBasicMaterial('#10b981', 0.14, true)
+    );
+    zonePlate.rotation.x = -Math.PI / 2;
+    zonePlate.position.set(0, 0.008, BOARD_SPAN * 0.25);
+    zonePlate.visible = false;
+    scene.add(zonePlate);
+    zonePlateRef.current = zonePlate;
+
+    // Selection & hover highlight rings beneath tiles (reuse cached materials)
+    const matHoverDefault = arena3dCache.getBasicMaterial('#5eead4', 0.72, true);
+    const matHoverValid = arena3dCache.getBasicMaterial('#10b981', 0.9, true);
+    const matHoverSwap = arena3dCache.getBasicMaterial('#f59e0b', 0.9, true);
+    const matHoverInvalid = arena3dCache.getBasicMaterial('#ef4444', 0.85, true);
+
+    const selRing = new THREE.Mesh(
+      sharedUnitGeos.selectRing(),
+      arena3dCache.getBasicMaterial('#fbbf24', 0.92, true)
+    );
+    selRing.rotation.x = -Math.PI / 2;
+    selRing.position.y = 0.015;
+    selRing.visible = false;
+    scene.add(selRing);
+    selectRingRef.current = selRing;
+
+    const hoverRing = new THREE.Mesh(sharedUnitGeos.selectRing(), matHoverDefault);
+    hoverRing.rotation.x = -Math.PI / 2;
+    hoverRing.position.y = 0.014;
+    hoverRing.scale.setScalar(0.97);
+    hoverRing.visible = false;
+    scene.add(hoverRing);
+    hoverRingRef.current = hoverRing;
+
+    const unitsGroup = new THREE.Group();
+    unitsGroup.name = 'board_units_layer';
+    scene.add(unitsGroup);
+
+    const vfxGroup = new THREE.Group();
+    vfxGroup.name = 'board_vfx_layer';
+    scene.add(vfxGroup);
+    const vfxPool = new CombatVfxPool(vfxGroup);
+    vfxPool.setLowQuality(initialLow);
+    vfxPoolRef.current = vfxPool;
+
+    const animator = new Arena3DUnitAnimator(unitsGroup);
+    animatorRef.current = animator;
+    animator.sync(
+      syncUnitsRef.current,
+      phaseRef.current === 'BATTLE' || phaseRef.current === 'ROUND_RESULT',
+      !initialLow,
+      modelOverridesRef.current
+    );
+
+    const applyQuality = (low: boolean) => {
+      castShadowRef.current = !low && !isSoftwareGl;
+      if (!isSoftwareGl) {
+        const curW = Math.max(1, mount.clientWidth || width);
+        const curH = Math.max(1, mount.clientHeight || height);
+        renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.setSize(curW, curH);
+        renderer.shadowMap.enabled = !low;
+        keyLight.castShadow = !low;
+        scene.environment = low ? null : envTarget.texture;
+      }
+      vfxPool.setLowQuality(low || isSoftwareGl);
+    };
+    applyQualityRef.current = applyQuality;
+
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
+
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      onQualityDropRef.current?.('context_lost');
+      onContextLostRef.current?.();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
+
+    // Pointer tap/drag raycasting to grid coords
+    const getCellAtEvent = (e: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      _ndc.set(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      _raycaster.setFromCamera(_ndc, camera);
+      if (_raycaster.ray.intersectPlane(_groundPlane, _hitPoint)) {
+        return worldToGrid(_hitPoint.x, _hitPoint.z);
+      }
+      return null;
+    };
+
+    const updateHoverIndicator = (cell: { row: number; col: number } | null, dragUid: string | null) => {
+      if (!cell || phaseRef.current !== 'PREP') {
+        hoverRing.visible = false;
+        return;
+      }
+      const w = gridToWorld(cell.row, cell.col);
+      hoverRing.position.set(w.x, 0.014, w.z);
+      const dropFn = getTileDropStateRef.current;
+      if (dropFn && (dragUid || selectedUidRef.current)) {
+        const state = dropFn(cell.row, cell.col, dragUid);
+        if (state === 'valid') hoverRing.material = matHoverValid;
+        else if (state === 'swap') hoverRing.material = matHoverSwap;
+        else if (state === 'invalid') hoverRing.material = matHoverInvalid;
+        else hoverRing.material = matHoverDefault;
+        hoverRing.visible = true;
+      } else if (isPlayerZoneRow(cell.row)) {
+        hoverRing.material = matHoverDefault;
+        hoverRing.visible = true;
+      } else {
+        hoverRing.visible = false;
+      }
+    };
+
+    let activeDrag: {
+      pointerId: number;
+      startX: number;
+      startY: number;
+      startCell: { row: number; col: number };
+      dragUnitUid: string | null;
+      moved: boolean;
+    } | null = null;
+
+    const clearPointerDrag = (pointerId?: number) => {
+      if (activeDrag && (pointerId === undefined || activeDrag.pointerId === pointerId)) {
+        try {
+          if (renderer.domElement.hasPointerCapture(activeDrag.pointerId)) {
+            renderer.domElement.releasePointerCapture(activeDrag.pointerId);
+          }
+        } catch {
+          // Ignore unsupported pointer capture errors
+        }
+        activeDrag = null;
+      }
+    };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      const cell = getCellAtEvent(e);
+      if (!cell) return;
+      if (phaseRef.current !== 'PREP') return;
+
+      const draggableUid = isPlayerZoneRow(cell.row)
+        ? getDraggableUnitAtTileRef.current?.(cell.row, cell.col) ?? null
+        : null;
+
+      activeDrag = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startCell: cell,
+        dragUnitUid: draggableUid,
+        moved: false,
+      };
+      updateHoverIndicator(cell, draggableUid);
+    };
+
+    let lastHoverTs = 0;
+    const handlePointerMove = (e: PointerEvent) => {
+      if (phaseRef.current !== 'PREP') {
+        hoverRing.visible = false;
+        clearPointerDrag();
+        return;
+      }
+
+      if (activeDrag && activeDrag.pointerId === e.pointerId) {
+        const dx = e.clientX - activeDrag.startX;
+        const dy = e.clientY - activeDrag.startY;
+        if (!activeDrag.moved && activeDrag.dragUnitUid && Math.hypot(dx, dy) > 10) {
+          activeDrag.moved = true;
+          try {
+            renderer.domElement.setPointerCapture(e.pointerId);
+          } catch {
+            // Safe fallback if browser declines capture
+          }
+        }
+        const cell = getCellAtEvent(e);
+        updateHoverIndicator(cell, activeDrag.moved ? activeDrag.dragUnitUid : null);
+        return;
+      }
+
+      const now = performance.now();
+      if (now - lastHoverTs < 32) return;
+      lastHoverTs = now;
+      const cell = getCellAtEvent(e);
+      updateHoverIndicator(cell, null);
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      if (!activeDrag || activeDrag.pointerId !== e.pointerId) return;
+      const drag = activeDrag;
+      clearPointerDrag(e.pointerId);
+      const cell = getCellAtEvent(e);
+
+      if (drag.moved && drag.dragUnitUid && cell) {
+        const changedTile =
+          cell.row !== drag.startCell.row || cell.col !== drag.startCell.col;
+        const dropState = getTileDropStateRef.current?.(
+          cell.row,
+          cell.col,
+          drag.dragUnitUid
+        );
+        if (
+          changedTile &&
+          isPlayerZoneRow(cell.row) &&
+          (dropState === 'valid' || dropState === 'swap' || !dropState)
+        ) {
+          onTileMoveOrDeployRef.current?.(drag.dragUnitUid, cell.row, cell.col);
+        }
+        hoverRing.visible = false;
+        return;
+      }
+
+      // Safe fallback to tap-to-select / tap-to-deploy
+      const tapCell = cell ?? drag.startCell;
+      if (tapCell && onTileClickRef.current) {
+        onTileClickRef.current(tapCell.row, tapCell.col);
+      }
+      if (e.pointerType === 'touch') {
+        hoverRing.visible = false;
+      }
+    };
+
+    const handlePointerCancel = (e: PointerEvent) => {
+      clearPointerDrag(e.pointerId);
+      hoverRing.visible = false;
+    };
+
+    const handlePointerLeave = () => {
+      if (!activeDrag?.moved) {
+        hoverRing.visible = false;
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+    renderer.domElement.addEventListener('pointermove', handlePointerMove);
+    renderer.domElement.addEventListener('pointerup', handlePointerUp);
+    renderer.domElement.addEventListener('pointercancel', handlePointerCancel);
+    renderer.domElement.addEventListener('pointerleave', handlePointerLeave);
+
+    const resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        width = Math.max(1, Math.round(entry.contentRect.width));
+        height = Math.max(1, Math.round(entry.contentRect.height));
+        fitCamera(width, height);
+        renderer.setSize(width, height);
+      }
+    });
+    resizeObserver.observe(mount);
+
+    const clock = new THREE.Clock();
+    let frameId = 0;
+    let disposed = false;
+
+    const projectHudOverlays = () => {
+      // Project active unit HP/Shield/Mana & Star HUD tags directly via DOM refs
+      animator.forEachActive((entry) => {
+        const el = unitHudRefs.current.get(entry.spec.uid);
+        if (!el) return;
+        const headHeight = entry.spec.specialKind === 'creep_boss'
+          ? 1.24
+          : entry.spec.specialKind === 'archer_tower'
+            ? 1.2
+            : 1.02 * (entry.spec.star === 3 ? 1.15 : entry.spec.isSummonedMinion ? 0.78 : 1);
+        _projVec.set(entry.curX, headHeight, entry.curZ);
+        _projVec.project(camera);
+        if (_projVec.z < -1 || _projVec.z > 1) {
+          el.style.opacity = '0';
+          return;
+        }
+        const px = (_projVec.x * 0.5 + 0.5) * width;
+        const py = (-_projVec.y * 0.5 + 0.5) * height;
+        el.style.opacity = '1';
+        el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      });
+
+      // Project floating damage/heal/dodge popups
+      const curPopups = popupsRef.current;
+      for (let i = 0; i < curPopups.length; i++) {
+        const pop = curPopups[i];
+        const el = popupHudRefs.current.get(pop.id);
+        if (!el) continue;
+        const w = gridToWorld(pop.row, pop.col, 1.18);
+        _projVec.set(w.x, w.y, w.z);
+        _projVec.project(camera);
+        if (_projVec.z < -1 || _projVec.z > 1) {
+          el.style.opacity = '0';
+          continue;
+        }
+        const px = (_projVec.x * 0.5 + 0.5) * width;
+        const py = (-_projVec.y * 0.5 + 0.5) * height;
+        el.style.opacity = '1';
+        el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      }
+    };
+
+    const afterDraw = (cb: () => void) => {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      if (typeof gl.fenceSync !== 'function') {
+        frameId = window.setTimeout(cb, 80);
+        return;
+      }
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const poll = () => {
+        if (disposed) {
+          if (sync) gl.deleteSync(sync);
+          return;
+        }
+        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED) {
+          frameId = window.setTimeout(poll, 5);
+        } else {
+          if (sync) gl.deleteSync(sync);
+          frameId = window.setTimeout(cb, 80);
+        }
+      };
+      frameId = window.setTimeout(poll, 5);
+    };
+
+    // Adaptive FPS sampler (skips software WebGL & hidden tabs)
+    let fpsFrames = 0;
+    let fpsAccum = 0;
+    let lowFpsWindows = 0;
+    let autoLowApplied = qualityModeRef.current === 'low';
+
+    const tick = () => {
+      if (disposed) return;
+      const dt = clock.getDelta();
+      const elapsed = clock.elapsedTime;
+      animator.step(dt, elapsed);
+      vfxPool.step(dt);
+
+      // Show gentle player-zone highlight when selecting/dragging during PREP
+      const isPrep = phaseRef.current === 'PREP';
+      zonePlate.visible =
+        isPrep && (Boolean(selectedUidRef.current) || Boolean(activeDrag?.moved));
+
+      // Keep selection ring glued to selected unit
+      const selId = selectedUidRef.current;
+      const selGroup = selId ? animator.getUnitGroup(selId) : undefined;
+      if (selGroup) {
+        selRing.position.set(selGroup.position.x, 0.015, selGroup.position.z);
+        selRing.visible = true;
+      } else {
+        selRing.visible = false;
+      }
+
+      // Auto-degrade rendering budget on sustained low FPS (< 28 FPS for 4s)
+      if (
+        !isSoftwareGl &&
+        !autoLowApplied &&
+        qualityModeRef.current === 'auto' &&
+        !document.hidden &&
+        dt > 0 &&
+        dt < 0.25
+      ) {
+        fpsFrames += 1;
+        fpsAccum += dt;
+        if (fpsAccum >= 2.0) {
+          const avgFps = fpsFrames / fpsAccum;
+          fpsFrames = 0;
+          fpsAccum = 0;
+          if (avgFps < 28) {
+            lowFpsWindows += 1;
+            if (lowFpsWindows >= 2) {
+              autoLowApplied = true;
+              applyQuality(true);
+              onQualityDropRef.current?.('low_fps');
+            }
+          } else {
+            lowFpsWindows = 0;
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+      projectHudOverlays();
+
+      if (isSoftwareGl) {
+        afterDraw(tick);
+      } else {
+        frameId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    frameId = window.requestAnimationFrame(tick);
+
+    return () => {
+      disposed = true;
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(frameId);
+      clearPointerDrag();
+      resizeObserver.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove);
+      renderer.domElement.removeEventListener('pointerup', handlePointerUp);
+      renderer.domElement.removeEventListener('pointercancel', handlePointerCancel);
+      renderer.domElement.removeEventListener('pointerleave', handlePointerLeave);
+      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+
+      vfxPool.dispose();
+      vfxPoolRef.current = null;
+      animator.reset();
+      animatorRef.current = null;
+      applyQualityRef.current = null;
+      selectRingRef.current = null;
+      hoverRingRef.current = null;
+      zonePlateRef.current = null;
+      unitHudRefs.current.clear();
+      popupHudRefs.current.clear();
+
+      ownedGeos.forEach((g) => g.dispose());
+      ownedMats.forEach((m) => m.dispose());
+      envTarget.dispose();
+      renderer.dispose();
+
+      if (renderer.domElement.parentNode === mount) {
+        mount.removeChild(renderer.domElement);
+      }
+      arena3dCache.release();
+    };
+  }, [isSoftwareGl]);
+
+  // Apply explicit qualityMode toggles dynamically without recreating renderer
+  useEffect(() => {
+    if (isSoftwareGl) return;
+    applyQualityRef.current?.(qualityMode === 'low');
+  }, [qualityMode, isSoftwareGl]);
+
+  // Clear stale animations/KO entries/VFX pool when round resets or new match starts
+  useEffect(() => {
+    vfxPoolRef.current?.reset();
+    animatorRef.current?.reset();
+    animatorRef.current?.sync(
+      syncUnitsRef.current,
+      phaseRef.current === 'BATTLE' || phaseRef.current === 'ROUND_RESULT',
+      castShadowRef.current,
+      modelOverridesRef.current
+    );
+  }, [roundKey]);
+
+  // Ingest new combat visual effects into the pooled 3D VFX system
+  useEffect(() => {
+    if (phase === 'BATTLE' || phase === 'ROUND_RESULT') {
+      vfxPoolRef.current?.ingestEffects(combatEffects);
+    } else if (combatEffects.length === 0) {
+      vfxPoolRef.current?.reset();
+    }
+  }, [combatEffects, phase]);
+
+  // Synchronize live engine unit snapshots to the 3D animator
+  useEffect(() => {
+    animatorRef.current?.sync(
+      syncUnits,
+      phase === 'BATTLE' || phase === 'ROUND_RESULT',
+      castShadowRef.current,
+      modelOverrides
+    );
+  }, [syncUnits, phase, modelOverrides]);
+
+  return (
+    <div className={`relative w-full h-full overflow-hidden ${className}`}>
+      {/* Isolated WebGL canvas mount container */}
+      <div ref={mountRef} className="absolute inset-0 w-full h-full" />
+
+      {/* Crisp DOM Overlay for Unit Star Badges, HP/Shield/Mana Bars & Floating Popups */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
+        {syncUnits.map((u) => (
+          <div
+            key={u.uid}
+            ref={(el) => {
+              if (el) unitHudRefs.current.set(u.uid, el);
+              else unitHudRefs.current.delete(u.uid);
+            }}
+            className="absolute top-0 left-0 flex flex-col items-center will-change-transform"
+            style={{ opacity: 0 }}
+          >
+            <span
+              className={`text-[8px] lg:text-[9.5px] font-black leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+                u.isBoss
+                  ? 'text-red-400'
+                  : u.specialKind === 'archer_tower'
+                    ? 'text-amber-300'
+                    : u.star === 3
+                      ? 'text-amber-300'
+                      : u.star === 2
+                        ? 'text-sky-200'
+                        : 'text-[#f6efe2]'
+              }`}
+            >
+              {u.isBoss
+                ? 'BOSS'
+                : u.specialKind === 'archer_tower'
+                  ? 'TWR'
+                  : renderStarsBadge(u.star)}
+            </span>
+
+            {u.showBars && (
+              <div className="w-8 sm:w-10 lg:w-11 mt-[1px] flex flex-col gap-[1px] bg-black/50 p-[1px] rounded">
+                {u.shieldRatio > 0 && (
+                  <div className="h-[2px] w-full bg-black/40 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-sky-300"
+                      style={{ width: `${Math.round(u.shieldRatio * 100)}%` }}
+                    />
+                  </div>
+                )}
+                <div className="h-[3.5px] w-full bg-black/50 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-[width] duration-100 ${
+                      u.team === 'player' ? 'bg-emerald-400' : 'bg-rose-400'
+                    }`}
+                    style={{ width: `${Math.round(u.hpRatio * 100)}%` }}
+                  />
+                </div>
+                {u.manaRatio > 0 && (
+                  <div className="h-[2px] w-full bg-black/45 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-violet-400"
+                      style={{ width: `${Math.round(u.manaRatio * 100)}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+
+        {popups.map((pop) => (
+          <span
+            key={pop.id}
+            ref={(el) => {
+              if (el) popupHudRefs.current.set(pop.id, el);
+              else popupHudRefs.current.delete(pop.id);
+            }}
+            className="absolute top-0 left-0 will-change-transform"
+            style={{ opacity: 0 }}
+          >
+            <span
+              className={`ssm-mc-float-up inline-block text-[10px] lg:text-xs font-black whitespace-nowrap ${
+                pop.tone === 'heal'
+                  ? 'text-emerald-300'
+                  : pop.tone === 'crit'
+                    ? 'text-amber-300'
+                    : pop.tone === 'arcane'
+                      ? 'text-violet-300'
+                      : pop.tone === 'shield'
+                        ? 'text-sky-300'
+                        : pop.tone === 'dodge'
+                          ? 'text-stone-200'
+                          : 'text-rose-300'
+              }`}
+            >
+              {pop.text}
+            </span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Safe 3D chessboard wrapper with automatic WebGL capability probe,
+ * webglcontextlost recovery, and React ErrorBoundary fallback to 2.5D/SVG.
+ */
+export const ChessBoard3D: React.FC<ChessBoard3DProps> = ({
+  fallback = null,
+  onContextLost,
+  ...rest
+}) => {
+  const support = useMemo(() => detectWebGLSupport(), []);
+  const [contextLost, setContextLost] = useState(false);
+
+  if (!support.supported || contextLost) {
+    return <>{fallback}</>;
+  }
+
+  return (
+    <Arena3DErrorBoundary fallback={fallback}>
+      <ChessBoard3DInner
+        {...rest}
+        isSoftwareGl={support.isSoftwareGl}
+        onContextLost={() => {
+          setContextLost(true);
+          onContextLost?.();
+        }}
+      />
+    </Arena3DErrorBoundary>
+  );
+};

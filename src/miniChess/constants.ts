@@ -4,7 +4,6 @@ import type {
   CreepBuffDef,
   FactionDef,
   FactionId,
-  GoGoCardDef,
   HeroDef,
   HeroId,
   Language,
@@ -970,8 +969,6 @@ export const BOT_PARTICIPANT_TEMPLATES: Array<{
   { id: 'bot_gale', name: 'Bot Gale', avatarHero: 'falcon', accentHex: '#0284C7' },
   { id: 'bot_bastion', name: 'Bot Bastion', avatarHero: 'kodiak', accentHex: '#78350F' },
 ];
-
-export const GO_GO_CARD_POOL: GoGoCardDef[] = [];
 
 export const CREEP_BUFF_CHOICES: CreepBuffDef[] = [
   {
