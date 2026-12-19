@@ -794,7 +794,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     unlockMiniChessAudio();
     const sellVal = getUnitSellValue(selectedUnit);
     const heroName = HERO_BY_ID[selectedUnit.heroId].name;
-    const next = ownedUnits.filter((u) => u.uid !== selectedUnit.uid);
+    const next = normalizeBenchSlots(ownedUnits.filter((u) => u.uid !== selectedUnit.uid));
     ownedUnitsRef.current = next;
     setOwnedUnits(next);
     applyGoldDelta(sellVal);
