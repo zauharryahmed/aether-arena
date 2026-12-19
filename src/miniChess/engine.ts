@@ -197,7 +197,7 @@ export function rollGoGoCardOptions(_excludeIds: string[] = []): GoGoCardDef[] {
 }
 
 export function rollOneCostHeroRewardChoices(count = 3): HeroDef[] {
-  const pool = HERO_ROSTER.filter((h) => h.cost === 1 || h.cost === 2);
+  const pool = HERO_ROSTER.filter((h) => h.cost === 2);
   const copy = [...pool];
   const out: HeroDef[] = [];
   while (out.length < count && copy.length > 0) {

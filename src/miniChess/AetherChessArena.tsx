@@ -2699,19 +2699,48 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   </h3>
                   <p className="text-xs text-[#5a4e42]">{mc.creepMidRewardSub}</p>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {(activePendingReward.heroChoices ?? []).map((hero) => (
-                    <button
-                      key={hero.id}
-                      type="button"
-                      onClick={() => handlePickMidCreepHero(hero)}
-                      className="painted-panel rounded-xl p-2 flex flex-col items-center gap-1 hover:border-[#0f766e] cursor-pointer"
-                    >
-                      <span className="text-[10px] font-black text-sky-700">★★ · {hero.cost}G</span>
-                      <MiniChessHeroVector heroId={hero.id} team="player" size={40} />
-                      <p className="text-xs font-extrabold text-[#211b16] truncate max-w-full">{hero.name}</p>
-                    </button>
-                  ))}
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+                  {(activePendingReward.heroChoices ?? []).map((hero) => {
+                    const factions = getHeroFactions(hero);
+                    const roles = getHeroRoles(hero);
+                    return (
+                      <button
+                        key={hero.id}
+                        type="button"
+                        onClick={() => handlePickMidCreepHero(hero)}
+                        className="painted-panel rounded-xl p-1.5 sm:p-2 flex flex-col items-center gap-0.5 sm:gap-1 min-w-0 hover:border-[#0f766e] cursor-pointer"
+                      >
+                        <span className="text-[10px] font-black text-sky-700 leading-none">
+                          ★★ · {hero.cost}G
+                        </span>
+                        <MiniChessHeroVector heroId={hero.id} team="player" size={40} className="w-9 h-9 sm:w-10 sm:h-10" />
+                        <p className="text-[11px] sm:text-xs font-extrabold text-[#211b16] truncate max-w-full leading-tight">
+                          {hero.name}
+                        </p>
+                        <div className="w-full flex flex-col items-center gap-0.5 mt-0.5">
+                          <span className="inline-flex items-center justify-center gap-0.5 max-w-full px-1 py-0.5 rounded bg-[#f4ead8] border border-[#d6c3a5] text-[8.5px] sm:text-[9.5px] font-bold text-[#4a3e33] leading-none">
+                            {factions.map((fid) => (
+                              <FactionVectorIcon key={fid} factionId={fid} size={9} />
+                            ))}
+                            <span className="truncate">
+                              {factions.map((f) => FACTIONS[f].name).join('+')}
+                            </span>
+                          </span>
+                          <span
+                            className="inline-flex items-center justify-center gap-0.5 max-w-full px-1 py-0.5 rounded bg-white/80 border border-[#d6c3a5] text-[8.5px] sm:text-[9.5px] font-bold leading-none"
+                            style={{ color: ROLES[hero.role].colorHex }}
+                          >
+                            {roles.map((rid) => (
+                              <RoleVectorIcon key={rid} roleId={rid} size={9} />
+                            ))}
+                            <span className="truncate">
+                              {roles.map((r) => ROLES[r].name).join('+')}
+                            </span>
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </>
             )}
