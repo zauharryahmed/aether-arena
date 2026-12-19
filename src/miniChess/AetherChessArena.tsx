@@ -27,6 +27,7 @@ import {
   TrophyVectorIcon,
 } from './assets';
 import {
+  ARCHER_TOWER_STATS,
   BATTLE_TICK_MS,
   BENCH_CAPACITY,
   BOARD_SIZE,
@@ -45,6 +46,7 @@ import {
   MAX_ACTIVE_POPUPS,
   MAX_BATTLE_TICKS,
   MAX_DEPLOY_CAP,
+  MID_MONSTER_REWARD_CHOICES,
   MINI_CHESS_UI,
   REROLL_COST,
   ROLES,
@@ -106,6 +108,7 @@ import type {
   HeroDef,
   HeroId,
   Language,
+  MidMonsterRewardDef,
   OwnedUnit,
   ParticipantState,
   RoleId,
@@ -134,11 +137,9 @@ interface PendingRewardItem {
   mode:
     | 'normal_buff'
     | 'mid_gold_hp'
-    | 'tower_gain'
-    | 'tower_bonus_buff'
+    | 'mid_monster_reward'
     | 'boss_special_offer';
   heroChoices?: HeroDef[];
-  tower?: SummonedTower;
 }
 
 function createInitialParticipants(
@@ -258,8 +259,16 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const [teamCreepBuffs, setTeamCreepBuffs] = useState<TeamCreepBuffs>({
     atkPct: 0,
     hpPct: 0,
+    defPct: 0,
     atkSpeedPct: 0,
+    commanderRegenPerRound: 0,
+    commanderGoldPerRound: 0,
   });
+  const teamCreepBuffsRef = useRef(teamCreepBuffs);
+  teamCreepBuffsRef.current = teamCreepBuffs;
+  const [bonusFactions, setBonusFactions] = useState<FactionId[]>([]);
+  const bonusFactionsRef = useRef(bonusFactions);
+  bonusFactionsRef.current = bonusFactions;
   const [summonedTowers, setSummonedTowers] = useState<SummonedTower[]>([]);
   const summonedTowersRef = useRef(summonedTowers);
   summonedTowersRef.current = summonedTowers;
@@ -458,8 +467,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     [summonedTowers, boardUnits]
   );
   const synergies = useMemo(
-    () => computeSynergies(boardUnits, language, summonedTowers),
-    [boardUnits, language, summonedTowers]
+    () => computeSynergies(boardUnits, language, summonedTowers, bonusFactions),
+    [boardUnits, language, summonedTowers, bonusFactions]
   );
   const inspectedSynergy = useMemo(
     () => synergies.find((s) => s.id === inspectedSynergyId) ?? null,
@@ -476,8 +485,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   }, [inspectedSynergy]);
 
   const boardActiveCounts = useMemo(
-    () => getActiveCountsForUnits(boardUnits, summonedTowers),
-    [boardUnits, summonedTowers]
+    () => getActiveCountsForUnits(boardUnits, summonedTowers, bonusFactions),
+    [boardUnits, summonedTowers, bonusFactions]
   );
   const selectedUnit = useMemo(
     () => ownedUnits.find((u) => u.uid === selectedUid) ?? null,
@@ -562,8 +571,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const activeOpponentName = creepKind
     ? creepKind === 'boss'
       ? mc.creepBossName
-      : creepKind === 'tower'
-        ? mc.creepTowerName
+      : creepKind === 'mid_monster'
+        ? mc.creepMidMonsterName
         : creepKind === 'mid_gold_hp'
           ? mc.creepMidName
           : mc.creepNormalName
@@ -929,16 +938,26 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     };
   }, [Boolean(dragState), detectDropTargetAtPoint, mc.towerEmptyTileOnly, moveOrSwapUnitToBench, moveOrSwapUnitToBoard, moveTowerToBoard, showNotice]);
 
-  // GoGo Card & Creep Rewards
+  // Aether Card & Creep Rewards
   const handlePickGoGoCard = (card: GoGoCardDef) => {
     if (phase !== 'GO_GO_CARD') return;
     unlockMiniChessAudio();
     playMiniChessSfx('cardPick', isSoundEnabled);
     switch (card.id) {
-      case 'gold_surge':
-        applyGoldDelta(7);
-        showNotice(mc.cardGoldSurge);
+      case 'random_faction': {
+        if (card.bonusFaction) {
+          const picked = card.bonusFaction;
+          setBonusFactions((prev) => {
+            const next = [...prev, picked];
+            bonusFactionsRef.current = next;
+            return next;
+          });
+          showNotice(
+            mc.cardFactionApplied.replace('{faction}', FACTIONS[picked].name)
+          );
+        }
         break;
+      }
       case 'extra_slot':
         setExtraSlotCardAppeared(true);
         setExtraSlotCardUsed(true);
@@ -946,23 +965,25 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         applyGoldDelta(2);
         showNotice(mc.cardExtraSlot);
         break;
-      case 'vitality_aura':
-        setBuffs((p) => ({ ...p, hpPct: p.hpPct + 0.18 }));
-        showNotice(mc.cardVitality);
+      case 'archer_tower_role': {
+        if (summonedTowersRef.current.length >= 1) {
+          applyGoldDelta(6);
+          setTeamCreepBuffs((prev) => ({ ...prev, atkPct: prev.atkPct + 0.12 }));
+          showNotice(mc.cardTowerBonusApplied);
+        } else {
+          const tower = createRandomSummonedTower(card.towerRole);
+          setSummonedTowers((prev) => {
+            if (prev.length >= 1) return prev;
+            const next = [...prev, tower];
+            summonedTowersRef.current = next;
+            return next;
+          });
+          showNotice(
+            mc.cardTowerRoleApplied.replace('{role}', ROLES[tower.role].name)
+          );
+        }
         break;
-      case 'fury_aura':
-        setBuffs((p) => ({ ...p, atkPct: p.atkPct + 0.16 }));
-        showNotice(mc.cardFury);
-        break;
-      case 'free_rerolls':
-        setFreeRerolls((p) => p + 3);
-        applyGoldDelta(2);
-        showNotice(mc.cardRerolls);
-        break;
-      case 'iron_bulwark':
-        setBuffs((p) => ({ ...p, flatShield: p.flatShield + 140 }));
-        showNotice(mc.cardBulwark);
-        break;
+      }
     }
     setOfferedGoGoRounds((prev) => [...prev, round]);
     setGoGoChoices([]);
@@ -981,16 +1002,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     if (!activePendingReward) return;
     unlockMiniChessAudio();
     playMiniChessSfx('cardPick', isSoundEnabled);
-    if (activePendingReward.mode === 'tower_bonus_buff') {
-      applyGoldDelta(5);
+    if (buff.id === 'creep_atk') {
+      setTeamCreepBuffs((prev) => ({ ...prev, atkPct: prev.atkPct + 0.15 }));
+    } else if (buff.id === 'creep_def') {
+      setTeamCreepBuffs((prev) => ({ ...prev, defPct: prev.defPct + 0.15 }));
+      setBuffs((prev) => ({ ...prev, flatShield: prev.flatShield + 110 }));
+    } else {
+      setTeamCreepBuffs((prev) => ({ ...prev, atkSpeedPct: prev.atkSpeedPct + 0.2 }));
     }
-    setTeamCreepBuffs((prev) =>
-      buff.id === 'creep_atk'
-        ? { ...prev, atkPct: prev.atkPct + 0.15 }
-        : buff.id === 'creep_vitality'
-          ? { ...prev, hpPct: prev.hpPct + 0.18 }
-          : { ...prev, atkSpeedPct: prev.atkSpeedPct + 0.2 }
-    );
     showNotice(mc.creepBuffAppliedNotice.replace('{title}', language === 'en' ? buff.titleEn : buff.title));
     consumeHeadPendingReward();
   };
@@ -1026,18 +1045,35 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     consumeHeadPendingReward();
   };
 
-  const handleConfirmBossTower = () => {
-    if (activePendingReward?.mode !== 'tower_gain') return;
+  const handlePickMidMonsterReward = (choice: MidMonsterRewardDef) => {
+    if (activePendingReward?.mode !== 'mid_monster_reward') return;
     unlockMiniChessAudio();
     playMiniChessSfx('cardPick', isSoundEnabled);
-    const tower = activePendingReward.tower;
-    if (tower) {
-      if (summonedTowersRef.current.length >= 1) {
-        applyGoldDelta(5);
-      } else {
-        setSummonedTowers((prev) => (prev.length >= 1 ? prev : [...prev, tower]));
-      }
+    switch (choice.id) {
+      case 'mid_hp_boost':
+        setParticipants((prev) =>
+          prev.map((p) =>
+            p.isPlayer ? { ...p, maxHp: p.maxHp + 20, hp: p.hp + 20 } : p
+          )
+        );
+        break;
+      case 'mid_gold_burst':
+        applyGoldDelta(18);
+        break;
+      case 'mid_sustain_aura':
+        setTeamCreepBuffs((prev) => ({
+          ...prev,
+          commanderRegenPerRound: prev.commanderRegenPerRound + 2,
+          commanderGoldPerRound: prev.commanderGoldPerRound + 1,
+        }));
+        break;
     }
+    showNotice(
+      mc.creepMidMonsterAppliedNotice.replace(
+        '{title}',
+        language === 'en' ? choice.titleEn : choice.title
+      )
+    );
     consumeHeadPendingReward();
   };
 
@@ -1046,26 +1082,34 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     unlockMiniChessAudio();
     playMiniChessSfx('cardPick', isSoundEnabled);
     switch (offer.id) {
-      case 'offer_treasury':
-        applyGoldDelta(12);
-        setFreeRerolls((v) => v + 2);
-        break;
-      case 'offer_titan':
-        setTeamCreepBuffs((p) => ({ ...p, atkPct: p.atkPct + 0.22, hpPct: p.hpPct + 0.22 }));
-        break;
-      case 'offer_slot':
-        if (!extraSlotCardUsed && !extraSlotCardAppeared) {
+      case 'offer_aether_crown':
+        if (!extraSlotCardUsed && deployCapRef.current <= MAX_DEPLOY_CAP) {
           setExtraSlotCardAppeared(true);
           setExtraSlotCardUsed(true);
           setDeployCap((p) => Math.min(MAX_DEPLOY_CAP + 1, p + 1));
-          applyGoldDelta(4);
-        } else {
+          applyGoldDelta(6);
           setBuffs((p) => ({ ...p, flatShield: p.flatShield + 220 }));
+        } else {
+          setBuffs((p) => ({ ...p, flatShield: p.flatShield + 260 }));
+          setTeamCreepBuffs((p) => ({ ...p, hpPct: p.hpPct + 0.15 }));
+          applyGoldDelta(8);
         }
         break;
-      case 'offer_bulwark':
-        setBuffs((p) => ({ ...p, flatShield: p.flatShield + 220 }));
-        setTeamCreepBuffs((p) => ({ ...p, atkSpeedPct: p.atkSpeedPct + 0.15 }));
+      case 'offer_warlord':
+        setTeamCreepBuffs((p) => ({
+          ...p,
+          atkPct: p.atkPct + 0.28,
+          atkSpeedPct: p.atkSpeedPct + 0.22,
+        }));
+        break;
+      case 'offer_titan_aegis':
+        setTeamCreepBuffs((p) => ({ ...p, hpPct: p.hpPct + 0.35 }));
+        setBuffs((p) => ({ ...p, flatShield: p.flatShield + 250 }));
+        setParticipants((prev) =>
+          prev.map((p) =>
+            p.isPlayer ? { ...p, hp: Math.min(p.maxHp, p.hp + 15) } : p
+          )
+        );
         break;
     }
     showNotice(mc.creepSpecialAppliedNotice.replace('{title}', language === 'en' ? offer.titleEn : offer.title));
@@ -1181,13 +1225,21 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         : resolveBotMirrorPairing(nextParticipants, currentRound, opponent?.id ?? '', languageRef.current);
 
       const baseGoldEarned =
-        isCreepRound && (creepRoundKind === 'boss' || creepRoundKind === 'tower') && playerWon
+        isCreepRound && (creepRoundKind === 'boss' || creepRoundKind === 'mid_monster') && playerWon
           ? ROUND_BASE_GOLD_BOSS_WIN
           : playerWon
             ? ROUND_BASE_GOLD_WIN
             : ROUND_BASE_GOLD_LOSS;
       const interestEarned = calculateGoldInterest(goldRef.current);
-      const commanderGoldEarned = getCommanderEffects(commanderIdRef.current, currentRound).roundGoldBonus;
+      const sustainGold = teamCreepBuffsRef.current.commanderGoldPerRound;
+      const sustainRegen = teamCreepBuffsRef.current.commanderRegenPerRound;
+      if (sustainRegen > 0 && !playerEntry.eliminated) {
+        const beforeHp = playerEntry.hp;
+        playerEntry.hp = Math.min(playerEntry.maxHp, playerEntry.hp + sustainRegen);
+        hpDelta += playerEntry.hp - beforeHp;
+      }
+      const commanderGoldEarned =
+        getCommanderEffects(commanderIdRef.current, currentRound).roundGoldBonus + sustainGold;
       const goldEarned = baseGoldEarned + interestEarned + commanderGoldEarned;
 
       setParticipants(nextParticipants);
@@ -1200,8 +1252,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       const oppName = isCreepRound
         ? creepRoundKind === 'boss'
           ? MINI_CHESS_UI[activeLang].creepBossName
-          : creepRoundKind === 'tower'
-            ? MINI_CHESS_UI[activeLang].creepTowerName
+          : creepRoundKind === 'mid_monster'
+            ? MINI_CHESS_UI[activeLang].creepMidMonsterName
             : creepRoundKind === 'mid_gold_hp'
               ? MINI_CHESS_UI[activeLang].creepMidName
               : MINI_CHESS_UI[activeLang].creepNormalName
@@ -1246,14 +1298,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         roundAdvanceTimeoutRef.current = null;
         if (isCreepRound && playerWon) {
           const rewardId = `creep-${currentRound}-${Date.now()}`;
-          const hasTower =
-            summonedTowersRef.current.length >= 1 ||
-            pendingRewardsRef.current.some((r) => r.mode === 'tower_gain');
           const reward: PendingRewardItem =
-            creepRoundKind === 'tower'
-              ? hasTower
-                ? { id: rewardId, sourceRound: currentRound, mode: 'tower_bonus_buff' }
-                : { id: rewardId, sourceRound: currentRound, mode: 'tower_gain', tower: createRandomSummonedTower() }
+            creepRoundKind === 'mid_monster'
+              ? { id: rewardId, sourceRound: currentRound, mode: 'mid_monster_reward' }
               : creepRoundKind === 'mid_gold_hp'
                 ? { id: rewardId, sourceRound: currentRound, mode: 'mid_gold_hp', heroChoices: rollOneCostHeroRewardChoices(3) }
                 : creepRoundKind === 'boss'
@@ -1342,7 +1389,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       teamCreepBuffs,
       summonedTowers,
       commanderId,
-      targetPriorityRef.current
+      targetPriorityRef.current,
+      bonusFactions
     );
 
     const activeCreep = getCreepRoundKind(round);
@@ -1445,7 +1493,16 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     setExtraSlotCardUsed(false);
     setFreeRerolls(0);
     setBuffs({ hpPct: 0, atkPct: 0, flatShield: 0 });
-    setTeamCreepBuffs({ atkPct: 0, hpPct: 0, atkSpeedPct: 0 });
+    setTeamCreepBuffs({
+      atkPct: 0,
+      hpPct: 0,
+      defPct: 0,
+      atkSpeedPct: 0,
+      commanderRegenPerRound: 0,
+      commanderGoldPerRound: 0,
+    });
+    bonusFactionsRef.current = [];
+    setBonusFactions([]);
     setSummonedTowers([]);
     setPendingRewards([]);
     setIsRewardModalOpen(false);
@@ -1527,7 +1584,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             {mc.teamLabel} {boardUnits.length}/{deployCapDisplay}
           </span>
           <span className="hidden sm:inline opacity-40">·</span>
-          <span className="hidden sm:inline text-[#6b5640]">GoGo: {goGoScheduleLabel}</span>
+          <span className="hidden sm:inline text-[#6b5640]">Aether: {goGoScheduleLabel}</span>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
@@ -1646,8 +1703,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                         .replace('{max}', deployCapDisplay)
                     : creepKind === 'boss'
                       ? mc.creepBossPrepBanner.replace('{round}', String(round))
-                      : creepKind === 'tower'
-                        ? mc.creepTowerPrepBanner.replace('{round}', String(round))
+                      : creepKind === 'mid_monster'
+                        ? mc.creepMidMonsterPrepBanner.replace('{round}', String(round))
                         : creepKind === 'mid_gold_hp'
                           ? mc.creepMidPrepBanner.replace('{round}', String(round))
                           : creepKind === 'normal'
@@ -1973,7 +2030,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                               <span className="absolute top-[1px] left-[2px] text-[6px] lg:text-[8px] font-black text-amber-800">TWR</span>
                               <SpecialUnitVector kind="archer_tower" team="player" size={28} className="mt-0.5 w-5 h-5 lg:w-9 lg:h-9" />
                               <div className="flex items-center gap-0.5">
-                                <FactionVectorIcon factionId={prepTower.tower.faction} size={8} />
+                                {prepTower.tower.faction && (
+                                  <FactionVectorIcon factionId={prepTower.tower.faction} size={8} />
+                                )}
                                 <RoleVectorIcon roleId={prepTower.tower.role} size={8} />
                               </div>
                               <span className="text-[6.5px] lg:text-[8px] font-extrabold text-amber-950 truncate">{mc.towerShortLabel}</span>
@@ -2306,20 +2365,61 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             </div>
           </div>
 
-          {/* Active Creep Buffs / Tower */}
+          {/* Active Creep Buffs / Reward Cards / Tower */}
           {(teamCreepBuffs.atkPct > 0 ||
+            teamCreepBuffs.defPct > 0 ||
             teamCreepBuffs.hpPct > 0 ||
             teamCreepBuffs.atkSpeedPct > 0 ||
+            buffs.flatShield > 0 ||
+            teamCreepBuffs.commanderRegenPerRound > 0 ||
+            teamCreepBuffs.commanderGoldPerRound > 0 ||
+            bonusFactions.length > 0 ||
             summonedTowers.length > 0) && (
             <div className="flex flex-wrap items-center gap-1 text-[9px] lg:text-[10px] font-bold text-[#f6efe2]">
-              {teamCreepBuffs.atkPct > 0 && <span>+{Math.round(teamCreepBuffs.atkPct * 100)}% ATK</span>}
-              {teamCreepBuffs.hpPct > 0 && <span>+{Math.round(teamCreepBuffs.hpPct * 100)}% HP</span>}
-              {teamCreepBuffs.atkSpeedPct > 0 && <span>+{Math.round(teamCreepBuffs.atkSpeedPct * 100)}% SPD</span>}
+              {teamCreepBuffs.atkPct > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-rose-900/80 border border-rose-400/70">
+                  +{Math.round(teamCreepBuffs.atkPct * 100)}% ATK
+                </span>
+              )}
+              {teamCreepBuffs.defPct > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-teal-900/80 border border-teal-400/70">
+                  +{Math.round(teamCreepBuffs.defPct * 100)}% DEF
+                </span>
+              )}
+              {teamCreepBuffs.hpPct > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-emerald-900/80 border border-emerald-400/70">
+                  +{Math.round(teamCreepBuffs.hpPct * 100)}% HP
+                </span>
+              )}
+              {teamCreepBuffs.atkSpeedPct > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-sky-900/80 border border-sky-400/70">
+                  +{Math.round(teamCreepBuffs.atkSpeedPct * 100)}% SPD
+                </span>
+              )}
+              {buffs.flatShield > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-slate-800/85 border border-slate-400/70">
+                  +{buffs.flatShield} SHD
+                </span>
+              )}
+              {(teamCreepBuffs.commanderRegenPerRound > 0 || teamCreepBuffs.commanderGoldPerRound > 0) && (
+                <span className="px-1.5 py-0.5 rounded bg-sky-100 border border-sky-500 text-sky-950">
+                  +{teamCreepBuffs.commanderRegenPerRound} HP & +{teamCreepBuffs.commanderGoldPerRound}G/R
+                </span>
+              )}
+              {bonusFactions.map((fid, idx) => (
+                <span
+                  key={`${fid}-${idx}`}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet-100 border border-violet-500 text-violet-950"
+                >
+                  <FactionVectorIcon factionId={fid} size={9} />
+                  <span>+1 {FACTIONS[fid].name}</span>
+                </span>
+              ))}
               {summonedTowers.map((tw) => (
                 <span key={tw.id} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 border border-amber-500 text-amber-950">
-                  <FactionVectorIcon factionId={tw.faction} size={9} />
+                  {tw.faction && <FactionVectorIcon factionId={tw.faction} size={9} />}
                   <RoleVectorIcon roleId={tw.role} size={9} />
-                  <span>{mc.towerBadgeLabel}</span>
+                  <span>{mc.towerShortLabel}: {ROLES[tw.role].name}</span>
                 </span>
               ))}
             </div>
@@ -2561,20 +2661,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               </button>
             </div>
 
-            {(activePendingReward.mode === 'normal_buff' || activePendingReward.mode === 'tower_bonus_buff') && (
+            {activePendingReward.mode === 'normal_buff' && (
               <>
                 <div className="text-center">
                   <h3 className="font-display text-base font-black text-[#0f766e] inline-flex items-center gap-1.5">
                     <Shield className="w-4 h-4" />
-                    {activePendingReward.mode === 'tower_bonus_buff'
-                      ? mc.creepBossBonusBuffTitle
-                      : mc.creepNormalRewardTitle}
+                    {mc.creepNormalRewardTitle}
                   </h3>
-                  <p className="text-xs text-[#5a4e42]">
-                    {activePendingReward.mode === 'tower_bonus_buff'
-                      ? mc.creepBossBonusBuffSub
-                      : mc.creepNormalRewardSub}
-                  </p>
+                  <p className="text-xs text-[#5a4e42]">{mc.creepNormalRewardSub}</p>
                 </div>
                 <div className="grid grid-cols-1 [@media(max-height:500px)]:grid-cols-3 gap-1.5 sm:gap-2">
                   {CREEP_BUFF_CHOICES.map((buff) => (
@@ -2613,7 +2707,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       onClick={() => handlePickMidCreepHero(hero)}
                       className="painted-panel rounded-xl p-2 flex flex-col items-center gap-1 hover:border-[#0f766e] cursor-pointer"
                     >
-                      <span className="text-xs font-black text-sky-700">★★</span>
+                      <span className="text-[10px] font-black text-sky-700">★★ · {hero.cost}G</span>
                       <MiniChessHeroVector heroId={hero.id} team="player" size={40} />
                       <p className="text-xs font-extrabold text-[#211b16] truncate max-w-full">{hero.name}</p>
                     </button>
@@ -2622,34 +2716,33 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               </>
             )}
 
-            {activePendingReward.mode === 'tower_gain' && activePendingReward.tower && (
-              <div className="text-center space-y-2.5">
-                <h3 className="font-display text-base font-black text-amber-800">
-                  {mc.creepBossRewardTitle}
-                </h3>
-                <div className="w-20 h-20 mx-auto rounded-2xl bg-amber-100 border-2 border-amber-600 flex items-center justify-center">
-                  <SpecialUnitVector kind="archer_tower" team="player" size={56} />
+            {activePendingReward.mode === 'mid_monster_reward' && (
+              <>
+                <div className="text-center">
+                  <h3 className="font-display text-base font-black text-amber-800 inline-flex items-center gap-1.5">
+                    <Gift className="w-4 h-4" />
+                    {mc.creepMidMonsterRewardTitle}
+                  </h3>
+                  <p className="text-xs text-[#5a4e42]">{mc.creepMidMonsterRewardSub}</p>
                 </div>
-                <p className="text-xs text-[#5a4e42]">{mc.creepBossRewardSub}</p>
-                <div className="flex justify-center gap-2 text-xs font-bold">
-                  <span className="inline-flex items-center gap-1">
-                    <FactionVectorIcon factionId={activePendingReward.tower.faction} size={14} />
-                    {FACTIONS[activePendingReward.tower.faction].name}
-                  </span>
-                  <span>·</span>
-                  <span className="inline-flex items-center gap-1">
-                    <RoleVectorIcon roleId={activePendingReward.tower.role} size={14} />
-                    {ROLES[activePendingReward.tower.role].name}
-                  </span>
+                <div className="grid grid-cols-1 [@media(max-height:500px)]:grid-cols-3 gap-1.5 sm:gap-2">
+                  {MID_MONSTER_REWARD_CHOICES.map((reward) => (
+                    <button
+                      key={reward.id}
+                      type="button"
+                      onClick={() => handlePickMidMonsterReward(reward)}
+                      className="w-full painted-panel rounded-xl p-2.5 sm:p-3 text-left hover:border-[#0f766e] cursor-pointer"
+                    >
+                      <p className="font-display text-xs sm:text-sm font-black leading-tight" style={{ color: reward.accentHex }}>
+                        {language === 'en' ? reward.titleEn : reward.title}
+                      </p>
+                      <p className="text-[11px] sm:text-xs text-[#5a4e42] mt-0.5 leading-snug line-clamp-3">
+                        {language === 'en' ? reward.descEn : reward.desc}
+                      </p>
+                    </button>
+                  ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={handleConfirmBossTower}
-                  className="painted-btn-primary w-full h-10 rounded-xl text-xs font-extrabold cursor-pointer"
-                >
-                  {mc.creepContinueBtn}
-                </button>
-              </div>
+              </>
             )}
 
             {activePendingReward.mode === 'boss_special_offer' && (
@@ -2661,10 +2754,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   <p className="text-xs text-[#5a4e42]">{mc.creepSpecialOfferSub}</p>
                 </div>
                 <div className="grid grid-cols-1 [@media(max-height:500px)]:grid-cols-3 gap-1.5 sm:gap-2">
-                  {(extraSlotCardUsed || extraSlotCardAppeared
-                    ? BOSS_SPECIAL_OFFERS.filter((o) => o.id !== 'offer_slot')
-                    : BOSS_SPECIAL_OFFERS.filter((o) => o.id !== 'offer_bulwark')
-                  ).map((offer) => (
+                  {BOSS_SPECIAL_OFFERS.map((offer) => (
                     <button
                       key={offer.id}
                       type="button"
@@ -2686,7 +2776,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         </div>
       )}
 
-      {/* GoGo Card Modal */}
+      {/* Aether Card Modal (Round 9) */}
       {phase === 'GO_GO_CARD' && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-2.5 sm:p-3 bg-black/60" role="dialog" aria-modal="true">
           <div className="painted-card w-full max-w-md [@media(max-height:500px)]:max-w-2xl max-h-[94dvh] overflow-hidden rounded-2xl p-3 sm:p-4 [@media(max-height:500px)]:p-3 space-y-2 sm:space-y-3">
@@ -2703,14 +2793,35 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   key={card.id}
                   type="button"
                   onClick={() => handlePickGoGoCard(card)}
-                  className="w-full painted-panel rounded-xl p-2.5 sm:p-3 text-left hover:border-[#0f766e] cursor-pointer"
+                  className="w-full painted-panel rounded-xl p-2 sm:p-2.5 text-left hover:border-[#0f766e] cursor-pointer flex items-center [@media(max-height:500px)]:flex-col [@media(max-height:500px)]:items-start gap-2"
                 >
-                  <p className="font-display text-xs sm:text-sm font-black leading-tight" style={{ color: card.accentHex }}>
-                    {language === 'en' ? card.titleEn : card.title}
-                  </p>
-                  <p className="text-[11px] sm:text-xs text-[#5a4e42] mt-0.5 leading-snug line-clamp-3">
-                    {language === 'en' ? card.descEn : card.desc}
-                  </p>
+                  <div className="shrink-0 w-9 h-9 [@media(max-height:500px)]:w-8 [@media(max-height:500px)]:h-8 rounded-lg bg-amber-100/80 border border-amber-500/60 flex items-center justify-center">
+                    {card.id === 'random_faction' && card.bonusFaction ? (
+                      <FactionVectorIcon factionId={card.bonusFaction} size={22} />
+                    ) : card.id === 'archer_tower_role' ? (
+                      <SpecialUnitVector kind="archer_tower" team="player" size={28} />
+                    ) : (
+                      <span className="font-display text-sm font-black text-[#0f766e]">+1</span>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1">
+                      <p className="font-display text-xs sm:text-sm font-black leading-tight truncate" style={{ color: card.accentHex }}>
+                        {language === 'en' ? card.titleEn : card.title}
+                      </p>
+                      {card.id === 'archer_tower_role' && card.towerRole && (
+                        <RoleVectorIcon roleId={card.towerRole} size={11} />
+                      )}
+                    </div>
+                    <p className="text-[10.5px] sm:text-xs text-[#5a4e42] mt-0.5 leading-snug line-clamp-3">
+                      {language === 'en' ? card.descEn : card.desc}
+                    </p>
+                    {card.id === 'archer_tower_role' && (
+                      <p className="text-[9.5px] font-bold text-amber-900 mt-0.5 tabular-nums">
+                        HP {ARCHER_TOWER_STATS.maxHp} · SHD {ARCHER_TOWER_STATS.shield} · ATK {ARCHER_TOWER_STATS.atk}
+                      </p>
+                    )}
+                  </div>
                 </button>
               ))}
             </div>

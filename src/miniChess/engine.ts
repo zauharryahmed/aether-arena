@@ -1,8 +1,8 @@
 import {
+  ARCHER_TOWER_STATS,
   BENCH_CAPACITY,
   BOARD_SIZE,
   FACTIONS,
-  GO_GO_CARD_POOL,
   HERO_BY_ID,
   HERO_ROSTER,
   LOVELY_MAX_GOLD_ROUND,
@@ -93,7 +93,8 @@ export function getCommanderEffects(commanderId: CommanderId, round = 1) {
         flatShield: 0,
         skillDmgPct: 0,
         startingGold: 0,
-        roundGoldBonus: round <= LOVELY_MAX_GOLD_ROUND ? 2 : 0,
+        roundGoldBonus:
+          round === 1 ? 2 : round >= 2 && round <= LOVELY_MAX_GOLD_ROUND ? 1 : 0,
       };
     case 'genius':
       return {
@@ -155,19 +156,48 @@ export function rollShopSlots(round: number): ShopSlot[] {
   return slots;
 }
 
-export function rollGoGoCardOptions(excludeIds: string[] = []): GoGoCardDef[] {
-  const available = GO_GO_CARD_POOL.filter((c) => !excludeIds.includes(c.id));
-  const pool = available.length >= 3 ? [...available] : [...GO_GO_CARD_POOL];
-  const picked: GoGoCardDef[] = [];
-  while (picked.length < 3 && pool.length > 0) {
-    const idx = Math.floor(Math.random() * pool.length);
-    picked.push(pool.splice(idx, 1)[0]);
-  }
-  return picked;
+export function rollGoGoCardOptions(_excludeIds: string[] = []): GoGoCardDef[] {
+  const factionIds = Object.keys(FACTIONS) as FactionId[];
+  const roleIds = Object.keys(ROLES) as RoleId[];
+  const randomFaction =
+    factionIds[Math.floor(Math.random() * factionIds.length)] ?? 'rim_rimba';
+  const randomRole =
+    roleIds[Math.floor(Math.random() * roleIds.length)] ?? 'marksman';
+  const factionDef = FACTIONS[randomFaction];
+  const roleDef = ROLES[randomRole];
+
+  return [
+    {
+      id: 'random_faction',
+      title: `Faksi: ${factionDef.name} (+1)`,
+      titleEn: `Faction: ${factionDef.name} (+1)`,
+      desc: `Tambah +1 sinergi faksi ${factionDef.name} permanen (tampil di status buff).`,
+      descEn: `Add +1 permanent ${factionDef.name} faction synergy (shown in buff status).`,
+      accentHex: factionDef.colorHex,
+      bonusFaction: randomFaction,
+    },
+    {
+      id: 'extra_slot',
+      title: 'Slot Tim (+1)',
+      titleEn: 'Team Slot (+1)',
+      desc: 'Tambah batas formasi tim +1 permanen & terima +2 Gold.',
+      descEn: 'Add +1 permanent team deploy slot & gain +2 Gold.',
+      accentHex: '#0F766E',
+    },
+    {
+      id: 'archer_tower_role',
+      title: `Archer Tower (${roleDef.name})`,
+      titleEn: `Archer Tower (${roleDef.name})`,
+      desc: `Role ${roleDef.name} · HP ${ARCHER_TOWER_STATS.maxHp} · ATK ${ARCHER_TOWER_STATS.atk} · DEF ${Math.round(ARCHER_TOWER_STATS.dmgReduction * 100)}% · Shield ${ARCHER_TOWER_STATS.shield} · Full Arena`,
+      descEn: `${roleDef.name} role · HP ${ARCHER_TOWER_STATS.maxHp} · ATK ${ARCHER_TOWER_STATS.atk} · DEF ${Math.round(ARCHER_TOWER_STATS.dmgReduction * 100)}% · Shield ${ARCHER_TOWER_STATS.shield} · Full Arena`,
+      accentHex: roleDef.colorHex,
+      towerRole: randomRole,
+    },
+  ];
 }
 
 export function rollOneCostHeroRewardChoices(count = 3): HeroDef[] {
-  const pool = HERO_ROSTER.filter((h) => h.cost === 1);
+  const pool = HERO_ROSTER.filter((h) => h.cost === 1 || h.cost === 2);
   const copy = [...pool];
   const out: HeroDef[] = [];
   while (out.length < count && copy.length > 0) {
@@ -178,10 +208,10 @@ export function rollOneCostHeroRewardChoices(count = 3): HeroDef[] {
 }
 
 export function getCreepRoundKind(round: number): CreepRoundKind | null {
-  if (round === 1 || round === 2) return 'normal';
+  if (round === 1) return 'normal';
   if (round === 5) return 'mid_gold_hp';
-  if (round === 9) return 'tower';
-  if (round === 13 || (round > 13 && (round - 13) % 5 === 0)) return 'boss';
+  if (round === 15) return 'mid_monster';
+  if (round === 17) return 'boss';
   return null;
 }
 
@@ -562,14 +592,12 @@ export function trimExcessBoardUnitsForBattle(
   };
 }
 
-export function createRandomSummonedTower(): SummonedTower {
-  const factionIds = Object.keys(FACTIONS) as FactionId[];
+export function createRandomSummonedTower(roleOverride?: RoleId): SummonedTower {
   const roleIds = Object.keys(ROLES) as RoleId[];
-  const faction = factionIds[Math.floor(Math.random() * factionIds.length)];
-  const role = roleIds[Math.floor(Math.random() * roleIds.length)];
+  const role =
+    roleOverride ?? roleIds[Math.floor(Math.random() * roleIds.length)] ?? 'marksman';
   return {
     id: createUnitUid('twr'),
-    faction,
     role,
     row: 5,
     col: 5,
@@ -614,7 +642,8 @@ export function getTowerPositions(
 
 export function getActiveCountsForUnits(
   units: Array<{ heroId: HeroId }>,
-  towers: SummonedTower[] = []
+  towers: SummonedTower[] = [],
+  bonusFactions: FactionId[] = []
 ): {
   factions: Partial<Record<FactionId, number>>;
   roles: Partial<Record<RoleId, number>>;
@@ -635,8 +664,14 @@ export function getActiveCountsForUnits(
   }
 
   for (const tw of towers) {
-    factions[tw.faction] = (factions[tw.faction] ?? 0) + 1;
+    if (tw.faction) {
+      factions[tw.faction] = (factions[tw.faction] ?? 0) + 1;
+    }
     roles[tw.role] = (roles[tw.role] ?? 0) + 1;
+  }
+
+  for (const bf of bonusFactions) {
+    factions[bf] = (factions[bf] ?? 0) + 1;
   }
 
   return { factions, roles };
@@ -645,9 +680,10 @@ export function getActiveCountsForUnits(
 export function computeSynergies(
   boardUnits: Array<{ heroId: HeroId }>,
   language: Language,
-  towers: SummonedTower[] = []
+  towers: SummonedTower[] = [],
+  bonusFactions: FactionId[] = []
 ): ActiveSynergy[] {
-  const { factions, roles } = getActiveCountsForUnits(boardUnits, towers);
+  const { factions, roles } = getActiveCountsForUnits(boardUnits, towers, bonusFactions);
   const list: ActiveSynergy[] = [];
 
   for (const fid of Object.keys(factions) as FactionId[]) {
@@ -789,14 +825,18 @@ export function createBattleUnitsFromTeam(
   creepBuffs?: TeamCreepBuffs,
   towers: SummonedTower[] = [],
   commanderId?: CommanderId,
-  targetPriority: TargetPriorityMode = 'nearest'
+  targetPriority: TargetPriorityMode = 'nearest',
+  bonusFactions: FactionId[] = []
 ): BattleUnit[] {
   const safeCreep: TeamCreepBuffs = creepBuffs ?? {
     atkPct: 0,
     hpPct: 0,
+    defPct: 0,
     atkSpeedPct: 0,
+    commanderRegenPerRound: 0,
+    commanderGoldPerRound: 0,
   };
-  const { factions, roles } = getActiveCountsForUnits(units, towers);
+  const { factions, roles } = getActiveCountsForUnits(units, towers, bonusFactions);
   const cmdFx = commanderId
     ? getCommanderEffects(commanderId)
     : {
@@ -823,7 +863,7 @@ export function createBattleUnitsFromTeam(
     let range = def.range;
     let cd = def.attackCooldownTicks;
     let dodgeChance = 0;
-    let dmgReduction = 0;
+    let dmgReduction = safeCreep.defPct;
     let critChance = 0.08;
     let lifesteal = 0;
 
@@ -907,7 +947,7 @@ export function createBattleUnitsFromTeam(
       mana: 15,
       manaMax: def.combatKit.manaMax,
       dodgeChance: Math.min(0.48, dodgeChance),
-      dmgReduction: Math.min(0.45, dmgReduction),
+      dmgReduction: Math.min(0.6, dmgReduction),
       critChance: Math.min(0.75, critChance),
       lifesteal: Math.min(0.45, lifesteal),
       targetPriority,
@@ -916,7 +956,7 @@ export function createBattleUnitsFromTeam(
     });
   }
 
-  // Attach Archer Tower(s)
+  // Attach Archer Tower(s) (1 Role trait, full-arena range)
   const placedTowers = getTowerPositions(towers, units, team);
   for (const pt of placedTowers) {
     result.push({
@@ -926,22 +966,22 @@ export function createBattleUnitsFromTeam(
       star: 2,
       row: pt.row,
       col: pt.col,
-      maxHp: 980,
-      currentHp: 980,
-      shield: 120,
-      atk: 82,
+      maxHp: ARCHER_TOWER_STATS.maxHp,
+      currentHp: ARCHER_TOWER_STATS.maxHp,
+      shield: ARCHER_TOWER_STATS.shield,
+      atk: ARCHER_TOWER_STATS.atk,
       range: BOARD_SIZE * 2,
-      attackCooldownTicks: 2,
+      attackCooldownTicks: ARCHER_TOWER_STATS.attackCooldownTicks,
       cooldownLeft: 0,
       mana: 0,
       manaMax: 100,
       dodgeChance: 0,
-      dmgReduction: 0.15,
-      critChance: 0.18,
+      dmgReduction: Math.min(0.6, ARCHER_TOWER_STATS.dmgReduction + safeCreep.defPct),
+      critChance: ARCHER_TOWER_STATS.critChance,
       lifesteal: 0,
       specialKind: 'archer_tower',
       customName: 'Tower',
-      customFactions: [pt.tower.faction],
+      customFactions: pt.tower.faction ? [pt.tower.faction] : [],
       customRoles: [pt.tower.role],
       targetPriority,
     });
@@ -1005,61 +1045,85 @@ export function generateCreepWave(
         star: 3,
         row: 1,
         col: 2,
-        maxHp: Math.round(1450 * scale),
-        currentHp: Math.round(1450 * scale),
-        shield: Math.round(240 * scale),
-        atk: Math.round(74 * scale),
+        maxHp: 2650,
+        currentHp: 2650,
+        shield: 420,
+        atk: 128,
         range: 2,
         attackCooldownTicks: 3,
         cooldownLeft: 0,
         mana: 0,
         manaMax: 999,
         dodgeChance: 0.05,
-        dmgReduction: 0.12,
-        critChance: 0.15,
+        dmgReduction: 0.18,
+        critChance: 0.2,
         lifesteal: 0,
         specialKind: 'creep_boss',
-        customName: language === 'en' ? 'Monster King' : 'Raja Monster',
+        customName: language === 'en' ? 'Great Monster' : 'Monster Besar',
         isBoss: true,
       },
       {
-        uid: `boss_add_${round}`,
-        heroId: 'badger',
+        uid: `boss_twr_${round}`,
+        heroId: 'falcon',
         team: 'bot',
         star: 2,
-        row: 2,
+        row: 0,
         col: 4,
-        maxHp: Math.round(480 * scale),
-        currentHp: Math.round(480 * scale),
-        shield: 0,
-        atk: Math.round(38 * scale),
-        range: 1,
+        maxHp: 1150,
+        currentHp: 1150,
+        shield: 150,
+        atk: 88,
+        range: BOARD_SIZE * 2,
         attackCooldownTicks: 3,
         cooldownLeft: 0,
         mana: 0,
         manaMax: 999,
         dodgeChance: 0,
-        dmgReduction: 0,
-        critChance: 0.08,
+        dmgReduction: 0.12,
+        critChance: 0.15,
         lifesteal: 0,
-        specialKind: 'creep_boar',
-        customName: language === 'en' ? 'Boar' : 'Babi Rimba',
+        specialKind: 'archer_tower',
+        customName: 'Tower',
       },
     ];
   }
-  if (kind === 'tower') {
+  if (kind === 'mid_monster') {
     return [
       {
-        uid: `twr_guard_1_${round}`,
+        uid: `mid_mon_${round}`,
+        heroId: 'golem',
+        team: 'bot',
+        star: 2,
+        row: 1,
+        col: 2,
+        maxHp: 1650,
+        currentHp: 1650,
+        shield: 220,
+        atk: 92,
+        range: 2,
+        attackCooldownTicks: 3,
+        cooldownLeft: 0,
+        mana: 0,
+        manaMax: 999,
+        dodgeChance: 0.05,
+        dmgReduction: 0.14,
+        critChance: 0.12,
+        lifesteal: 0,
+        specialKind: 'creep_boar',
+        customName: language === 'en' ? 'Medium Monster' : 'Monster Sedang',
+        isBoss: true,
+      },
+      {
+        uid: `mid_mon_guard_${round}`,
         heroId: 'turtle',
         team: 'bot',
         star: 2,
         row: 2,
-        col: 2,
-        maxHp: Math.round(620 * scale),
-        currentHp: Math.round(620 * scale),
+        col: 4,
+        maxHp: 820,
+        currentHp: 820,
         shield: 120,
-        atk: Math.round(44 * scale),
+        atk: 64,
         range: 1,
         attackCooldownTicks: 3,
         cooldownLeft: 0,
@@ -1069,31 +1133,8 @@ export function generateCreepWave(
         dmgReduction: 0.1,
         critChance: 0.08,
         lifesteal: 0,
-        specialKind: 'creep_boar',
+        specialKind: 'creep_imp',
         customName: language === 'en' ? 'Warden' : 'Penjaga',
-      },
-      {
-        uid: `twr_guard_2_${round}`,
-        heroId: 'falcon',
-        team: 'bot',
-        star: 2,
-        row: 0,
-        col: 4,
-        maxHp: Math.round(520 * scale),
-        currentHp: Math.round(520 * scale),
-        shield: 0,
-        atk: Math.round(48 * scale),
-        range: BOARD_SIZE * 2,
-        attackCooldownTicks: 3,
-        cooldownLeft: 0,
-        mana: 0,
-        manaMax: 999,
-        dodgeChance: 0,
-        dmgReduction: 0,
-        critChance: 0.1,
-        lifesteal: 0,
-        specialKind: 'archer_tower',
-        customName: 'Tower',
       },
     ];
   }
@@ -1464,34 +1505,74 @@ export function stepBattleTick(
           text: `+${heal}`,
           tone: 'heal',
         });
-      } else if (kit.effectKind === 'summon' && kit.summonKind && !unit.hasSummoned) {
-        const spot = findEmptySpawnCell([...units, ...spawnedUnits], unit);
-        if (spot) {
-          unit.hasSummoned = true;
-          spawnedUnits.push({
-            uid: createUnitUid('sum'),
-            heroId: unit.heroId,
-            team: unit.team,
-            star: unit.star >= 2 ? 2 : 1,
-            row: spot.row,
-            col: spot.col,
-            maxHp: Math.round(unit.maxHp * 0.45),
-            currentHp: Math.round(unit.maxHp * 0.45),
-            shield: 0,
-            atk: Math.round(unit.atk * 0.65),
-            range: kit.summonKind === 'summon_beetle' ? 1 : 2,
-            attackCooldownTicks: 2,
-            cooldownLeft: 0,
-            mana: 0,
-            manaMax: 999,
-            dodgeChance: 0.05,
-            dmgReduction: 0,
-            critChance: 0.08,
-            lifesteal: 0,
-            specialKind: kit.summonKind,
-            isSummonedMinion: true,
-            targetPriority: unit.targetPriority ?? 'nearest',
+      } else if (kit.effectKind === 'summon' && kit.summonKind) {
+        const summonKind = kit.summonKind;
+        const baseSummonHp = Math.round(def.baseHp * 0.45);
+        const baseSummonAtk = Math.round(def.baseAtk * 0.65);
+
+        const sameOneStar = [...units, ...spawnedUnits].filter(
+          (m) =>
+            m.team === unit.team &&
+            m.isSummonedMinion &&
+            m.specialKind === summonKind &&
+            m.star === 1 &&
+            m.currentHp > 0
+        );
+
+        if (sameOneStar.length >= 2) {
+          // 3rd identical small monster summoned: auto-merge into 1× 2-star minion
+          const keeper = sameOneStar[0];
+          const sacrifice = sameOneStar[1];
+          const star2Mult = getStarMultiplier(2);
+
+          sacrifice.currentHp = 0;
+          const spIdx = spawnedUnits.findIndex((m) => m.uid === sacrifice.uid);
+          if (spIdx >= 0) {
+            spawnedUnits.splice(spIdx, 1);
+          }
+
+          keeper.star = 2;
+          keeper.maxHp = Math.round(baseSummonHp * star2Mult.hp);
+          keeper.currentHp = keeper.maxHp;
+          keeper.atk = Math.round(baseSummonAtk * star2Mult.atk);
+          keeper.isHitFlash = true;
+
+          sfxEvents.push('merge');
+          popups.push({
+            id: `pop_${tickNum}_${createUnitUid('mg')}`,
+            row: keeper.row,
+            col: keeper.col,
+            text: '★★ MERGE!',
+            tone: 'arcane',
           });
+        } else {
+          const spot = findEmptySpawnCell([...units, ...spawnedUnits], unit);
+          if (spot) {
+            spawnedUnits.push({
+              uid: createUnitUid('sum'),
+              heroId: unit.heroId,
+              team: unit.team,
+              star: 1,
+              row: spot.row,
+              col: spot.col,
+              maxHp: baseSummonHp,
+              currentHp: baseSummonHp,
+              shield: 0,
+              atk: baseSummonAtk,
+              range: summonKind === 'summon_beetle' ? 1 : 2,
+              attackCooldownTicks: 2,
+              cooldownLeft: 0,
+              mana: 0,
+              manaMax: 999,
+              dodgeChance: 0.05,
+              dmgReduction: 0,
+              critChance: 0.08,
+              lifesteal: 0,
+              specialKind: summonKind,
+              isSummonedMinion: true,
+              targetPriority: unit.targetPriority ?? 'nearest',
+            });
+          }
         }
       }
 

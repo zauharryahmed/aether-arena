@@ -75,7 +75,7 @@ export type MiniChessScreenMode =
   | 'waiting_room'
   | 'arena';
 
-export type CreepRoundKind = 'normal' | 'mid_gold_hp' | 'tower' | 'boss';
+export type CreepRoundKind = 'normal' | 'mid_gold_hp' | 'mid_monster' | 'boss';
 
 export interface FactionDef {
   id: FactionId;
@@ -169,7 +169,7 @@ export interface ShopSlot {
 
 export interface SummonedTower {
   id: string;
-  faction: FactionId;
+  faction?: FactionId;
   role: RoleId;
   row: number;
   col: number;
@@ -237,13 +237,18 @@ export interface ActiveSynergy {
 }
 
 export interface GoGoCardDef {
-  id:
-    | 'gold_surge'
-    | 'extra_slot'
-    | 'vitality_aura'
-    | 'fury_aura'
-    | 'free_rerolls'
-    | 'iron_bulwark';
+  id: 'random_faction' | 'extra_slot' | 'archer_tower_role';
+  title: string;
+  titleEn: string;
+  desc: string;
+  descEn: string;
+  accentHex: string;
+  bonusFaction?: FactionId;
+  towerRole?: RoleId;
+}
+
+export interface CreepBuffDef {
+  id: 'creep_atk' | 'creep_def' | 'creep_speed';
   title: string;
   titleEn: string;
   desc: string;
@@ -251,8 +256,8 @@ export interface GoGoCardDef {
   accentHex: string;
 }
 
-export interface CreepBuffDef {
-  id: 'creep_atk' | 'creep_vitality' | 'creep_speed';
+export interface MidMonsterRewardDef {
+  id: 'mid_hp_boost' | 'mid_gold_burst' | 'mid_sustain_aura';
   title: string;
   titleEn: string;
   desc: string;
@@ -261,7 +266,7 @@ export interface CreepBuffDef {
 }
 
 export interface SpecialOfferDef {
-  id: 'offer_treasury' | 'offer_titan' | 'offer_slot' | 'offer_bulwark';
+  id: 'offer_aether_crown' | 'offer_warlord' | 'offer_titan_aegis';
   title: string;
   titleEn: string;
   desc: string;
@@ -272,7 +277,10 @@ export interface SpecialOfferDef {
 export interface TeamCreepBuffs {
   atkPct: number;
   hpPct: number;
+  defPct: number;
   atkSpeedPct: number;
+  commanderRegenPerRound: number;
+  commanderGoldPerRound: number;
 }
 
 export interface ParticipantState {
