@@ -42,16 +42,16 @@ export const TEAM_PALETTE_3D: Record<
   { pedestal: string; rim: string; tileEven: string; tileOdd: string }
 > = {
   player: {
-    pedestal: '#0f766e',
-    rim: '#5eead4',
-    tileEven: '#d9ecdb',
-    tileOdd: '#c3e0c7',
+    pedestal: '#0d9488',
+    rim: '#67e8f9',
+    tileEven: '#c8e8d4',
+    tileOdd: '#9fd1b5',
   },
   bot: {
-    pedestal: '#991b1b',
-    rim: '#fca5a5',
-    tileEven: '#f0d8ce',
-    tileOdd: '#e3c4b7',
+    pedestal: '#b91c1c',
+    rim: '#fda4af',
+    tileEven: '#e8c4b8',
+    tileOdd: '#cfa194',
   },
 };
 

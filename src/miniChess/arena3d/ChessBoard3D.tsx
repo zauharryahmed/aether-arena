@@ -17,6 +17,7 @@ import type { UnitModelOverrideMap } from './UnitMesh3D';
 import { Arena3DUnitAnimator, type Arena3DSyncUnit } from './useArena3DSync';
 import { CombatVfxPool } from './CombatVfxPool';
 import { Arena3DErrorBoundary, detectWebGLSupport } from './WebGLGuard';
+import { FactionVectorIcon, RoleVectorIcon } from '../assets';
 import type { CombatVisualEffect, FloatingCombatPopup, GamePhase } from '../types';
 
 export type TileDropState = 'valid' | 'swap' | 'invalid' | 'none';
@@ -86,61 +87,139 @@ function buildBoardStructure(castShadow: boolean): {
   }
 
   // Carved stone rim framing the 6x6 board
-  const rimOuterSpan = BOARD_SPAN + 0.62;
+  const rimOuterSpan = BOARD_SPAN + 0.68;
   const rimGeo = new THREE.BoxGeometry(rimOuterSpan, 0.36, rimOuterSpan);
-  const rimMat = arena3dCache.getToonMaterial('#5c4635');
+  const rimMat = arena3dCache.getToonMaterial('#6b513b');
   const rimMesh = new THREE.Mesh(rimGeo, rimMat);
   rimMesh.position.y = -TILE_HEIGHT - 0.17;
   rimMesh.receiveShadow = true;
   boardGroup.add(rimMesh);
   ownedGeos.push(rimGeo);
 
-  // Wider natural stone plinth so the board feels grounded instead of floating
+  // Inner brass bezel trim separating tiles from stone rim
+  const bezelSpan = BOARD_SPAN + 0.16;
+  const bezelGeo = new THREE.BoxGeometry(bezelSpan, 0.06, bezelSpan);
+  const bezelMat = arena3dCache.getToonMaterial('#b58d52');
+  const bezelMesh = new THREE.Mesh(bezelGeo, bezelMat);
+  bezelMesh.position.y = -TILE_HEIGHT + 0.01;
+  bezelMesh.receiveShadow = true;
+  boardGroup.add(bezelMesh);
+  ownedGeos.push(bezelGeo);
+
+  // Zone edge accent strips (jade player edge vs warm terracotta enemy edge)
+  const edgeStripGeo = new THREE.BoxGeometry(BOARD_SPAN + 0.24, 0.05, 0.12);
+  const playerEdgeMat = arena3dCache.getToonMaterial('#14b8a6', {
+    emissive: '#0d9488',
+    emissiveIntensity: 0.35,
+  });
+  const enemyEdgeMat = arena3dCache.getToonMaterial('#f87171', {
+    emissive: '#b91c1c',
+    emissiveIntensity: 0.32,
+  });
+  const playerEdge = new THREE.Mesh(edgeStripGeo, playerEdgeMat);
+  playerEdge.position.set(0, 0.005, BOARD_SPAN / 2 + 0.14);
+  boardGroup.add(playerEdge);
+  const enemyEdge = new THREE.Mesh(edgeStripGeo, enemyEdgeMat);
+  enemyEdge.position.set(0, 0.005, -BOARD_SPAN / 2 - 0.14);
+  boardGroup.add(enemyEdge);
+  ownedGeos.push(edgeStripGeo);
+
+  // Stepped sanctuary terrace plinth so the board sits richly in the full-bleed viewport
   const plinthGeo = new THREE.CylinderGeometry(
-    BOARD_SPAN * 0.79,
-    BOARD_SPAN * 0.9,
-    0.42,
+    BOARD_SPAN * 0.82,
+    BOARD_SPAN * 0.96,
+    0.44,
     8
   );
-  const plinthMat = arena3dCache.getToonMaterial('#3a3127');
+  const plinthMat = arena3dCache.getToonMaterial('#41382d');
   const plinth = new THREE.Mesh(plinthGeo, plinthMat);
-  plinth.position.y = -TILE_HEIGHT - 0.54;
+  plinth.position.y = -TILE_HEIGHT - 0.56;
   plinth.rotation.y = Math.PI / 8;
   plinth.receiveShadow = true;
   boardGroup.add(plinth);
   ownedGeos.push(plinthGeo);
 
+  // Broad lower sanctuary skirt with mossy stone ring for grounded horizon depth
+  const skirtGeo = new THREE.CylinderGeometry(
+    BOARD_SPAN * 1.12,
+    BOARD_SPAN * 1.48,
+    0.58,
+    12
+  );
+  const skirtMat = arena3dCache.getToonMaterial('#293630');
+  const skirt = new THREE.Mesh(skirtGeo, skirtMat);
+  skirt.position.y = -TILE_HEIGHT - 1.04;
+  skirt.rotation.y = Math.PI / 12;
+  skirt.receiveShadow = true;
+  boardGroup.add(skirt);
+  ownedGeos.push(skirtGeo);
+
+  // Outer carved glowing runic halo ring around the terrace
+  const terraceRingGeo = new THREE.RingGeometry(
+    BOARD_SPAN * 0.84,
+    BOARD_SPAN * 0.885,
+    32
+  );
+  const terraceRingMat = arena3dCache.getBasicMaterial('#5eead4', 0.28, true);
+  const terraceRing = new THREE.Mesh(terraceRingGeo, terraceRingMat);
+  terraceRing.rotation.x = -Math.PI / 2;
+  terraceRing.position.y = -TILE_HEIGHT - 0.33;
+  boardGroup.add(terraceRing);
+  ownedGeos.push(terraceRingGeo);
+
   // Crisp gold center battle divider line (polygonOffset avoids z-fighting)
-  const dividerGeo = new THREE.PlaneGeometry(BOARD_SPAN - 0.08, 0.06);
-  const dividerMat = arena3dCache.getBasicMaterial('#f59e0b', 0.9, true);
+  const dividerGeo = new THREE.PlaneGeometry(BOARD_SPAN - 0.06, 0.075);
+  const dividerMat = arena3dCache.getBasicMaterial('#fbbf24', 0.94, true);
   const divider = new THREE.Mesh(dividerGeo, dividerMat);
   divider.rotation.x = -Math.PI / 2;
-  divider.position.y = 0.004;
+  divider.position.y = 0.006;
   boardGroup.add(divider);
   ownedGeos.push(dividerGeo);
 
-  // 4 corner stone pillars with warm twilight amber caps
-  const pillarGeo = new THREE.BoxGeometry(0.42, 0.66, 0.42);
-  const capGeo = new THREE.OctahedronGeometry(0.14, 0);
-  const capMat = arena3dCache.getToonMaterial('#fbbf24', {
+  // Subtle center duel emblem ring on the midline
+  const centerMedallionGeo = new THREE.RingGeometry(0.42, 0.5, 24);
+  const centerMedallionMat = arena3dCache.getBasicMaterial('#fde68a', 0.45, true);
+  const centerMedallion = new THREE.Mesh(centerMedallionGeo, centerMedallionMat);
+  centerMedallion.rotation.x = -Math.PI / 2;
+  centerMedallion.position.y = 0.005;
+  boardGroup.add(centerMedallion);
+  ownedGeos.push(centerMedallionGeo);
+
+  // 4 corner stone pillars with stepped caps & glowing crystal lanterns
+  const pillarGeo = new THREE.BoxGeometry(0.46, 0.72, 0.46);
+  const pillarCapGeo = new THREE.BoxGeometry(0.56, 0.1, 0.56);
+  const capGeo = new THREE.OctahedronGeometry(0.16, 0);
+  const capMat = arena3dCache.getToonMaterial('#fde68a', {
     emissive: '#f59e0b',
-    emissiveIntensity: 0.65,
+    emissiveIntensity: 0.85,
   });
-  const halfCorner = BOARD_SPAN / 2 + 0.18;
+  const lanternRingGeo = new THREE.TorusGeometry(0.21, 0.022, 6, 16);
+  const lanternRingMat = arena3dCache.getBasicMaterial('#fbbf24', 0.55, true);
+  const halfCorner = BOARD_SPAN / 2 + 0.22;
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const pillar = new THREE.Mesh(pillarGeo, plinthMat);
-      pillar.position.set(sx * halfCorner, 0.02, sz * halfCorner);
+      pillar.position.set(sx * halfCorner, 0.04, sz * halfCorner);
       pillar.castShadow = castShadow;
       pillar.receiveShadow = true;
       boardGroup.add(pillar);
 
+      const pCap = new THREE.Mesh(pillarCapGeo, bezelMat);
+      pCap.position.set(sx * halfCorner, 0.42, sz * halfCorner);
+      pCap.castShadow = castShadow;
+      boardGroup.add(pCap);
+
       const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.set(sx * halfCorner, 0.46, sz * halfCorner);
+      cap.position.set(sx * halfCorner, 0.64, sz * halfCorner);
       boardGroup.add(cap);
+
+      const lRing = new THREE.Mesh(lanternRingGeo, lanternRingMat);
+      lRing.rotation.x = Math.PI / 2;
+      lRing.position.set(sx * halfCorner, 0.64, sz * halfCorner);
+      boardGroup.add(lRing);
     }
   }
-  ownedGeos.push(pillarGeo, capGeo);
+  ownedGeos.push(pillarGeo, pillarCapGeo, capGeo, lanternRingGeo);
 
   return { boardGroup, ownedGeos, ownedMats };
 }
@@ -223,7 +302,7 @@ const ChessBoard3DInner: React.FC<
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.14;
     const initialLow = isSoftwareGl || qualityModeRef.current === 'low';
     renderer.setPixelRatio(
       initialLow ? 1 : Math.min(window.devicePixelRatio || 1, 1.5)
@@ -238,7 +317,7 @@ const ChessBoard3DInner: React.FC<
     mount.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2('#1d2522', 0.03);
+    scene.fog = new THREE.FogExp2('#1b2a26', 0.024);
 
     // Lightweight procedural studio environment for metallic pedestal rims & crowns
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -246,30 +325,38 @@ const ChessBoard3DInner: React.FC<
     scene.environment = initialLow && !isSoftwareGl ? null : envTarget.texture;
     pmremGenerator.dispose();
 
-    // Responsive perspective camera angled to show full 6x6 board clearly
-    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 60);
+    // Safe-area aware perspective camera tuned for full-bleed viewport & short landscape phones
+    const camera = new THREE.PerspectiveCamera(37, width / height, 0.1, 70);
     const fitCamera = (w: number, h: number) => {
-      const aspect = Math.max(0.55, w / Math.max(1, h));
-      const zoomOut = aspect < 1 ? Math.min(1.45, 1.0 / aspect) : 1.0;
-      camera.aspect = w / Math.max(1, h);
-      camera.position.set(0, 6.2 * zoomOut, 6.8 * zoomOut);
-      camera.lookAt(0, -0.05, 0.2);
+      const safeW = Math.max(1, w);
+      const safeH = Math.max(1, h);
+      const aspect = Math.max(0.55, safeW / safeH);
+      const isShortLandscape = safeH < 500 && aspect >= 1.35;
+      // Keep all 6 rows cleanly framed between slim top HUD and floating bottom bench
+      const portraitZoom = aspect < 1 ? Math.min(1.58, 1.05 / aspect) : 1.0;
+      const shortLandZoom = isShortLandscape ? 1.16 : 1.0;
+      const wideFit = aspect > 1.8 ? 1.06 : 1.0;
+      const zoom = portraitZoom * shortLandZoom * wideFit;
+      camera.aspect = safeW / safeH;
+      camera.position.set(0, 6.9 * zoom, 8.1 * zoom);
+      // Shift look target slightly toward player bench side so board clears the bottom bench
+      camera.lookAt(0, -0.18, isShortLandscape ? 0.65 : 0.48);
       camera.updateProjectionMatrix();
     };
     fitCamera(width, height);
 
-    // Lightweight 3-point dusk twilight lighting rig
-    const hemi = new THREE.HemisphereLight('#99d5cf', '#4d3826', 0.94);
+    // Brightened 3-point + warm rim sanctuary lighting rig
+    const hemi = new THREE.HemisphereLight('#b7e4dc', '#5a3f29', 1.15);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#ffe0b2', 1.45);
-    keyLight.position.set(5.5, 9.5, 6.2);
+    const keyLight = new THREE.DirectionalLight('#ffe8c2', 1.75);
+    keyLight.position.set(5.8, 10.2, 6.6);
     if (!isSoftwareGl) {
       keyLight.castShadow = !initialLow;
       keyLight.shadow.mapSize.set(1024, 1024);
       keyLight.shadow.camera.near = 1;
-      keyLight.shadow.camera.far = 26;
-      const d = 5.2;
+      keyLight.shadow.camera.far = 28;
+      const d = 5.6;
       keyLight.shadow.camera.left = -d;
       keyLight.shadow.camera.right = d;
       keyLight.shadow.camera.top = d;
@@ -279,9 +366,14 @@ const ChessBoard3DInner: React.FC<
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#5eead4', 0.55);
-    rimLight.position.set(-6, 4.5, -6);
+    const rimLight = new THREE.DirectionalLight('#4fd1c5', 0.78);
+    rimLight.position.set(-6.4, 5.0, -6.2);
     scene.add(rimLight);
+
+    // Soft warm front-fill so hero faces stay readable from the tactical angle
+    const fillLight = new THREE.DirectionalLight('#ffd7a6', 0.34);
+    fillLight.position.set(-2.5, 3.8, 7.5);
+    scene.add(fillLight);
 
     const { boardGroup, ownedGeos, ownedMats } = buildBoardStructure(!initialLow);
     scene.add(boardGroup);
@@ -565,10 +657,10 @@ const ChessBoard3DInner: React.FC<
         const el = unitHudRefs.current.get(entry.spec.uid);
         if (!el) return;
         const headHeight = entry.spec.specialKind === 'creep_boss'
-          ? 1.24
+          ? 1.48
           : entry.spec.specialKind === 'archer_tower'
-            ? 1.2
-            : 1.02 * (entry.spec.star === 3 ? 1.15 : entry.spec.isSummonedMinion ? 0.78 : 1);
+            ? 1.42
+            : 1.18 * (entry.spec.star === 3 ? 1.16 : entry.spec.star === 2 ? 1.06 : entry.spec.isSummonedMinion ? 0.84 : 1);
         _projVec.set(entry.curX, headHeight, entry.curZ);
         _projVec.project(camera);
         if (_projVec.z < -1 || _projVec.z > 1) {
@@ -578,6 +670,7 @@ const ChessBoard3DInner: React.FC<
         const px = (_projVec.x * 0.5 + 0.5) * width;
         const py = (-_projVec.y * 0.5 + 0.5) * height;
         el.style.opacity = '1';
+        el.style.zIndex = String(Math.max(1, Math.min(999, Math.round(py))));
         el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`;
       });
 
@@ -774,68 +867,96 @@ const ChessBoard3DInner: React.FC<
       {/* Isolated WebGL canvas mount container */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full" />
 
-      {/* Crisp DOM Overlay for Unit Star Badges, HP/Shield/Mana Bars & Floating Popups */}
+      {/* Crisp DOM Overlay for Unit Identity Badges, Star/Role/Faction, HP/Shield/Mana & Popups */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
-        {syncUnits.map((u) => (
-          <div
-            key={u.uid}
-            ref={(el) => {
-              if (el) unitHudRefs.current.set(u.uid, el);
-              else unitHudRefs.current.delete(u.uid);
-            }}
-            className="absolute top-0 left-0 flex flex-col items-center will-change-transform"
-            style={{ opacity: 0 }}
-          >
-            <span
-              className={`text-[8px] lg:text-[9.5px] font-black leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
-                u.isBoss
-                  ? 'text-red-400'
-                  : u.specialKind === 'archer_tower'
-                    ? 'text-amber-300'
-                    : u.star === 3
-                      ? 'text-amber-300'
-                      : u.star === 2
-                        ? 'text-sky-200'
-                        : 'text-[#f6efe2]'
-              }`}
-            >
-              {u.isBoss
-                ? 'BOSS'
-                : u.specialKind === 'archer_tower'
-                  ? 'TWR'
-                  : renderStarsBadge(u.star)}
-            </span>
+        {syncUnits.map((u) => {
+          const isPlayerUnit = u.team === 'player';
+          const badgeTone = u.isBoss
+            ? 'border-red-400/80 bg-[#2a1212]/90'
+            : u.specialKind === 'archer_tower'
+              ? 'border-amber-400/80 bg-[#261c10]/88'
+              : isPlayerUnit
+                ? 'border-emerald-400/65 bg-[#10221e]/86'
+                : 'border-rose-400/65 bg-[#291416]/86';
+          const starColor = u.isBoss
+            ? 'text-red-300'
+            : u.specialKind === 'archer_tower'
+              ? 'text-amber-300'
+              : u.star === 3
+                ? 'text-amber-300'
+                : u.star === 2
+                  ? 'text-sky-200'
+                  : 'text-[#f6efe2]';
+          const starTag = u.isBoss
+            ? 'BOSS'
+            : u.specialKind === 'archer_tower'
+              ? 'TWR'
+              : renderStarsBadge(u.star);
 
-            {u.showBars && (
-              <div className="w-8 sm:w-10 lg:w-11 mt-[1px] flex flex-col gap-[1px] bg-black/50 p-[1px] rounded">
-                {u.shieldRatio > 0 && (
-                  <div className="h-[2px] w-full bg-black/40 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-sky-300"
-                      style={{ width: `${Math.round(u.shieldRatio * 100)}%` }}
-                    />
-                  </div>
-                )}
-                <div className="h-[3.5px] w-full bg-black/50 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full transition-[width] duration-100 ${
-                      u.team === 'player' ? 'bg-emerald-400' : 'bg-rose-400'
-                    }`}
-                    style={{ width: `${Math.round(u.hpRatio * 100)}%` }}
-                  />
+          return (
+            <div
+              key={u.uid}
+              ref={(el) => {
+                if (el) unitHudRefs.current.set(u.uid, el);
+                else unitHudRefs.current.delete(u.uid);
+              }}
+              className="absolute top-0 left-0 flex flex-col items-center will-change-transform"
+              style={{ opacity: 0 }}
+            >
+              <div
+                className={`flex flex-col items-center rounded-md border px-1 py-[1px] shadow-[0_1px_4px_rgba(0,0,0,0.65)] ${badgeTone}`}
+              >
+                <div className="flex items-center gap-[3px] leading-none whitespace-nowrap">
+                  {(u.factions[0] || u.roles[0]) && (
+                    <span className="inline-flex items-center gap-[1px] shrink-0">
+                      {u.factions[0] && (
+                        <FactionVectorIcon factionId={u.factions[0]} size={9} />
+                      )}
+                      {u.roles[0] && (
+                        <RoleVectorIcon roleId={u.roles[0]} size={9} />
+                      )}
+                    </span>
+                  )}
+                  <span className="text-[8px] lg:text-[9px] font-extrabold text-[#f8f1e4] tracking-tight max-w-[54px] truncate">
+                    {u.shortName}
+                  </span>
+                  <span className={`text-[7.5px] lg:text-[8.5px] font-black leading-none shrink-0 ${starColor}`}>
+                    {starTag}
+                  </span>
                 </div>
-                {u.manaRatio > 0 && (
-                  <div className="h-[2px] w-full bg-black/45 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-violet-400"
-                      style={{ width: `${Math.round(u.manaRatio * 100)}%` }}
-                    />
+
+                {u.showBars && (
+                  <div className="w-11 sm:w-12 lg:w-14 mt-[2px] flex flex-col gap-[1px]">
+                    {u.shieldRatio > 0 && (
+                      <div className="h-[2px] w-full bg-black/55 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-sky-300"
+                          style={{ width: `${Math.round(u.shieldRatio * 100)}%` }}
+                        />
+                      </div>
+                    )}
+                    <div className="h-[3.5px] w-full bg-black/65 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full transition-[width] duration-100 ${
+                          isPlayerUnit ? 'bg-emerald-400' : 'bg-rose-400'
+                        }`}
+                        style={{ width: `${Math.round(u.hpRatio * 100)}%` }}
+                      />
+                    </div>
+                    {u.manaRatio > 0 && (
+                      <div className="h-[2px] w-full bg-black/55 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-violet-400"
+                          style={{ width: `${Math.round(u.manaRatio * 100)}%` }}
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            )}
-          </div>
-        ))}
+            </div>
+          );
+        })}
 
         {popups.map((pop) => (
           <span

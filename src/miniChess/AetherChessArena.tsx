@@ -2,6 +2,8 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import {
   AlertCircle,
   Box,
+  ChevronDown,
+  ChevronUp,
   Crosshair,
   Gift,
   Grid3x3,
@@ -11,6 +13,7 @@ import {
   RefreshCw,
   Shield,
   Sparkles,
+  Store,
   Volume2,
   VolumeX,
   X,
@@ -326,6 +329,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const [shopLocked, setShopLocked] = useState(false);
   const shopLockedRef = useRef(shopLocked);
   shopLockedRef.current = shopLocked;
+  const [isShopCollapsed, setIsShopCollapsed] = useState(false);
 
   const [mergedHighlightUids, setMergedHighlightUids] = useState<string[]>([]);
   const [goGoChoices, setGoGoChoices] = useState<GoGoCardDef[]>([]);
@@ -1668,358 +1672,22 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       onCopy={(e) => e.preventDefault()}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDownCapture={() => unlockMiniChessAudio()}
-      className="painted-world-bg safe-pad-arena ssm-mc-no-select fixed inset-0 h-dvh w-screen overflow-hidden flex flex-col gap-1 lg:gap-1.5"
+      className={`ssm-mc-no-select fixed inset-0 h-dvh w-screen overflow-hidden ${
+        use3DView
+          ? 'bg-[radial-gradient(circle_at_50%_40%,#2b443b_0%,#172420_54%,#0c1312_100%)]'
+          : 'painted-world-bg'
+      }`}
     >
-      {/* Slim Top HUD Strip */}
-      <div className="relative z-20 shrink-0 painted-panel rounded-xl px-2 py-1 flex flex-wrap items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <button
-            type="button"
-            onClick={() => setShowForfeitConfirm(true)}
-            className="inline-flex items-center gap-1 text-[10.5px] lg:text-xs font-extrabold text-red-800 bg-red-100/90 hover:bg-red-200 border border-red-400 px-2 py-0.5 lg:py-1 rounded-lg cursor-pointer whitespace-nowrap"
-          >
-            <X className="w-3 h-3" />
-            <span>{mc.exitBtn}</span>
-          </button>
+      {/* Layer 0: Full-Bleed Arena Stage (3D edge-to-edge / 2.5D centered fallback) */}
+      <div className="absolute inset-0 z-0 flex items-center justify-center overflow-hidden">
+        {use3DView && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,transparent_38%,rgba(8,12,11,0.58)_100%)]"
+          />
+        )}
 
-          {phase === 'PREP' && (
-            <button
-              type="button"
-              onClick={handleStartBattle}
-              className="painted-btn-primary inline-flex items-center gap-1 text-[10.5px] lg:text-xs font-extrabold px-2.5 py-0.5 lg:py-1 rounded-lg cursor-pointer whitespace-nowrap"
-            >
-              <Play className="w-3 h-3 fill-current" />
-              <span>Duel</span>
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 text-[10.5px] lg:text-xs font-bold text-[#211b16] tabular-nums min-w-0 truncate">
-          <span className="font-display font-black text-[#0f766e]">R{round}</span>
-          <span className="opacity-40">·</span>
-          <span className="truncate">{phaseLabel}</span>
-          <span className="opacity-40">·</span>
-          <span className={boardUnits.length > deployCap ? 'text-amber-700' : 'text-[#0f766e]'}>
-            {mc.teamLabel} {boardUnits.length}/{deployCapDisplay}
-          </span>
-          <span className="hidden sm:inline opacity-40">·</span>
-          <span className="hidden sm:inline text-[#6b5640]">Aether: {goGoScheduleLabel}</span>
-        </div>
-
-        <div className="flex items-center gap-1 shrink-0">
-          {pendingRewards.length > 0 && (
-            <button
-              type="button"
-              disabled={phase !== 'PREP'}
-              onClick={() => phase === 'PREP' && setIsRewardModalOpen(true)}
-              className={`inline-flex items-center gap-1 h-7 px-2 rounded-lg border text-[10px] font-extrabold ${
-                phase !== 'PREP'
-                  ? 'bg-stone-200 border-stone-300 text-stone-500 cursor-not-allowed'
-                  : 'bg-amber-100 border-amber-500 text-amber-900 hover:bg-amber-200 cursor-pointer'
-              }`}
-            >
-              <Gift className="w-3 h-3" />
-              <span>{pendingRewards.length}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            disabled={phase !== 'PREP'}
-            onClick={() => {
-              if (phase !== 'PREP') return;
-              setTargetPriority((prev) => {
-                const next = prev === 'nearest' ? 'lowest_hp' : 'nearest';
-                try {
-                  window.sessionStorage.setItem('aether_chess_target_priority', next);
-                } catch {
-                  // Ignore
-                }
-                return next;
-              });
-            }}
-            className={`inline-flex items-center gap-1 h-7 px-2 rounded-lg border text-[10px] font-bold whitespace-nowrap ${
-              phase !== 'PREP'
-                ? 'bg-stone-200 border-stone-300 text-stone-500 cursor-not-allowed'
-                : targetPriority === 'lowest_hp'
-                  ? 'bg-rose-100 border-rose-400 text-rose-800 cursor-pointer'
-                  : 'bg-emerald-50 border-emerald-500 text-emerald-900 cursor-pointer'
-            }`}
-            title={mc.targetToggleTooltip}
-          >
-            {phase !== 'PREP' ? <Lock className="w-3 h-3" /> : <Crosshair className="w-3 h-3" />}
-            <span>{targetPriority === 'lowest_hp' ? mc.targetLowestHp : mc.targetNearest}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={!webglSupport.supported || webglFailed}
-            onClick={() => {
-              if (!webglSupport.supported || webglFailed) return;
-              setRenderMode((prev) => {
-                const next = prev === '3d' ? '2d' : '3d';
-                try {
-                  window.sessionStorage.setItem('aether_chess_render_mode', next);
-                } catch {
-                  // Ignore storage access errors
-                }
-                return next;
-              });
-            }}
-            className={`inline-flex items-center gap-1 h-7 px-2 rounded-lg border text-[10px] font-extrabold whitespace-nowrap ${
-              !webglSupport.supported || webglFailed
-                ? 'bg-stone-200 border-stone-300 text-stone-500 cursor-not-allowed'
-                : use3DView
-                  ? 'bg-teal-100 border-teal-600 text-teal-900 hover:bg-teal-200 cursor-pointer'
-                  : 'painted-btn-secondary cursor-pointer'
-            }`}
-            title={
-              !webglSupport.supported || webglFailed
-                ? language === 'en'
-                  ? 'WebGL unavailable — using 2.5D/SVG fallback'
-                  : 'WebGL tidak tersedia — memakai fallback 2.5D/SVG'
-                : language === 'en'
-                  ? 'Toggle 3D / 2.5D board view'
-                  : 'Ganti tampilan papan 3D / 2.5D'
-            }
-          >
-            <Box className="w-3 h-3" />
-            <span>{use3DView ? '3D' : '2D'}</span>
-          </button>
-
-          {use3DView && (
-            <button
-              type="button"
-              onClick={() => {
-                setArena3dQuality((prev) => {
-                  const next = prev === 'low' ? 'auto' : 'low';
-                  try {
-                    window.sessionStorage.setItem('aether_chess_3d_quality', next);
-                  } catch {
-                    // Ignore storage access errors
-                  }
-                  return next;
-                });
-              }}
-              className={`inline-flex items-center gap-0.5 h-7 px-1.5 rounded-lg border text-[10px] font-bold whitespace-nowrap cursor-pointer ${
-                arena3dQuality === 'low'
-                  ? 'bg-amber-100 border-amber-500 text-amber-900'
-                  : 'painted-btn-secondary text-[#0f766e]'
-              }`}
-              title={
-                language === 'en'
-                  ? 'Toggle 3D Eco quality (lower DPR, no shadows)'
-                  : 'Ganti kualitas 3D Eco (DPR 1.0, tanpa shadow)'
-              }
-              aria-label={
-                language === 'en'
-                  ? 'Toggle 3D Eco quality'
-                  : 'Ganti kualitas 3D Eco'
-              }
-            >
-              <Zap className="w-3 h-3" />
-              <span className="hidden sm:inline">{arena3dQuality === 'low' ? 'Eco' : 'HQ'}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setShowHeroMatrix(true)}
-            className="painted-btn-secondary inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[10px] font-bold cursor-pointer whitespace-nowrap"
-          >
-            <Grid3x3 className="w-3 h-3 text-[#0f766e]" />
-            <span className="hidden sm:inline">{mc.heroTableBtn}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              unlockMiniChessAudio();
-              setBgmEnabled((v) => !v);
-            }}
-            className={`h-7 w-7 rounded-lg border flex items-center justify-center cursor-pointer ${
-              bgmEnabled
-                ? 'bg-emerald-100 border-emerald-500 text-[#0f766e]'
-                : 'bg-stone-200 border-stone-400 text-stone-500'
-            }`}
-            aria-label={bgmEnabled ? mc.bgmMuteAria : mc.bgmUnmuteAria}
-          >
-            <Music className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              unlockMiniChessAudio();
-              onToggleSound();
-            }}
-            className="painted-btn-secondary h-7 w-7 rounded-lg flex items-center justify-center cursor-pointer"
-            aria-label={isSoundEnabled ? mc.muteAria : mc.unmuteAria}
-          >
-            {isSoundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Main Arena Layout */}
-      <div className="relative z-10 flex-1 min-h-0 flex flex-col landscape:flex-row lg:flex-row gap-1.5 items-stretch">
-        {/* Left + Center Main Stage */}
-        <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-1">
-          {/* Status / Matchup Strip */}
-          <div className="shrink-0 painted-panel rounded-lg px-2.5 py-0.5 flex items-center justify-between gap-2 text-[10px] lg:text-[11px] font-semibold text-[#4e4236]">
-            {phase === 'BATTLE' || phase === 'ROUND_RESULT' ? (
-              <span className="inline-flex items-center gap-1 font-extrabold text-[#0b4f4a] truncate">
-                <SwordVectorIcon className="w-3 h-3 shrink-0" />
-                <span>
-                  {mc.battleMatchupLabel
-                    .replace('{player}', playerName || mc.you)
-                    .replace('{opponent}', activeOpponentName)}
-                </span>
-              </span>
-            ) : (
-              <span
-                className={`truncate ${
-                  noticeText
-                    ? 'text-[#0f766e] font-extrabold'
-                    : boardUnits.length > deployCap || creepKind
-                      ? 'text-amber-800 font-bold'
-                      : ''
-                }`}
-              >
-                {noticeText ??
-                  (boardUnits.length > deployCap
-                    ? mc.noticeOverCapPrep
-                        .replace('{cur}', String(boardUnits.length))
-                        .replace('{max}', deployCapDisplay)
-                    : creepKind === 'boss'
-                      ? mc.creepBossPrepBanner.replace('{round}', String(round))
-                      : creepKind === 'mid_monster'
-                        ? mc.creepMidMonsterPrepBanner.replace('{round}', String(round))
-                        : creepKind === 'mid_gold_hp'
-                          ? mc.creepMidPrepBanner.replace('{round}', String(round))
-                          : creepKind === 'normal'
-                            ? mc.creepNormalPrepBanner.replace('{round}', String(round))
-                            : mc.top2Banner
-                                .replace('{alive}', String(aliveParticipantsCount))
-                                .replace('{name}', nextOpponentBot?.name ?? '-'))}
-              </span>
-            )}
-            <span className="text-[#6b5640] font-bold shrink-0">{arenaThemeName}</span>
-          </div>
-
-          {/* 3-Column Stage: Left Synergies | Center 6x6 Board & Bench | Vertical 4-Player HP */}
-          <div className="flex-1 min-h-0 flex flex-col landscape:flex-row lg:flex-row gap-1.5 items-stretch">
-            {/* Left Vertical Synergies Panel */}
-            <div className="shrink-0 landscape:w-[116px] lg:w-[158px] painted-panel rounded-xl p-1.5 flex flex-col gap-1 min-h-0 overflow-hidden">
-              {synergies.length === 0 ? (
-                <p className="text-[9.5px] lg:text-[10.5px] leading-snug text-[#6b5d4d] text-center my-auto px-1">
-                  {mc.synergyHint}
-                </p>
-              ) : (
-                <div className="flex flex-wrap landscape:flex-col lg:flex-col gap-1">
-                  {synergies.map((syn) => (
-                    <button
-                      key={syn.id}
-                      type="button"
-                      onClick={() => setInspectedSynergyId((p) => (p === syn.id ? null : syn.id))}
-                      className={`inline-flex items-center justify-between gap-1 px-1.5 py-1 rounded-lg border text-[9.5px] lg:text-[10.5px] font-bold cursor-pointer landscape:w-full lg:w-full transition-colors ${
-                        syn.tier >= syn.maxCount
-                          ? 'bg-amber-100 border-amber-500 text-amber-950'
-                          : syn.tier > 0
-                            ? 'bg-emerald-100 border-emerald-500 text-emerald-950'
-                            : 'bg-[#f8f1e4] border-[#cbb797] text-[#5a4e42]'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-1 min-w-0">
-                        {syn.kind === 'faction' ? (
-                          <FactionVectorIcon factionId={syn.id.replace('f_', '') as FactionId} size={11} />
-                        ) : (
-                          <RoleVectorIcon roleId={syn.id.replace('r_', '') as RoleId} size={11} />
-                        )}
-                        <span className="truncate">{syn.name}</span>
-                      </span>
-                      <span className="tabular-nums shrink-0">
-                        {syn.count}/{syn.maxCount}
-                        {syn.tier >= syn.maxCount ? ' ★' : ''}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {inspectedSynergy && (
-                <div className="mt-auto rounded-lg bg-[#fffbf4] border border-[#b9a282] p-1.5 space-y-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[9px] font-extrabold text-[#211b16] truncate">
-                      {inspectedSynergy.name} ({inspectedSynergy.count}/{inspectedSynergy.maxCount})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setInspectedSynergyId(null)}
-                      className="text-xs font-bold text-[#5a4e42] cursor-pointer leading-none"
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-0.5">
-                    {inspectedSynergyHeroes.map((h) => {
-                      const onBoard = boardUnits.some((u) => u.heroId === h.id);
-                      const onBench = !onBoard && benchUnits.some((u) => u.heroId === h.id);
-                      return (
-                        <div
-                          key={h.id}
-                          className={`inline-flex items-center gap-0.5 px-1 py-[1px] rounded border text-[8px] font-bold ${
-                            onBoard
-                              ? 'bg-emerald-100 border-emerald-500 text-emerald-950'
-                              : onBench
-                                ? 'bg-amber-100 border-amber-400 text-amber-950'
-                                : 'bg-white border-stone-300 text-stone-600'
-                          }`}
-                        >
-                          <MiniChessHeroVector heroId={h.id} team={onBoard ? 'player' : 'neutral'} size={12} />
-                          <span className="truncate max-w-[46px]">{h.name}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <p className="text-[8.5px] font-semibold text-[#0b4f4a] leading-snug">
-                    [{inspectedSynergy.thresholds.join('/')}]{' '}
-                    {inspectedSynergy.tier === 0
-                      ? mc.synergyNeedMore
-                          .replace('{n}', String(Math.max(1, (inspectedSynergy.nextThreshold ?? 2) - inspectedSynergy.count)))
-                          .replace('{desc}', inspectedSynergy.activeText)
-                      : inspectedSynergy.activeText}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Center 6x6 Painted 2.5D Tactical Board + 6-Slot Bench */}
-            <div className="flex-1 min-w-0 min-h-0 flex flex-col justify-between gap-1">
-              <div
-                className={`relative flex-1 min-h-0 flex items-center justify-center rounded-2xl p-1 transition-colors duration-500 ${arenaTheme.stageTintClass}`}
-              >
-                <div
-                  className={`relative w-full max-w-[min(100%,390px)] landscape:max-w-[min(100%,calc(100dvh-7.1rem),490px)] lg:max-w-[min(100%,calc(100dvh-9.8rem),540px)] mx-auto border-[3px] rounded-2xl p-1.5 shadow-2xl transition-all duration-500 ${arenaTheme.boardFrameClass}`}
-                >
-                  {/* Painted Ambient Glows & Subtle Pattern */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 rounded-xl overflow-hidden z-0"
-                  >
-                    <div className={`absolute -top-6 -left-6 w-32 h-32 rounded-full blur-2xl ${arenaTheme.topGlowClass}`} />
-                    <div className={`absolute -bottom-6 -right-6 w-36 h-36 rounded-full blur-2xl ${arenaTheme.bottomGlowClass}`} />
-                  </div>
-
-                  {/* Round Corner Tag */}
-                  <div
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute -top-2.5 right-3 z-20 px-2 py-[1px] rounded-md border text-[8px] lg:text-[9.5px] font-extrabold shadow-xs ${arenaTheme.badgeClass}`}
-                  >
-                    R{round} · {arenaThemeName}
-                  </div>
-
-                  {(() => {
+        {(() => {
                     const board2DFallback = (
                       <div className="relative z-10 grid grid-cols-6 gap-0.5 sm:gap-1">
                     {Array.from({ length: BOARD_SIZE * BOARD_SIZE }).map((_, idx) => {
@@ -2378,9 +2046,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     );
 
                     if (use3DView) {
+                      const centeredFallback = (
+                        <div className={`relative w-full max-w-[min(92vw,420px)] landscape:max-w-[min(64vw,calc(100dvh-7.4rem),520px)] lg:max-w-[min(62vw,calc(100dvh-8.4rem),560px)] mx-auto border-[3px] rounded-2xl p-1.5 shadow-2xl ${arenaTheme.boardFrameClass}`}>
+                          {board2DFallback}
+                        </div>
+                      );
                       return (
-                        <div className="relative z-10 w-full aspect-square rounded-xl overflow-hidden">
-                          <Suspense fallback={board2DFallback}>
+                        <div className="relative z-10 w-full h-full">
+                          <Suspense fallback={centeredFallback}>
                             <LazyArena3DStage
                               phase={phase}
                               boardUnits={boardUnits}
@@ -2399,7 +2072,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                               )}
                               qualityMode={arena3dQuality}
                               className="w-full h-full"
-                              fallback={board2DFallback}
+                              fallback={centeredFallback}
                               hitTestClientPointRef={board3DHitTestRef}
                               onTileClick={handle3DTileClick}
                               onTileMoveOrDeploy={moveOrSwapUnitToBoard}
@@ -2411,171 +2084,315 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       );
                     }
 
-                    return board2DFallback;
-                  })()}
-
-                  {/* Round Result Overlay Banner */}
-                  {phase === 'ROUND_RESULT' && roundSummary && (
-                    <div className="absolute inset-x-3 top-1/2 -translate-y-1/2 z-30 painted-card rounded-xl p-3 text-center space-y-0.5">
-                      <p
-                        className={`font-display text-sm lg:text-base font-black ${
-                          roundSummary.won ? 'text-[#0f766e]' : 'text-red-700'
-                        }`}
-                      >
-                        {roundSummary.won
-                          ? mc.roundWon.replace('{name}', roundSummary.opponentName)
-                          : mc.roundLost
-                              .replace('{name}', roundSummary.opponentName)
-                              .replace('{hp}', String(roundSummary.hpDelta))}
-                      </p>
-                      <p className="text-[11px] font-bold text-[#5a4e42] tabular-nums">
-                        {roundSummary.interestEarned && roundSummary.interestEarned > 0
-                          ? mc.roundNextHintWithInterest
-                              .replace('{gold}', String(roundSummary.goldEarned))
-                              .replace('{base}', String(roundSummary.baseGoldEarned ?? 0))
-                              .replace('{interest}', String(roundSummary.interestEarned))
-                          : mc.roundNextHint.replace('{gold}', String(roundSummary.goldEarned))}
-                        {roundSummary.commanderGoldEarned && roundSummary.commanderGoldEarned > 0
-                          ? ` · ${mc.roundGoldCommanderNote.replace('{cmd}', String(roundSummary.commanderGoldEarned))}`
-                          : ''}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Horizontal 6-Slot Bench */}
-              <div className="shrink-0 grid grid-cols-6 gap-1">
-                {Array.from({ length: BENCH_CAPACITY }).map((_, bIdx) => {
-                  const unit = benchUnits.find((u) => u.benchIndex === bIdx) ?? null;
-                  const isSelected = Boolean(unit && unit.uid === selectedUid);
-                  const isMergedPop = Boolean(unit && mergedHighlightUids.includes(unit.uid));
-                  const isDragSource = Boolean(
-                    dragState?.active && dragState.kind === 'hero' && unit?.uid === dragState.unitUid
-                  );
-                  const isBenchHover = Boolean(
-                    dragState?.active &&
-                      dragState.kind === 'hero' &&
-                      dragState.hoverTarget?.kind === 'bench' &&
-                      dragState.hoverTarget.index === bIdx
-                  );
-                  const def = unit ? HERO_BY_ID[unit.heroId] : null;
-                  return (
-                    <button
-                      key={bIdx}
-                      type="button"
-                      disabled={!canInteractBenchAndShop}
-                      data-mc-drop-bench="1"
-                      data-bench-index={bIdx}
-                      style={canInteractBenchAndShop ? { touchAction: 'none' } : undefined}
-                      onPointerDown={(e) => {
-                        if (canInteractBenchAndShop && unit) {
-                          handleUnitPointerDown(e, unit.uid, 'hero');
-                        }
-                      }}
-                      onClick={() => {
-                        if (!canInteractBenchAndShop || suppressClickRef.current) return;
-                        if (unit) {
-                          setSelectedUid((p) => (p === unit.uid ? null : unit.uid));
-                          playMiniChessSfx('place', isSoundEnabled);
-                        } else {
-                          setSelectedUid(null);
-                        }
-                      }}
-                      className={`min-h-[38px] lg:min-h-[54px] rounded-xl border-2 p-0.5 flex flex-col items-center justify-center transition-all cursor-pointer disabled:opacity-60 ${
-                        isBenchHover
-                          ? 'bg-emerald-200 border-[#0f766e] ring-2 ring-amber-400'
-                          : isSelected
-                            ? 'bg-emerald-100 border-[#0f766e] ring-2 ring-[#0f766e]/50'
-                            : unit
-                              ? 'painted-panel border-[#6b5640]'
-                              : 'bg-[#f4ece0]/65 border-dashed border-[#a69072]'
-                      } ${isDragSource ? 'opacity-35' : ''} ${isMergedPop ? 'ssm-mc-merge-pop' : ''}`}
-                    >
-                      {unit && def ? (
-                        <>
-                          <span className="text-[6.5px] lg:text-[8.5px] font-black text-[#0b4f4a] leading-none">
-                            {renderStarsText(unit.star)}
-                          </span>
-                          <MiniChessHeroVector heroId={unit.heroId} team="player" size={24} className="w-5 h-5 lg:w-7 lg:h-7" />
-                          <span className="text-[6.5px] lg:text-[8.5px] font-extrabold text-[#211b16] truncate max-w-full leading-none">
-                            {def.name}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="text-[9px] font-bold text-[#7a6b59]">{bIdx + 1}</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Vertical 4-Player HP Column */}
-            <div className="shrink-0 grid grid-cols-4 landscape:flex landscape:flex-col lg:flex lg:flex-col gap-1 landscape:w-[96px] lg:w-[126px]">
-              {participants.map((p) => {
-                const isOpp = !p.isPlayer && nextOpponentBot?.id === p.id && !p.eliminated;
-                const hpPct = Math.max(0, Math.min(100, Math.round((p.hp / p.maxHp) * 100)));
-                return (
-                  <div
-                    key={p.id}
-                    className={`rounded-xl border-2 px-1.5 py-1 flex items-center gap-1.5 min-w-0 ${
-                      p.eliminated
-                        ? 'bg-stone-200/80 border-stone-400 opacity-60'
-                        : isOpp
-                          ? 'bg-rose-50 border-rose-500'
-                          : p.isPlayer
-                            ? 'bg-emerald-50 border-[#0f766e]'
-                            : 'painted-panel border-[#b9a282]'
-                    }`}
-                  >
-                    <ParticipantVectorAvatar
-                      heroId={p.avatarHero}
-                      accentHex={p.accentHex}
-                      isPlayer={p.isPlayer}
-                      eliminated={p.eliminated}
-                      size={20}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-0.5 leading-none">
-                        <span className="text-[8.5px] lg:text-[10.5px] font-extrabold text-[#211b16] truncate">
-                          {p.isPlayer ? mc.you : p.name.replace('Bot ', '')}
-                        </span>
-                        <span className="text-[8.5px] lg:text-[10.5px] font-black tabular-nums text-[#5a4e42]">
-                          {p.eliminated ? 'KO' : p.hp}
-                        </span>
-                      </div>
-                      <div className="h-[3.5px] w-full bg-black/15 rounded-full overflow-hidden mt-1">
+                    return (
+                      <div className={`relative z-10 w-full max-w-[min(92vw,420px)] landscape:max-w-[min(64vw,calc(100dvh-7.4rem),520px)] lg:max-w-[min(62vw,calc(100dvh-8.4rem),560px)] mx-auto border-[3px] rounded-2xl p-1.5 shadow-2xl transition-all duration-500 ${arenaTheme.boardFrameClass}`}>
                         <div
-                          className={`h-full transition-[width] duration-200 ${p.isPlayer ? 'bg-[#0f766e]' : 'bg-red-600'}`}
-                          style={{ width: `${hpPct}%` }}
-                        />
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 rounded-xl overflow-hidden z-0"
+                        >
+                          <div className={`absolute -top-6 -left-6 w-32 h-32 rounded-full blur-2xl ${arenaTheme.topGlowClass}`} />
+                          <div className={`absolute -bottom-6 -right-6 w-36 h-36 rounded-full blur-2xl ${arenaTheme.bottomGlowClass}`} />
+                        </div>
+                        {board2DFallback}
                       </div>
-                    </div>
-                  </div>
-                );
-              })}
+                    );
+                  })()}
+      </div>
+
+      {/* Floating Round Result Overlay Banner */}
+      {phase === 'ROUND_RESULT' && roundSummary && (
+        <div className="pointer-events-none fixed inset-x-4 top-1/2 -translate-y-1/2 z-30 flex justify-center">
+          <div className="painted-card rounded-xl px-5 py-3 text-center space-y-0.5 max-w-sm shadow-2xl">
+            <p
+              className={`font-display text-sm lg:text-base font-black ${
+                roundSummary.won ? 'text-[#0f766e]' : 'text-red-700'
+              }`}
+            >
+              {roundSummary.won
+                ? mc.roundWon.replace('{name}', roundSummary.opponentName)
+                : mc.roundLost
+                    .replace('{name}', roundSummary.opponentName)
+                    .replace('{hp}', String(roundSummary.hpDelta))}
+            </p>
+            <p className="text-[11px] font-bold text-[#5a4e42] tabular-nums">
+              {roundSummary.interestEarned && roundSummary.interestEarned > 0
+                ? mc.roundNextHintWithInterest
+                    .replace('{gold}', String(roundSummary.goldEarned))
+                    .replace('{base}', String(roundSummary.baseGoldEarned ?? 0))
+                    .replace('{interest}', String(roundSummary.interestEarned))
+                : mc.roundNextHint.replace('{gold}', String(roundSummary.goldEarned))}
+              {roundSummary.commanderGoldEarned && roundSummary.commanderGoldEarned > 0
+                ? ` · ${mc.roundGoldCommanderNote.replace('{cmd}', String(roundSummary.commanderGoldEarned))}`
+                : ''}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Layer 20: Full-Bleed Floating HUD Overlay (pointer-events-none root so 3D board raycasts pass through) */}
+      <div className="pointer-events-none fixed inset-0 z-20 safe-pad-arena flex flex-col justify-between gap-1">
+        {/* Top Slim Floating Bar */}
+        <div className="flex flex-col items-center gap-1 shrink-0">
+          <div className="pointer-events-auto w-full flex items-center justify-between gap-1.5 rounded-xl bg-[#1a1510]/82 border border-[#c8a97e]/45 px-2 py-1 text-[#f7f0e2] shadow-lg">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setShowForfeitConfirm(true)}
+                className="inline-flex items-center gap-1 text-[10.5px] lg:text-xs font-extrabold text-red-200 bg-red-950/85 hover:bg-red-900 border border-red-400/70 px-2 py-0.5 lg:py-1 rounded-lg cursor-pointer whitespace-nowrap"
+              >
+                <X className="w-3 h-3" />
+                <span>{mc.exitBtn}</span>
+              </button>
+
+              {phase === 'PREP' && (
+                <button
+                  type="button"
+                  onClick={handleStartBattle}
+                  className="painted-btn-primary inline-flex items-center gap-1 text-[10.5px] lg:text-xs font-extrabold px-2.5 py-0.5 lg:py-1 rounded-lg cursor-pointer whitespace-nowrap"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>Duel</span>
+                </button>
+              )}
+
+              <div className="flex items-center gap-1.5 text-[10.5px] lg:text-xs font-bold tabular-nums min-w-0 truncate pl-1">
+                <span className="font-display font-black text-emerald-300">R{round}</span>
+                <span className="opacity-40">·</span>
+                <span className="truncate">{phaseLabel}</span>
+                <span className="opacity-40">·</span>
+                <span className={boardUnits.length > deployCap ? 'text-amber-300' : 'text-teal-200'}>
+                  {mc.teamLabel} {boardUnits.length}/{deployCapDisplay}
+                </span>
+                <span className="hidden md:inline opacity-40">·</span>
+                <span className="hidden md:inline text-[#d8c3a3]">Aether: {goGoScheduleLabel}</span>
+              </div>
             </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {pendingRewards.length > 0 && (
+                <button
+                  type="button"
+                  disabled={phase !== 'PREP'}
+                  onClick={() => phase === 'PREP' && setIsRewardModalOpen(true)}
+                  className={`inline-flex items-center gap-1 h-7 px-2 rounded-lg border text-[10px] font-extrabold ${
+                    phase !== 'PREP'
+                      ? 'bg-stone-800/70 border-stone-600 text-stone-400 cursor-not-allowed'
+                      : 'bg-amber-500/90 border-amber-200 text-[#1d160f] hover:bg-amber-400 cursor-pointer'
+                  }`}
+                >
+                  <Gift className="w-3 h-3" />
+                  <span>{pendingRewards.length}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={phase !== 'PREP'}
+                onClick={() => {
+                  if (phase !== 'PREP') return;
+                  setTargetPriority((prev) => {
+                    const next = prev === 'nearest' ? 'lowest_hp' : 'nearest';
+                    try {
+                      window.sessionStorage.setItem('aether_chess_target_priority', next);
+                    } catch {
+                      // Ignore
+                    }
+                    return next;
+                  });
+                }}
+                className={`inline-flex items-center gap-1 h-7 px-2 rounded-lg border text-[10px] font-bold whitespace-nowrap ${
+                  phase !== 'PREP'
+                    ? 'bg-stone-800/70 border-stone-600 text-stone-400 cursor-not-allowed'
+                    : targetPriority === 'lowest_hp'
+                      ? 'bg-rose-900/85 border-rose-400/80 text-rose-100 cursor-pointer'
+                      : 'bg-emerald-950/85 border-emerald-400/70 text-emerald-100 cursor-pointer'
+                }`}
+                title={mc.targetToggleTooltip}
+              >
+                {phase !== 'PREP' ? <Lock className="w-3 h-3" /> : <Crosshair className="w-3 h-3" />}
+                <span className="hidden sm:inline">
+                  {targetPriority === 'lowest_hp' ? mc.targetLowestHp : mc.targetNearest}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!webglSupport.supported || webglFailed}
+                onClick={() => {
+                  if (!webglSupport.supported || webglFailed) return;
+                  setRenderMode((prev) => {
+                    const next = prev === '3d' ? '2d' : '3d';
+                    try {
+                      window.sessionStorage.setItem('aether_chess_render_mode', next);
+                    } catch {
+                      // Ignore storage access errors
+                    }
+                    return next;
+                  });
+                }}
+                className={`inline-flex items-center gap-1 h-7 px-2 rounded-lg border text-[10px] font-extrabold whitespace-nowrap ${
+                  !webglSupport.supported || webglFailed
+                    ? 'bg-stone-800/70 border-stone-600 text-stone-400 cursor-not-allowed'
+                    : use3DView
+                      ? 'bg-teal-900/90 border-teal-400/80 text-teal-100 hover:bg-teal-800 cursor-pointer'
+                      : 'bg-[#2c241c]/85 border-[#c8a97e]/60 text-[#f7f0e2] cursor-pointer'
+                }`}
+                title={
+                  !webglSupport.supported || webglFailed
+                    ? language === 'en'
+                      ? 'WebGL unavailable — using 2.5D/SVG fallback'
+                      : 'WebGL tidak tersedia — memakai fallback 2.5D/SVG'
+                    : language === 'en'
+                      ? 'Toggle 3D / 2.5D board view'
+                      : 'Ganti tampilan papan 3D / 2.5D'
+                }
+              >
+                <Box className="w-3 h-3" />
+                <span>{use3DView ? '3D' : '2D'}</span>
+              </button>
+
+              {use3DView && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArena3dQuality((prev) => {
+                      const next = prev === 'low' ? 'auto' : 'low';
+                      try {
+                        window.sessionStorage.setItem('aether_chess_3d_quality', next);
+                      } catch {
+                        // Ignore storage access errors
+                      }
+                      return next;
+                    });
+                  }}
+                  className={`inline-flex items-center gap-0.5 h-7 px-1.5 rounded-lg border text-[10px] font-bold whitespace-nowrap cursor-pointer ${
+                    arena3dQuality === 'low'
+                      ? 'bg-amber-600/90 border-amber-300 text-white'
+                      : 'bg-[#2c241c]/85 border-[#c8a97e]/60 text-emerald-300'
+                  }`}
+                  title={
+                    language === 'en'
+                      ? 'Toggle 3D Eco quality (lower DPR, no shadows)'
+                      : 'Ganti kualitas 3D Eco (DPR 1.0, tanpa shadow)'
+                  }
+                  aria-label={
+                    language === 'en'
+                      ? 'Toggle 3D Eco quality'
+                      : 'Ganti kualitas 3D Eco'
+                  }
+                >
+                  <Zap className="w-3 h-3" />
+                  <span className="hidden sm:inline">{arena3dQuality === 'low' ? 'Eco' : 'HQ'}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowHeroMatrix(true)}
+                className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-[#2c241c]/85 hover:bg-[#3a2f24] border border-[#c8a97e]/55 text-[#f7f0e2] text-[10px] font-bold cursor-pointer whitespace-nowrap"
+              >
+                <Grid3x3 className="w-3 h-3 text-emerald-300" />
+                <span className="hidden sm:inline">{mc.heroTableBtn}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  unlockMiniChessAudio();
+                  setBgmEnabled((v) => !v);
+                }}
+                className={`h-7 w-7 rounded-lg border flex items-center justify-center cursor-pointer ${
+                  bgmEnabled
+                    ? 'bg-emerald-900/85 border-emerald-400/80 text-emerald-200'
+                    : 'bg-stone-800/75 border-stone-600 text-stone-400'
+                }`}
+                aria-label={bgmEnabled ? mc.bgmMuteAria : mc.bgmUnmuteAria}
+              >
+                <Music className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  unlockMiniChessAudio();
+                  onToggleSound();
+                }}
+                className="h-7 w-7 rounded-lg bg-[#2c241c]/85 border border-[#c8a97e]/55 text-[#f7f0e2] flex items-center justify-center cursor-pointer"
+                aria-label={isSoundEnabled ? mc.muteAria : mc.unmuteAria}
+              >
+                {isSoundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Floating Compact Matchup / Notice Pill */}
+          <div className="pointer-events-none max-w-[92vw] inline-flex items-center gap-2 rounded-full bg-[#1a1510]/76 border border-[#c8a97e]/35 px-3 py-[2px] text-[10px] lg:text-[11px] font-semibold text-[#f3e8d5] shadow-md">
+            {phase === 'BATTLE' || phase === 'ROUND_RESULT' ? (
+              <span className="inline-flex items-center gap-1 font-extrabold text-emerald-300 truncate">
+                <SwordVectorIcon className="w-3 h-3 shrink-0" />
+                <span>
+                  {mc.battleMatchupLabel
+                    .replace('{player}', playerName || mc.you)
+                    .replace('{opponent}', activeOpponentName)}
+                </span>
+              </span>
+            ) : (
+              <span
+                className={`truncate ${
+                  noticeText
+                    ? 'text-emerald-300 font-extrabold'
+                    : boardUnits.length > deployCap || creepKind
+                      ? 'text-amber-300 font-bold'
+                      : ''
+                }`}
+              >
+                {noticeText ??
+                  (boardUnits.length > deployCap
+                    ? mc.noticeOverCapPrep
+                        .replace('{cur}', String(boardUnits.length))
+                        .replace('{max}', deployCapDisplay)
+                    : creepKind === 'boss'
+                      ? mc.creepBossPrepBanner.replace('{round}', String(round))
+                      : creepKind === 'mid_monster'
+                        ? mc.creepMidMonsterPrepBanner.replace('{round}', String(round))
+                        : creepKind === 'mid_gold_hp'
+                          ? mc.creepMidPrepBanner.replace('{round}', String(round))
+                          : creepKind === 'normal'
+                            ? mc.creepNormalPrepBanner.replace('{round}', String(round))
+                            : mc.top2Banner
+                                .replace('{alive}', String(aliveParticipantsCount))
+                                .replace('{name}', nextOpponentBot?.name ?? '-'))}
+              </span>
+            )}
+            <span className="text-[#c8a97e] font-bold shrink-0">{arenaThemeName}</span>
           </div>
         </div>
 
-        {/* Right Tactical Panel */}
-        <div className="shrink-0 w-full landscape:w-[244px] md:landscape:w-[288px] lg:w-[368px] flex flex-col gap-1.5 min-w-0 min-h-0 overflow-hidden">
-          {/* Active Commander Card */}
-          <div
-            className={`rounded-xl border-2 px-2 py-1.5 flex items-center gap-2 ${
-              isLovelyExpired
-                ? 'bg-stone-200 border-stone-400'
-                : `${activeCommander.bgTintClass} border-[#2b221a]`
-            }`}
-          >
-            <CommanderVectorIcon commanderId={commanderId} size={26} />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-1 leading-none">
-                <span className="text-[10px] lg:text-xs font-extrabold text-[#211b16] truncate">
-                  {mc.commanderActiveLabel}: {activeCommander.name}
-                </span>
-                <span className={`text-[8.5px] font-bold shrink-0 ${isLovelyExpired ? 'text-stone-600' : activeCommander.textAccentClass}`}>
+        {/* Middle Floating Side Rails (empty center keeps 100% raycast access to 3D board) */}
+        <div className="flex-1 min-h-0 flex items-start justify-between gap-2 overflow-hidden">
+          {/* Left Floating Rail: Commander micro-chip, active buffs & Synergies */}
+          <div className="w-[116px] sm:w-[138px] lg:w-[162px] flex flex-col gap-1 max-h-full overflow-hidden">
+            {/* Active Commander micro-chip */}
+            <div
+              className={`pointer-events-auto rounded-lg border px-1.5 py-1 flex items-center gap-1.5 shadow-md ${
+                isLovelyExpired
+                  ? 'bg-stone-800/82 border-stone-500/60 text-stone-300'
+                  : 'bg-[#1a1510]/82 border-[#c8a97e]/50 text-[#f7f0e2]'
+              }`}
+              title={
+                isLovelyExpired
+                  ? mc.lovelyExpiredDesc
+                  : language === 'en'
+                    ? activeCommander.shortDescEn
+                    : activeCommander.shortDesc
+              }
+            >
+              <CommanderVectorIcon commanderId={commanderId} size={20} />
+              <div className="min-w-0 flex-1 leading-tight">
+                <p className="text-[9px] lg:text-[10px] font-extrabold truncate">
+                  {activeCommander.name}
+                </p>
+                <p className="text-[7.5px] lg:text-[8.5px] font-bold text-amber-300 truncate">
                   {commanderId === 'lovely'
                     ? isLovelyExpired
                       ? mc.lovelyExpiredBadge
@@ -2583,79 +2400,204 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     : language === 'en'
                       ? activeCommander.skillNameEn
                       : activeCommander.skillName}
-                </span>
+                </p>
               </div>
-              <p className="text-[9px] lg:text-[10.5px] font-semibold text-[#5a4e42] truncate mt-0.5">
-                {isLovelyExpired
-                  ? mc.lovelyExpiredDesc
-                  : language === 'en'
-                    ? activeCommander.shortDescEn
-                    : activeCommander.shortDesc}
-              </p>
             </div>
+
+            {/* Active Creep / Aether / Tower Buff Chips */}
+            {(teamCreepBuffs.atkPct > 0 ||
+              teamCreepBuffs.defPct > 0 ||
+              teamCreepBuffs.hpPct > 0 ||
+              teamCreepBuffs.atkSpeedPct > 0 ||
+              buffs.flatShield > 0 ||
+              teamCreepBuffs.commanderRegenPerRound > 0 ||
+              teamCreepBuffs.commanderGoldPerRound > 0 ||
+              bonusFactions.length > 0 ||
+              summonedTowers.length > 0) && (
+              <div className="pointer-events-none flex flex-wrap gap-0.5 text-[7.5px] lg:text-[8.5px] font-extrabold text-[#f6efe2]">
+                {teamCreepBuffs.atkPct > 0 && (
+                  <span className="px-1 py-[1px] rounded bg-rose-950/88 border border-rose-400/70">
+                    +{Math.round(teamCreepBuffs.atkPct * 100)}% ATK
+                  </span>
+                )}
+                {teamCreepBuffs.defPct > 0 && (
+                  <span className="px-1 py-[1px] rounded bg-teal-950/88 border border-teal-400/70">
+                    +{Math.round(teamCreepBuffs.defPct * 100)}% DEF
+                  </span>
+                )}
+                {teamCreepBuffs.hpPct > 0 && (
+                  <span className="px-1 py-[1px] rounded bg-emerald-950/88 border border-emerald-400/70">
+                    +{Math.round(teamCreepBuffs.hpPct * 100)}% HP
+                  </span>
+                )}
+                {teamCreepBuffs.atkSpeedPct > 0 && (
+                  <span className="px-1 py-[1px] rounded bg-sky-950/88 border border-sky-400/70">
+                    +{Math.round(teamCreepBuffs.atkSpeedPct * 100)}% SPD
+                  </span>
+                )}
+                {buffs.flatShield > 0 && (
+                  <span className="px-1 py-[1px] rounded bg-slate-900/88 border border-slate-400/70">
+                    +{buffs.flatShield} SHD
+                  </span>
+                )}
+                {(teamCreepBuffs.commanderRegenPerRound > 0 || teamCreepBuffs.commanderGoldPerRound > 0) && (
+                  <span className="px-1 py-[1px] rounded bg-sky-950/88 border border-sky-400/70 text-sky-200">
+                    +{teamCreepBuffs.commanderRegenPerRound}HP/{teamCreepBuffs.commanderGoldPerRound}G
+                  </span>
+                )}
+                {bonusFactions.map((fid, idx) => (
+                  <span
+                    key={`${fid}-${idx}`}
+                    className="inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-violet-950/88 border border-violet-400/70 text-violet-100"
+                  >
+                    <FactionVectorIcon factionId={fid} size={8} />
+                    <span>+1</span>
+                  </span>
+                ))}
+                {summonedTowers.map((tw) => (
+                  <span key={tw.id} className="inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-amber-950/88 border border-amber-400/70 text-amber-100">
+                    {tw.faction && <FactionVectorIcon factionId={tw.faction} size={8} />}
+                    <RoleVectorIcon roleId={tw.role} size={8} />
+                    <span>TWR</span>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Compact Floating Synergies List */}
+            <div className="flex flex-col gap-0.5 overflow-hidden">
+              {synergies.length === 0 ? (
+                <div className="pointer-events-none rounded-lg bg-[#1a1510]/68 border border-[#c8a97e]/25 px-1.5 py-1 text-[8px] lg:text-[9px] leading-snug text-[#d8c7ad]">
+                  {mc.synergyHint}
+                </div>
+              ) : (
+                synergies.slice(0, 7).map((syn) => (
+                  <button
+                    key={syn.id}
+                    type="button"
+                    onClick={() => setInspectedSynergyId((p) => (p === syn.id ? null : syn.id))}
+                    className={`pointer-events-auto inline-flex items-center justify-between gap-1 px-1.5 py-[3px] rounded-lg border text-[8.5px] lg:text-[10px] font-bold cursor-pointer w-full shadow-sm transition-colors ${
+                      syn.tier >= syn.maxCount
+                        ? 'bg-amber-900/88 border-amber-400 text-amber-100'
+                        : syn.tier > 0
+                          ? 'bg-emerald-950/88 border-emerald-400/80 text-emerald-100'
+                          : 'bg-[#1a1510]/78 border-[#c8a97e]/35 text-[#e6d7be]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1 min-w-0">
+                      {syn.kind === 'faction' ? (
+                        <FactionVectorIcon factionId={syn.id.replace('f_', '') as FactionId} size={10} />
+                      ) : (
+                        <RoleVectorIcon roleId={syn.id.replace('r_', '') as RoleId} size={10} />
+                      )}
+                      <span className="truncate">{syn.name}</span>
+                    </span>
+                    <span className="tabular-nums shrink-0 text-[8px] lg:text-[9px]">
+                      {syn.count}/{syn.maxCount}
+                      {syn.tier >= syn.maxCount ? '★' : ''}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+
+            {inspectedSynergy && (
+              <div className="pointer-events-auto rounded-lg bg-[#fffbf4]/96 border border-[#b9a282] p-1.5 space-y-1 shadow-xl">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[8.5px] font-extrabold text-[#211b16] truncate">
+                    {inspectedSynergy.name} ({inspectedSynergy.count}/{inspectedSynergy.maxCount})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setInspectedSynergyId(null)}
+                    className="text-xs font-bold text-[#5a4e42] cursor-pointer leading-none"
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-0.5">
+                  {inspectedSynergyHeroes.map((h) => {
+                    const onBoard = boardUnits.some((u) => u.heroId === h.id);
+                    const onBench = !onBoard && benchUnits.some((u) => u.heroId === h.id);
+                    return (
+                      <div
+                        key={h.id}
+                        className={`inline-flex items-center gap-0.5 px-1 py-[1px] rounded border text-[7.5px] font-bold ${
+                          onBoard
+                            ? 'bg-emerald-100 border-emerald-500 text-emerald-950'
+                            : onBench
+                              ? 'bg-amber-100 border-amber-400 text-amber-950'
+                              : 'bg-white border-stone-300 text-stone-600'
+                        }`}
+                      >
+                        <MiniChessHeroVector heroId={h.id} team={onBoard ? 'player' : 'neutral'} size={11} />
+                        <span className="truncate max-w-[42px]">{h.name}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-[8px] font-semibold text-[#0b4f4a] leading-snug">
+                  [{inspectedSynergy.thresholds.join('/')}]{' '}
+                  {inspectedSynergy.tier === 0
+                    ? mc.synergyNeedMore
+                        .replace('{n}', String(Math.max(1, (inspectedSynergy.nextThreshold ?? 2) - inspectedSynergy.count)))
+                        .replace('{desc}', inspectedSynergy.activeText)
+                    : inspectedSynergy.activeText}
+                </p>
+              </div>
+            )}
           </div>
 
-          {/* Active Creep Buffs / Reward Cards / Tower */}
-          {(teamCreepBuffs.atkPct > 0 ||
-            teamCreepBuffs.defPct > 0 ||
-            teamCreepBuffs.hpPct > 0 ||
-            teamCreepBuffs.atkSpeedPct > 0 ||
-            buffs.flatShield > 0 ||
-            teamCreepBuffs.commanderRegenPerRound > 0 ||
-            teamCreepBuffs.commanderGoldPerRound > 0 ||
-            bonusFactions.length > 0 ||
-            summonedTowers.length > 0) && (
-            <div className="flex flex-wrap items-center gap-1 text-[9px] lg:text-[10px] font-bold text-[#f6efe2]">
-              {teamCreepBuffs.atkPct > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-rose-900/80 border border-rose-400/70">
-                  +{Math.round(teamCreepBuffs.atkPct * 100)}% ATK
-                </span>
-              )}
-              {teamCreepBuffs.defPct > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-teal-900/80 border border-teal-400/70">
-                  +{Math.round(teamCreepBuffs.defPct * 100)}% DEF
-                </span>
-              )}
-              {teamCreepBuffs.hpPct > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-900/80 border border-emerald-400/70">
-                  +{Math.round(teamCreepBuffs.hpPct * 100)}% HP
-                </span>
-              )}
-              {teamCreepBuffs.atkSpeedPct > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-sky-900/80 border border-sky-400/70">
-                  +{Math.round(teamCreepBuffs.atkSpeedPct * 100)}% SPD
-                </span>
-              )}
-              {buffs.flatShield > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-slate-800/85 border border-slate-400/70">
-                  +{buffs.flatShield} SHD
-                </span>
-              )}
-              {(teamCreepBuffs.commanderRegenPerRound > 0 || teamCreepBuffs.commanderGoldPerRound > 0) && (
-                <span className="px-1.5 py-0.5 rounded bg-sky-100 border border-sky-500 text-sky-950">
-                  +{teamCreepBuffs.commanderRegenPerRound} HP & +{teamCreepBuffs.commanderGoldPerRound}G/R
-                </span>
-              )}
-              {bonusFactions.map((fid, idx) => (
-                <span
-                  key={`${fid}-${idx}`}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet-100 border border-violet-500 text-violet-950"
+          {/* Right Floating Rail: Thin 4-Player HP Column (pointer-events-none so edge taps reach board) */}
+          <div className="pointer-events-none w-[92px] sm:w-[110px] lg:w-[126px] flex flex-col gap-1">
+            {participants.map((p) => {
+              const isOpp = !p.isPlayer && nextOpponentBot?.id === p.id && !p.eliminated;
+              const hpPct = Math.max(0, Math.min(100, Math.round((p.hp / p.maxHp) * 100)));
+              return (
+                <div
+                  key={p.id}
+                  className={`rounded-lg border px-1.5 py-1 flex items-center gap-1 min-w-0 shadow-md ${
+                    p.eliminated
+                      ? 'bg-stone-900/65 border-stone-600/50 opacity-60 text-stone-300'
+                      : isOpp
+                        ? 'bg-rose-950/84 border-rose-400/80 text-rose-100'
+                        : p.isPlayer
+                          ? 'bg-emerald-950/84 border-emerald-400/80 text-emerald-100'
+                          : 'bg-[#1a1510]/80 border-[#c8a97e]/40 text-[#f3e8d5]'
+                  }`}
                 >
-                  <FactionVectorIcon factionId={fid} size={9} />
-                  <span>+1 {FACTIONS[fid].name}</span>
-                </span>
-              ))}
-              {summonedTowers.map((tw) => (
-                <span key={tw.id} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 border border-amber-500 text-amber-950">
-                  {tw.faction && <FactionVectorIcon factionId={tw.faction} size={9} />}
-                  <RoleVectorIcon roleId={tw.role} size={9} />
-                  <span>{mc.towerShortLabel}: {ROLES[tw.role].name}</span>
-                </span>
-              ))}
-            </div>
-          )}
+                  <ParticipantVectorAvatar
+                    heroId={p.avatarHero}
+                    accentHex={p.accentHex}
+                    isPlayer={p.isPlayer}
+                    eliminated={p.eliminated}
+                    size={18}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-0.5 leading-none">
+                      <span className="text-[8px] lg:text-[9.5px] font-extrabold truncate">
+                        {p.isPlayer ? mc.you : p.name.replace('Bot ', '')}
+                      </span>
+                      <span className="text-[8px] lg:text-[9.5px] font-black tabular-nums">
+                        {p.eliminated ? 'KO' : p.hp}
+                      </span>
+                    </div>
+                    <div className="h-[3px] w-full bg-black/45 rounded-full overflow-hidden mt-[3px]">
+                      <div
+                        className={`h-full transition-[width] duration-200 ${p.isPlayer ? 'bg-emerald-400' : 'bg-rose-400'}`}
+                        style={{ width: `${hpPct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
-          {/* Selected Unit Inspector */}
+        {/* Bottom Floating Dock: Selected Unit Floating Inspector + Center Bench + Bottom-Right Collapsible Shop */}
+        <div className="flex flex-col gap-1 shrink-0">
+          {/* Selected Unit Floating Card (never shifts or resizes the 3D board) */}
           {selectedUnit &&
             (phase === 'PREP' || (phase === 'BATTLE' && selectedUnit.location === 'bench')) && (() => {
               const def = HERO_BY_ID[selectedUnit.heroId];
@@ -2669,165 +2611,299 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               );
               const sellVal = getUnitSellValue(selectedUnit);
               return (
-                <div className="painted-panel rounded-xl p-2 space-y-1">
-                  <div className="flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <MiniChessHeroVector heroId={selectedUnit.heroId} team="player" size={28} />
-                      <div className="min-w-0">
-                        <p className="text-[10.5px] lg:text-xs font-extrabold text-[#211b16] truncate">
-                          {def.name} {renderStarsText(selectedUnit.star)} · {def.cost}G
-                        </p>
-                        <p className="text-[9px] lg:text-[10px] font-bold text-[#0f766e] tabular-nums">
-                          HP {stats.maxHp} · ATK {stats.atk} · DEF {stats.shield}
-                        </p>
+                <div className="flex justify-center">
+                  <div className="pointer-events-auto w-full max-w-md rounded-xl bg-[#1b1611]/90 border border-[#c8a97e]/65 px-2.5 py-1.5 text-[#f7f0e2] shadow-xl space-y-0.5">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <MiniChessHeroVector heroId={selectedUnit.heroId} team="player" size={26} />
+                        <div className="min-w-0">
+                          <p className="text-[10px] lg:text-[11px] font-extrabold truncate">
+                            {def.name} {renderStarsText(selectedUnit.star)} · {def.cost}G
+                          </p>
+                          <p className="text-[8.5px] lg:text-[9.5px] font-bold text-emerald-300 tabular-nums">
+                            HP {stats.maxHp} · ATK {stats.atk} · DEF {stats.shield}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {phase === 'PREP' && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        {phase === 'PREP' && (
+                          <button
+                            type="button"
+                            onClick={handleToggleDeploySelected}
+                            className="px-2 py-1 rounded-lg bg-teal-900/90 hover:bg-teal-800 border border-teal-400/75 text-teal-100 text-[9px] lg:text-[10px] font-bold cursor-pointer"
+                          >
+                            {selectedUnit.location === 'board' ? mc.toBench : mc.toBoard}
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={handleToggleDeploySelected}
-                          className="painted-btn-secondary px-2 py-1 rounded-lg text-[9px] lg:text-[10px] font-bold cursor-pointer"
+                          onClick={handleSellSelected}
+                          className="px-2 py-1 rounded-lg bg-amber-500/90 hover:bg-amber-400 border border-amber-200 text-[#1d160f] text-[9px] lg:text-[10px] font-extrabold cursor-pointer"
                         >
-                          {selectedUnit.location === 'board' ? mc.toBench : mc.toBoard}
+                          {mc.sellBtn.replace('{val}', String(sellVal))}
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleSellSelected}
-                        className="px-2 py-1 rounded-lg bg-amber-100 border border-amber-500 text-amber-950 text-[9px] lg:text-[10px] font-extrabold cursor-pointer"
-                      >
-                        {mc.sellBtn.replace('{val}', String(sellVal))}
-                      </button>
+                      </div>
                     </div>
+                    <p className="text-[8px] lg:text-[9px] text-[#e1d2ba] leading-snug truncate">
+                      <strong className="text-amber-300">{mc.skillLabel}:</strong>{' '}
+                      {language === 'en' ? def.combatKit.nameEn : def.combatKit.name} —{' '}
+                      {language === 'en' ? def.combatKit.skillDescEn : def.combatKit.skillDesc}
+                    </p>
                   </div>
-                  <p className="text-[8.5px] lg:text-[10px] text-[#5a4e42] leading-snug">
-                    <strong className="text-[#211b16]">{mc.basicAtkLabel}:</strong>{' '}
-                    {language === 'en' ? def.combatKit.basicNameEn : def.combatKit.basicName} ·{' '}
-                    <strong className="text-violet-800">{mc.skillLabel}:</strong>{' '}
-                    {language === 'en' ? def.combatKit.nameEn : def.combatKit.name} —{' '}
-                    {language === 'en' ? def.combatKit.skillDescEn : def.combatKit.skillDesc}
-                  </p>
                 </div>
               );
             })()}
 
-          {/* Bottom Shop Block */}
-          <div className="mt-auto flex flex-col gap-1.5">
-            {/* Gold & Actions Row */}
-            <div className="flex items-center gap-1">
-              <div
-                className="inline-flex items-center gap-1 px-2 h-8 lg:h-9 rounded-xl bg-amber-100 border-2 border-amber-600 text-amber-950 text-xs font-black tabular-nums shrink-0"
-                title={mc.goldInterestTooltip.replace('{interest}', String(calculateGoldInterest(gold)))}
-              >
-                <CoinVectorIcon className="w-3.5 h-3.5" />
-                <span>{gold}</span>
-              </div>
+          {/* Bottom Floating Row: Bench (Center) & Collapsible Shop Dock (Right) */}
+          <div className="flex items-end justify-between gap-1.5">
+            {/* Left subtle balance spacer on desktop so bench stays nicely centered */}
+            <div className="hidden xl:block w-[162px] shrink-0" />
 
-              <button
-                type="button"
-                disabled={isLocked || shopLocked || (freeRerolls <= 0 && gold < REROLL_COST)}
-                onClick={handleRerollShop}
-                className="painted-btn-secondary flex-1 h-8 lg:h-9 px-2 rounded-xl text-[9.5px] lg:text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className="w-3 h-3 text-[#0f766e]" />
-                <span className="truncate">
-                  {freeRerolls > 0
-                    ? mc.rerollFree.replace('{n}', String(freeRerolls))
-                    : mc.rerollPaid.replace('{cost}', String(REROLL_COST))}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isLocked || isBoardFull || gold < upgradeCost}
-                onClick={handleUpgradeCapacity}
-                className="painted-btn-secondary flex-1 h-8 lg:h-9 px-2 rounded-xl text-[9.5px] lg:text-xs font-bold cursor-pointer disabled:opacity-50 truncate"
-              >
-                {isBoardFull
-                  ? deployCap > MAX_DEPLOY_CAP
-                    ? mc.teamMaxPlus
-                    : mc.teamMax
-                  : mc.addSlot.replace('{cost}', String(upgradeCost))}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleToggleShopLock}
-                className={`h-8 lg:h-9 px-2 rounded-xl border-2 text-[9.5px] lg:text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 ${
-                  shopLocked
-                    ? 'bg-amber-500 border-[#211b16] text-white'
-                    : 'painted-btn-secondary'
-                }`}
-              >
-                <Lock className="w-3 h-3" />
-                <span className="hidden sm:inline">{shopLocked ? mc.lockShopActive : mc.lockShopBtn}</span>
-              </button>
-            </div>
-
-            <div className="text-[9px] lg:text-[10px] font-bold text-[#e6d7be] tabular-nums px-0.5">
-              {mc.shopOddsLabel
-                .replace('{tier}', currentShopOdds.label)
-                .replace('{c1}', String(currentShopOdds.cost1))
-                .replace('{c2}', String(currentShopOdds.cost2))
-                .replace('{c3}', String(currentShopOdds.cost3))}
-            </div>
-
-            {/* 2x2 Shop Cards */}
-            <div className="grid grid-cols-2 gap-1.5">
-              {shopSlots.map((slot) => {
-                const hero = HERO_BY_ID[slot.heroId];
-                const copies = copyCountByHero[hero.id] ?? 0;
+            {/* Floating 6-Slot Bench */}
+            <div className="pointer-events-auto flex-1 max-w-[380px] sm:max-w-[430px] lg:max-w-[480px] grid grid-cols-6 gap-1 rounded-xl bg-[#1a1510]/74 border border-[#c8a97e]/40 p-1 shadow-xl">
+              {Array.from({ length: BENCH_CAPACITY }).map((_, bIdx) => {
+                const unit = benchUnits.find((u) => u.benchIndex === bIdx) ?? null;
+                const isSelected = Boolean(unit && unit.uid === selectedUid);
+                const isMergedPop = Boolean(unit && mergedHighlightUids.includes(unit.uid));
+                const isDragSource = Boolean(
+                  dragState?.active && dragState.kind === 'hero' && unit?.uid === dragState.unitUid
+                );
+                const isBenchHover = Boolean(
+                  dragState?.active &&
+                    dragState.kind === 'hero' &&
+                    dragState.hoverTarget?.kind === 'bench' &&
+                    dragState.hoverTarget.index === bIdx
+                );
+                const def = unit ? HERO_BY_ID[unit.heroId] : null;
                 return (
                   <button
-                    key={slot.slotId}
+                    key={bIdx}
                     type="button"
-                    disabled={!canInteractBenchAndShop || slot.sold}
-                    onClick={() => handleBuyFromShop(slot)}
-                    className={`rounded-xl border-2 p-1.5 lg:p-2 text-left flex items-center gap-1.5 transition-all min-h-[48px] lg:min-h-[72px] ${
-                      slot.sold
-                        ? 'bg-stone-300/60 border-stone-500/40 opacity-45 cursor-not-allowed'
-                        : gold < hero.cost
-                          ? 'painted-panel opacity-75 cursor-pointer'
-                          : 'painted-card hover:-translate-y-0.5 cursor-pointer'
-                    }`}
+                    disabled={!canInteractBenchAndShop}
+                    data-mc-drop-bench="1"
+                    data-bench-index={bIdx}
+                    style={canInteractBenchAndShop ? { touchAction: 'none' } : undefined}
+                    onPointerDown={(e) => {
+                      if (canInteractBenchAndShop && unit) {
+                        handleUnitPointerDown(e, unit.uid, 'hero');
+                      }
+                    }}
+                    onClick={() => {
+                      if (!canInteractBenchAndShop || suppressClickRef.current) return;
+                      if (unit) {
+                        setSelectedUid((p) => (p === unit.uid ? null : unit.uid));
+                        playMiniChessSfx('place', isSoundEnabled);
+                      } else {
+                        setSelectedUid(null);
+                      }
+                    }}
+                    className={`min-h-[38px] lg:min-h-[48px] rounded-lg border p-0.5 flex flex-col items-center justify-center transition-all cursor-pointer disabled:opacity-55 ${
+                      isBenchHover
+                        ? 'bg-emerald-900/95 border-amber-300 ring-2 ring-amber-400'
+                        : isSelected
+                          ? 'bg-emerald-950/95 border-emerald-400 ring-1 ring-emerald-300'
+                          : unit
+                            ? 'bg-[#2c231a]/92 border-[#c8a97e]/75 text-[#f7f0e2]'
+                            : 'bg-black/28 border-dashed border-[#c8a97e]/35 text-[#bfa989]'
+                    } ${isDragSource ? 'opacity-35' : ''} ${isMergedPop ? 'ssm-mc-merge-pop' : ''}`}
                   >
-                    <MiniChessHeroVector heroId={hero.id} team="neutral" size={38} className="w-7 h-7 lg:w-10 lg:h-10 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1 leading-tight">
-                        <span className="text-[9.5px] lg:text-xs font-black text-[#211b16] truncate">
-                          {hero.name}
+                    {unit && def ? (
+                      <>
+                        <span className="text-[6.5px] lg:text-[8px] font-black text-amber-300 leading-none">
+                          {renderStarsText(unit.star)}
                         </span>
-                        <span className="inline-flex items-center gap-0.5 text-[9px] lg:text-xs font-black text-amber-800 shrink-0">
-                          {slot.sold ? (
-                            mc.soldLabel
-                          ) : (
-                            <>
-                              {hero.cost}
-                              <CoinVectorIcon className="w-3 h-3" />
-                            </>
-                          )}
+                        <MiniChessHeroVector heroId={unit.heroId} team="player" size={24} className="w-5 h-5 lg:w-6 lg:h-6" />
+                        <span className="text-[6px] lg:text-[8px] font-extrabold text-[#f7f0e2] truncate max-w-full leading-none">
+                          {def.name}
                         </span>
-                      </div>
-                      <div className="flex items-center gap-0.5 text-[8px] lg:text-[9.5px] font-bold text-[#5a4e42] truncate mt-0.5">
-                        {getHeroFactions(hero).map((fid) => (
-                          <FactionVectorIcon key={fid} factionId={fid} size={9} />
-                        ))}
-                        <span className="truncate">{getHeroFactions(hero).map((f) => FACTIONS[f].name).join('+')}</span>
-                      </div>
-                      <div className="flex items-center justify-between gap-0.5 text-[8px] lg:text-[9.5px] font-bold mt-0.5">
-                        <span className="inline-flex items-center gap-0.5 truncate" style={{ color: ROLES[hero.role].colorHex }}>
-                          <RoleVectorIcon roleId={hero.role} size={9} />
-                          <span className="truncate">{getHeroRoles(hero).map((r) => ROLES[r].name).join('+')}</span>
-                        </span>
-                        {copies > 0 && !slot.sold && (
-                          <span className="text-[#0f766e] font-black tabular-nums">{copies % 3}/3</span>
-                        )}
-                      </div>
-                    </div>
+                      </>
+                    ) : (
+                      <span className="text-[8.5px] font-bold opacity-65">{bIdx + 1}</span>
+                    )}
                   </button>
                 );
               })}
+            </div>
+
+            {/* Bottom-Right Collapsible Floating Shop Dock */}
+            <div className="pointer-events-auto shrink-0 flex flex-col gap-1 rounded-xl bg-[#1a1510]/86 border border-[#c8a97e]/55 p-1.5 text-[#f7f0e2] shadow-2xl">
+              {isShopCollapsed ? (
+                <div className="flex items-center gap-1">
+                  <div
+                    className="inline-flex items-center gap-1 px-2 h-7 rounded-lg bg-amber-500/90 border border-amber-200 text-[#1d160f] text-[11px] font-black tabular-nums"
+                    title={mc.goldInterestTooltip.replace('{interest}', String(calculateGoldInterest(gold)))}
+                  >
+                    <CoinVectorIcon className="w-3.5 h-3.5" />
+                    <span>{gold}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isLocked || shopLocked || (freeRerolls <= 0 && gold < REROLL_COST)}
+                    onClick={handleRerollShop}
+                    className="h-7 px-2 rounded-lg bg-[#2c241c] hover:bg-[#3a2f24] border border-[#c8a97e]/55 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                  >
+                    <RefreshCw className="w-3 h-3 text-emerald-300" />
+                    <span className="hidden sm:inline">
+                      {freeRerolls > 0
+                        ? mc.rerollFree.replace('{n}', String(freeRerolls))
+                        : mc.rerollPaid.replace('{cost}', String(REROLL_COST))}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsShopCollapsed(false)}
+                    className="h-7 px-2 rounded-lg bg-teal-900/90 hover:bg-teal-800 border border-teal-400/75 text-teal-100 text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                    aria-label={language === 'en' ? 'Expand shop' : 'Buka toko'}
+                  >
+                    <Store className="w-3 h-3" />
+                    <span className="hidden sm:inline">{language === 'en' ? 'Shop' : 'Toko'}</span>
+                    <ChevronUp className="w-3 h-3" />
+                  </button>
+                </div>
+              ) : (
+                <div className="w-[248px] sm:w-[290px] lg:w-[336px] flex flex-col gap-1">
+                  {/* Compact Gold & Shop Actions Header */}
+                  <div className="flex items-center gap-1">
+                    <div
+                      className="inline-flex items-center gap-1 px-1.5 h-7 rounded-lg bg-amber-500/92 border border-amber-200 text-[#1d160f] text-[11px] font-black tabular-nums shrink-0"
+                      title={mc.goldInterestTooltip.replace('{interest}', String(calculateGoldInterest(gold)))}
+                    >
+                      <CoinVectorIcon className="w-3.5 h-3.5" />
+                      <span>{gold}</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isLocked || shopLocked || (freeRerolls <= 0 && gold < REROLL_COST)}
+                      onClick={handleRerollShop}
+                      className="flex-1 h-7 px-1.5 rounded-lg bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[9.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 truncate"
+                    >
+                      <RefreshCw className="w-2.5 h-2.5 text-emerald-300 shrink-0" />
+                      <span className="truncate">
+                        {freeRerolls > 0
+                          ? mc.rerollFree.replace('{n}', String(freeRerolls))
+                          : mc.rerollPaid.replace('{cost}', String(REROLL_COST))}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isLocked || isBoardFull || gold < upgradeCost}
+                      onClick={handleUpgradeCapacity}
+                      className="flex-1 h-7 px-1.5 rounded-lg bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[9.5px] font-bold cursor-pointer disabled:opacity-45 truncate"
+                    >
+                      {isBoardFull
+                        ? deployCap > MAX_DEPLOY_CAP
+                          ? mc.teamMaxPlus
+                          : mc.teamMax
+                        : mc.addSlot.replace('{cost}', String(upgradeCost))}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleToggleShopLock}
+                      className={`h-7 w-7 rounded-lg border inline-flex items-center justify-center cursor-pointer shrink-0 ${
+                        shopLocked
+                          ? 'bg-amber-500 border-amber-200 text-[#1d160f]'
+                          : 'bg-[#2c241c] border-[#c8a97e]/55 text-[#f7f0e2]'
+                      }`}
+                      title={shopLocked ? mc.lockShopActive : mc.lockShopBtn}
+                      aria-label={shopLocked ? mc.lockShopActive : mc.lockShopBtn}
+                    >
+                      <Lock className="w-3 h-3" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsShopCollapsed(true)}
+                      className="h-7 w-7 rounded-lg bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[#e6d7be] inline-flex items-center justify-center cursor-pointer shrink-0"
+                      title={language === 'en' ? 'Minimize shop' : 'Perkecil toko'}
+                      aria-label={language === 'en' ? 'Minimize shop' : 'Perkecil toko'}
+                    >
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="text-[8px] lg:text-[9px] font-bold text-[#d8c7ad] tabular-nums px-0.5 truncate">
+                    {mc.shopOddsLabel
+                      .replace('{tier}', currentShopOdds.label)
+                      .replace('{c1}', String(currentShopOdds.cost1))
+                      .replace('{c2}', String(currentShopOdds.cost2))
+                      .replace('{c3}', String(currentShopOdds.cost3))}
+                  </div>
+
+                  {/* 2x2 Floating Shop Cards */}
+                  <div className="grid grid-cols-2 gap-1">
+                    {shopSlots.map((slot) => {
+                      const hero = HERO_BY_ID[slot.heroId];
+                      const copies = copyCountByHero[hero.id] ?? 0;
+                      return (
+                        <button
+                          key={slot.slotId}
+                          type="button"
+                          disabled={!canInteractBenchAndShop || slot.sold}
+                          onClick={() => handleBuyFromShop(slot)}
+                          className={`rounded-lg border p-1 lg:p-1.5 text-left flex items-center gap-1 transition-all min-h-[44px] lg:min-h-[54px] ${
+                            slot.sold
+                              ? 'bg-stone-900/45 border-stone-600/35 opacity-40 cursor-not-allowed'
+                              : gold < hero.cost
+                                ? 'bg-[#2a221a]/82 border-[#c8a97e]/35 opacity-75 cursor-pointer'
+                                : 'bg-[#f8f1e4]/96 border-[#c8a97e] hover:bg-white hover:-translate-y-0.5 cursor-pointer text-[#211b16]'
+                          }`}
+                        >
+                          <MiniChessHeroVector heroId={hero.id} team="neutral" size={32} className="w-6 h-6 lg:w-8 lg:h-8 shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-0.5 leading-tight">
+                              <span
+                                className={`text-[9px] lg:text-[10.5px] font-black truncate ${
+                                  gold < hero.cost || slot.sold ? 'text-[#f3e8d5]' : 'text-[#211b16]'
+                                }`}
+                              >
+                                {hero.name}
+                              </span>
+                              <span
+                                className={`inline-flex items-center gap-0.5 text-[8.5px] lg:text-[10px] font-black shrink-0 ${
+                                  gold < hero.cost || slot.sold ? 'text-amber-300' : 'text-amber-800'
+                                }`}
+                              >
+                                {slot.sold ? (
+                                  mc.soldLabel
+                                ) : (
+                                  <>
+                                    {hero.cost}
+                                    <CoinVectorIcon className="w-2.5 h-2.5" />
+                                  </>
+                                )}
+                              </span>
+                            </div>
+                            <div
+                              className={`flex items-center gap-0.5 text-[7.5px] lg:text-[8.5px] font-bold truncate mt-[1px] ${
+                                gold < hero.cost || slot.sold ? 'text-[#d8c7ad]' : 'text-[#5a4e42]'
+                              }`}
+                            >
+                              {getHeroFactions(hero).map((fid) => (
+                                <FactionVectorIcon key={fid} factionId={fid} size={8} />
+                              ))}
+                              <span className="truncate">{getHeroFactions(hero).map((f) => FACTIONS[f].name).join('+')}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-0.5 text-[7.5px] lg:text-[8.5px] font-bold mt-[1px]">
+                              <span className="inline-flex items-center gap-0.5 truncate" style={{ color: gold < hero.cost || slot.sold ? '#e6d7be' : ROLES[hero.role].colorHex }}>
+                                <RoleVectorIcon roleId={hero.role} size={8} />
+                                <span className="truncate">{getHeroRoles(hero).map((r) => ROLES[r].name).join('+')}</span>
+                              </span>
+                              {copies > 0 && !slot.sold && (
+                                <span className={`font-black tabular-nums ${gold < hero.cost ? 'text-emerald-300' : 'text-[#0f766e]'}`}>
+                                  {copies % 3}/3
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

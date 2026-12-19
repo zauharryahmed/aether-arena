@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { BOARD_SIZE } from '../constants';
+import { BOARD_SIZE, HERO_BY_ID } from '../constants';
+import { getHeroFactions, getHeroRoles } from '../engine';
 import {
   getStarVisualScale,
   getUnitFacingYaw,
@@ -15,8 +16,10 @@ import {
 } from './UnitMesh3D';
 import type {
   BattleUnit,
+  FactionId,
   GamePhase,
   OwnedUnit,
+  RoleId,
   SpecialUnitId,
   StarLevel,
   SummonedTower,
@@ -32,6 +35,9 @@ export interface Arena3DSyncUnit extends UnitMesh3DSpec {
   mana: number;
   manaMax: number;
   label?: string;
+  shortName: string;
+  factions: FactionId[];
+  roles: RoleId[];
 }
 
 export interface Arena3DProjectedUnit {
@@ -60,6 +66,46 @@ export interface UseArena3DSyncParams {
   battleUnits: BattleUnit[];
 }
 
+function getUnitIdentity(
+  heroId: BattleUnit['heroId'],
+  specialKind?: SpecialUnitId,
+  customName?: string,
+  towerMeta?: { faction?: FactionId; role: RoleId }
+): { shortName: string; factions: FactionId[]; roles: RoleId[] } {
+  if (specialKind === 'archer_tower') {
+    return {
+      shortName: 'Tower',
+      factions: towerMeta?.faction ? [towerMeta.faction] : [],
+      roles: towerMeta ? [towerMeta.role] : [],
+    };
+  }
+  if (specialKind) {
+    const fallback =
+      specialKind === 'creep_boss'
+        ? 'Boss'
+        : specialKind === 'creep_boar'
+          ? 'Boar'
+          : specialKind === 'creep_imp'
+            ? 'Imp'
+            : specialKind === 'summon_beetle'
+              ? 'Beetle'
+              : specialKind === 'summon_tadpole'
+                ? 'Tadpole'
+                : 'Crow';
+    return {
+      shortName: customName ? customName.split(' ')[0] : fallback,
+      factions: [],
+      roles: [],
+    };
+  }
+  const def = HERO_BY_ID[heroId];
+  return {
+    shortName: def ? def.name : heroId,
+    factions: def ? getHeroFactions(def) : [],
+    roles: def ? getHeroRoles(def) : [],
+  };
+}
+
 /**
  * Normalizes engine PREP and BATTLE state into lightweight Arena3DSyncUnit records
  * without mutating or duplicating simulation logic in engine.ts.
@@ -77,31 +123,35 @@ export function useArena3DSync({
     if (phase === 'BATTLE' || phase === 'ROUND_RESULT') {
       return battleUnits
         .filter((u) => u.currentHp > 0)
-        .map((u) => ({
-          uid: u.uid,
-          heroId: u.heroId,
-          team: u.team,
-          star: u.star,
-          row: u.row,
-          col: u.col,
-          specialKind: u.specialKind,
-          isBoss: u.isBoss,
-          isSummonedMinion: u.isSummonedMinion,
-          hpRatio: u.maxHp > 0 ? Math.max(0, Math.min(1, u.currentHp / u.maxHp)) : 0,
-          shieldRatio: u.maxHp > 0 ? Math.max(0, Math.min(1, u.shield / u.maxHp)) : 0,
-          manaRatio:
-            !u.isSummonedMinion &&
-            u.specialKind !== 'archer_tower' &&
-            !u.specialKind?.startsWith('creep_') &&
-            u.manaMax > 0
-              ? Math.max(0, Math.min(1, u.mana / u.manaMax))
-              : 0,
-          showBars: true,
-          isHitFlash: Boolean(u.isHitFlash),
-          mana: u.mana,
-          manaMax: u.manaMax,
-          label: u.customName,
-        }));
+        .map((u) => {
+          const identity = getUnitIdentity(u.heroId, u.specialKind, u.customName);
+          return {
+            uid: u.uid,
+            heroId: u.heroId,
+            team: u.team,
+            star: u.star,
+            row: u.row,
+            col: u.col,
+            specialKind: u.specialKind,
+            isBoss: u.isBoss,
+            isSummonedMinion: u.isSummonedMinion,
+            hpRatio: u.maxHp > 0 ? Math.max(0, Math.min(1, u.currentHp / u.maxHp)) : 0,
+            shieldRatio: u.maxHp > 0 ? Math.max(0, Math.min(1, u.shield / u.maxHp)) : 0,
+            manaRatio:
+              !u.isSummonedMinion &&
+              u.specialKind !== 'archer_tower' &&
+              !u.specialKind?.startsWith('creep_') &&
+              u.manaMax > 0
+                ? Math.max(0, Math.min(1, u.mana / u.manaMax))
+                : 0,
+            showBars: true,
+            isHitFlash: Boolean(u.isHitFlash),
+            mana: u.mana,
+            manaMax: u.manaMax,
+            label: u.customName,
+            ...identity,
+          };
+        });
     }
 
     const prepUnits: Arena3DSyncUnit[] = [];
@@ -131,6 +181,7 @@ export function useArena3DSync({
         isHitFlash: false,
         mana: 0,
         manaMax: 100,
+        ...getUnitIdentity(u.heroId),
       });
     }
 
@@ -152,6 +203,7 @@ export function useArena3DSync({
         isHitFlash: false,
         mana: 0,
         manaMax: 999,
+        ...getUnitIdentity('falcon', 'archer_tower', undefined, pt.tower),
       });
     }
 
@@ -176,6 +228,7 @@ export function useArena3DSync({
           mana: 0,
           manaMax: c.manaMax,
           label: c.customName,
+          ...getUnitIdentity(c.heroId, c.specialKind, c.customName),
         });
       }
     } else {
@@ -196,6 +249,7 @@ export function useArena3DSync({
           isHitFlash: false,
           mana: 0,
           manaMax: 100,
+          ...getUnitIdentity(b.heroId),
         });
       }
       for (const bt of placedBotTowers) {
@@ -216,6 +270,7 @@ export function useArena3DSync({
           isHitFlash: false,
           mana: 0,
           manaMax: 999,
+          ...getUnitIdentity('falcon', 'archer_tower', undefined, bt.tower),
         });
       }
     }

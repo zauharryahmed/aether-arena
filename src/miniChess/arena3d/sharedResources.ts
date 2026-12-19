@@ -198,4 +198,18 @@ export const sharedUnitGeos = {
   beetleShell: () => arena3dCache.getGeometry('u_beetle_shell', () => new THREE.SphereGeometry(0.24, 10, 8)),
   spikeSmall: () => arena3dCache.getGeometry('u_spike_sm', () => new THREE.ConeGeometry(0.045, 0.14, 5)),
   selectRing: () => arena3dCache.getGeometry('b_sel_ring', () => new THREE.RingGeometry(0.39, 0.48, 24)),
+  // Layered silhouette & prop primitives
+  pedestalStep: () => arena3dCache.getGeometry('u_ped_step', () => new THREE.CylinderGeometry(0.31, 0.35, 0.055, 14)),
+  boot: () => arena3dCache.getGeometry('u_boot', () => new THREE.BoxGeometry(0.11, 0.1, 0.16)),
+  belt: () => arena3dCache.getGeometry('u_belt', () => new THREE.CylinderGeometry(0.215, 0.225, 0.075, 10)),
+  cape: () => arena3dCache.getGeometry('u_cape', () => new THREE.BoxGeometry(0.34, 0.4, 0.045)),
+  hatBrim: () => arena3dCache.getGeometry('u_hat_brim', () => new THREE.CylinderGeometry(0.27, 0.29, 0.035, 12)),
+  staffShaft: () => arena3dCache.getGeometry('u_staff_shaft', () => new THREE.CylinderGeometry(0.022, 0.026, 0.68, 6)),
+  haloRing: () => arena3dCache.getGeometry('u_halo', () => new THREE.TorusGeometry(0.24, 0.024, 6, 16)),
+  shellDome: () => arena3dCache.getGeometry('u_shell_dome', () => new THREE.SphereGeometry(0.24, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.62)),
+  earFin: () => arena3dCache.getGeometry('u_ear_fin', () => new THREE.ConeGeometry(0.065, 0.17, 4)),
+  quiver: () => arena3dCache.getGeometry('u_quiver', () => new THREE.CylinderGeometry(0.055, 0.045, 0.28, 6)),
+  bladeGuard: () => arena3dCache.getGeometry('u_blade_guard', () => new THREE.BoxGeometry(0.18, 0.045, 0.06)),
+  plume: () => arena3dCache.getGeometry('u_plume', () => new THREE.ConeGeometry(0.055, 0.22, 6)),
+  chestPlate: () => arena3dCache.getGeometry('u_chest', () => new THREE.BoxGeometry(0.28, 0.18, 0.1)),
 };
