@@ -14,6 +14,7 @@ import {
   Shield,
   Sparkles,
   Store,
+  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -398,12 +399,27 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     hoverTarget:
       | { kind: 'board'; row: number; col: number }
       | { kind: 'bench'; index: number }
+      | { kind: 'sell' }
       | null;
   } | null>(null);
   const dragStateRef = useRef(dragState);
   dragStateRef.current = dragState;
   const [board3DDrag, setBoard3DDrag] = useState<Board3DDragState | null>(null);
   const suppressClickRef = useRef(false);
+
+  const isDraggingBenchHero = useMemo(() => {
+    return Boolean(
+      dragState?.active &&
+      dragState.kind === 'hero' &&
+      ownedUnits.some((u) => u.uid === dragState.unitUid && u.location === 'bench')
+    );
+  }, [dragState, ownedUnits]);
+
+  useEffect(() => {
+    if (isDraggingBenchHero) {
+      setIsShopCollapsed(true);
+    }
+  }, [isDraggingBenchHero]);
 
   useEffect(() => {
     if (phase !== 'PREP' || !use3DView) {
@@ -1053,6 +1069,10 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const detectDropTargetAtPoint = useCallback((clientX: number, clientY: number) => {
     const el = document.elementFromPoint(clientX, clientY);
     if (!el) return null;
+    const sellTarget = el.closest<HTMLElement>('[data-mc-drop-sell]');
+    if (sellTarget) {
+      return { kind: 'sell' as const };
+    }
     // Check bench overlay BEFORE full-bleed 3D board raycast so floating bench always receives drops
     const benchCell = el.closest<HTMLElement>('[data-mc-drop-bench]');
     if (benchCell) {
@@ -1100,6 +1120,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     unlockMiniChessAudio();
+    if (kind === 'hero' && ownedUnitsRef.current.some((u) => u.uid === unitUid && u.location === 'bench')) {
+      setIsShopCollapsed(true);
+    }
     setDragState({
       kind,
       unitUid,
@@ -1135,7 +1158,20 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
           suppressClickRef.current = false;
         }, 90);
         const dropTarget = detectDropTargetAtPoint(e.clientX, e.clientY) ?? cur.hoverTarget;
-        if (cur.kind === 'tower') {
+        if (dropTarget?.kind === 'sell' && cur.kind === 'hero') {
+          const unitToSell = ownedUnitsRef.current.find((u) => u.uid === cur.unitUid && u.location === 'bench');
+          if (unitToSell) {
+            const sellVal = getUnitSellValue(unitToSell);
+            const heroName = HERO_BY_ID[unitToSell.heroId].name;
+            const next = normalizeBenchSlots(ownedUnitsRef.current.filter((u) => u.uid !== unitToSell.uid));
+            ownedUnitsRef.current = next;
+            setOwnedUnits(next);
+            applyGoldDelta(sellVal);
+            setSelectedUid(null);
+            playMiniChessSfx('sell', soundEnabledRef.current);
+            showNotice(mc.noticeSold.replace('{hero}', heroName).replace('{val}', String(sellVal)));
+          }
+        } else if (cur.kind === 'tower') {
           if (phaseRef.current === 'PREP' && dropTarget?.kind === 'board') {
             moveTowerToBoard(cur.unitUid, dropTarget.row, dropTarget.col);
           } else if (dropTarget?.kind === 'bench') {
@@ -2774,12 +2810,21 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       HP {stats.maxHp} · ATK {stats.atk} · DEF {stats.shield}
                     </p>
 
-                    <p className="text-[8px] lg:text-[9px] text-[#e1d2ba] leading-snug">
-                      <strong className="text-amber-300">
-                        {mc.skillLabel} ({language === 'en' ? def.combatKit.nameEn : def.combatKit.name}):
-                      </strong>{' '}
-                      {language === 'en' ? def.combatKit.skillDescEn : def.combatKit.skillDesc}
-                    </p>
+                    {/* Basic Attack & Skill Attack Info */}
+                    <div className="space-y-1 pt-1 border-t border-[#c8a97e]/30">
+                      <div className="text-[8px] lg:text-[8.5px] text-[#e1d2ba] leading-tight">
+                        <strong className="text-emerald-300">{language === 'en' ? 'Basic' : 'Dasar'}:</strong>{' '}
+                        {language === 'en' ? def.combatKit.basicNameEn : def.combatKit.basicName} —{' '}
+                        {language === 'en' ? def.combatKit.basicDescEn : def.combatKit.basicDesc}
+                      </div>
+                      <div className="text-[8px] lg:text-[8.5px] text-[#e1d2ba] leading-tight">
+                        <strong className="text-amber-300">
+                          {language === 'en' ? 'Skill' : 'Skill'} ({def.combatKit.manaMax}M):
+                        </strong>{' '}
+                        {language === 'en' ? def.combatKit.nameEn : def.combatKit.name} —{' '}
+                        {language === 'en' ? def.combatKit.skillDescEn : def.combatKit.skillDesc}
+                      </div>
+                    </div>
 
                     <div className="flex items-center gap-1 pt-0.5">
                       {phase === 'PREP' && (
@@ -2900,7 +2945,20 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             </div>
 
             {/* Bottom-Right Collapsible Floating Shop Dock (wrapped in flex-1 to keep bench centered & unobstructed) */}
-            <div className="w-full sm:w-auto sm:flex-1 sm:min-w-0 flex justify-center sm:justify-end">
+            <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-0 flex justify-center sm:justify-end">
+              {isDraggingBenchHero && (
+                <div
+                  data-mc-drop-sell="1"
+                  className={`absolute -top-11 right-2 z-30 px-3 py-1.5 rounded-xl border font-black text-[11px] uppercase tracking-wider shadow-2xl transition-all flex items-center gap-1.5 ${
+                    dragState?.hoverTarget?.kind === 'sell'
+                      ? 'bg-rose-600 border-white text-white scale-105 ring-2 ring-rose-300'
+                      : 'bg-rose-950/92 border-rose-400 text-rose-100 animate-pulse'
+                  }`}
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-rose-300" />
+                  <span>{language === 'en' ? 'Sell' : 'Jual'}</span>
+                </div>
+              )}
               <div className="pointer-events-auto shrink-0 flex flex-col gap-1 rounded-xl bg-[#1a1510]/86 border border-[#c8a97e]/55 p-1 text-[#f7f0e2] shadow-2xl">
               {isShopCollapsed ? (
                 <div className="flex items-center gap-1">
