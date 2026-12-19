@@ -58,7 +58,8 @@
   input,
   textarea,
   [contenteditable="true"],
-  [contenteditable=""] {
+  [contenteditable=""],
+  [contenteditable="plaintext-only"] {
     user-select: text;
     -webkit-user-select: text;
     -moz-user-select: text;

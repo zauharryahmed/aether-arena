@@ -348,6 +348,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const selectedUidRef = useRef<string | null>(null);
   selectedUidRef.current = selectedUid;
   const heroInspectorRef = useRef<HTMLDivElement | null>(null);
+  const dismissedUidOnPointerDownRef = useRef<string | null>(null);
   const board3DHitTestRef = useRef<
     ((clientX: number, clientY: number) => { row: number; col: number } | null) | null
   >(null);
@@ -436,11 +437,12 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       showForfeitConfirm ||
       showHeroMatrix ||
       isRewardModalOpen ||
+      goGoChoices.length > 0 ||
       isShopCollapsed
     ) {
       setIsGoldTooltipOpen(false);
     }
-  }, [phase, showForfeitConfirm, showHeroMatrix, isRewardModalOpen, isShopCollapsed]);
+  }, [phase, showForfeitConfirm, showHeroMatrix, isRewardModalOpen, goGoChoices.length, isShopCollapsed]);
 
   // Battle State
   const [battleUnits, setBattleUnits] = useState<BattleUnit[]>([]);
@@ -617,7 +619,11 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       const box = heroInspectorRef.current;
       if (!box) return;
       if (e.target instanceof Node && !box.contains(e.target)) {
+        dismissedUidOnPointerDownRef.current = selectedUidRef.current;
         setSelectedUid(null);
+        window.setTimeout(() => {
+          dismissedUidOnPointerDownRef.current = null;
+        }, 250);
       }
     };
     window.addEventListener('pointerdown', handleOutsidePointerDown);
@@ -1054,10 +1060,17 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         (u) => u.location === 'board' && u.row === row && u.col === col
       );
       if (occupant) {
+        if (dismissedUidOnPointerDownRef.current === occupant.uid) {
+          dismissedUidOnPointerDownRef.current = null;
+          setSelectedUid(null);
+          return;
+        }
+        dismissedUidOnPointerDownRef.current = null;
         setSelectedUid((prev) => (prev === occupant.uid ? null : occupant.uid));
         playMiniChessSfx('place', soundEnabledRef.current);
         return;
       }
+      dismissedUidOnPointerDownRef.current = null;
       const towerOcc =
         placedTowersRef.current.some((t) => t.row === row && t.col === col) ||
         summonedTowersRef.current.some((tw) => tw.row === row && tw.col === col);
@@ -1922,9 +1935,16 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                           onClick={() => {
                             if (phase !== 'PREP' || !isPlayerZone || suppressClickRef.current) return;
                             if (prepPlayerUnit) {
+                              if (dismissedUidOnPointerDownRef.current === prepPlayerUnit.uid) {
+                                dismissedUidOnPointerDownRef.current = null;
+                                setSelectedUid(null);
+                                return;
+                              }
+                              dismissedUidOnPointerDownRef.current = null;
                               setSelectedUid((p) => (p === prepPlayerUnit.uid ? null : prepPlayerUnit.uid));
                               playMiniChessSfx('place', isSoundEnabled);
                             } else {
+                              dismissedUidOnPointerDownRef.current = null;
                               setSelectedUid(null);
                             }
                           }}
@@ -2300,12 +2320,12 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       <div className="pointer-events-none fixed inset-0 z-20 safe-pad-arena flex flex-col justify-between gap-1">
         {/* Top Slim Floating Bar */}
         <div className="flex flex-col items-center gap-1 shrink-0">
-          <div className="pointer-events-auto w-full flex items-center justify-between gap-1.5 rounded-xl bg-[#1a1510]/82 border border-[#c8a97e]/45 px-2 py-1 text-[#f7f0e2] shadow-lg">
-            <div className="flex items-center gap-1.5 min-w-0">
+          <div className="pointer-events-auto w-full flex flex-wrap sm:flex-nowrap items-center justify-between gap-1 sm:gap-1.5 rounded-xl bg-[#1a1510]/82 border border-[#c8a97e]/45 px-1.5 sm:px-2 py-1 text-[#f7f0e2] shadow-lg">
+            <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
               <button
                 type="button"
                 onClick={() => setShowForfeitConfirm(true)}
-                className="inline-flex items-center gap-1 text-[10.5px] lg:text-xs font-extrabold text-red-200 bg-red-950/85 hover:bg-red-900 border border-red-400/70 px-2 py-0.5 lg:py-1 rounded-lg cursor-pointer whitespace-nowrap"
+                className="shrink-0 inline-flex items-center gap-1 text-[10px] sm:text-[10.5px] lg:text-xs font-extrabold text-red-200 bg-red-950/85 hover:bg-red-900 border border-red-400/70 px-1.5 sm:px-2 py-0.5 lg:py-1 rounded-lg cursor-pointer whitespace-nowrap"
               >
                 <X className="w-3 h-3" />
                 <span>{mc.exitBtn}</span>
@@ -2315,14 +2335,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                 <button
                   type="button"
                   onClick={handleStartBattle}
-                  className="painted-btn-primary inline-flex items-center gap-1 text-[10.5px] lg:text-xs font-extrabold px-2.5 py-0.5 lg:py-1 rounded-lg cursor-pointer whitespace-nowrap"
+                  className="shrink-0 painted-btn-primary inline-flex items-center gap-1 text-[10px] sm:text-[10.5px] lg:text-xs font-extrabold px-2 sm:px-2.5 py-0.5 lg:py-1 rounded-lg cursor-pointer whitespace-nowrap"
                 >
                   <Play className="w-3 h-3 fill-current" />
                   <span>Duel</span>
                 </button>
               )}
 
-              <div className="flex items-center gap-1.5 text-[10.5px] lg:text-xs font-bold tabular-nums min-w-0 truncate pl-1">
+              <div className="flex items-center gap-1 sm:gap-1.5 text-[9.5px] sm:text-[10.5px] lg:text-xs font-bold tabular-nums min-w-0 truncate pl-0.5 sm:pl-1">
                 <span className="font-display font-black text-emerald-300">R{round}</span>
                 <span className="opacity-40">·</span>
                 <span className="truncate">{phaseLabel}</span>
@@ -2858,14 +2878,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         {/* Bottom Floating Dock: Center Bench + Bottom-Right Collapsible Shop */}
         <div className="flex flex-col gap-1 shrink-0">
           {/* Bottom Floating Row: Bench (Center) & Collapsible Shop Dock (Right) */}
-          <div className="flex flex-col items-center sm:flex-row sm:items-end gap-1.5">
-            {/* Symmetric left spacer so bench stays centered on sm+/desktop */}
-            <div className="hidden sm:block sm:flex-1 sm:min-w-0" />
+          <div className="flex flex-col items-center sm:flex-row sm:items-end [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:items-end gap-1.5">
+            {/* Symmetric left spacer so bench stays centered on landscape/sm+/desktop */}
+            <div className="hidden sm:block sm:flex-1 sm:min-w-0 [@media(max-height:500px)]:block [@media(max-height:500px)]:flex-1 [@media(max-height:500px)]:min-w-0" />
 
             {/* Floating 6-Slot Bench */}
             <div
               data-mc-drop-bench-bar="1"
-              className={`pointer-events-auto w-full max-w-[360px] sm:w-[276px] md:w-[324px] lg:w-[392px] shrink grid grid-cols-6 gap-1 rounded-xl border p-1 shadow-xl transition-colors ${
+              className={`pointer-events-auto w-full max-w-[360px] [@media(max-height:500px)]:w-[216px] sm:w-[244px] md:w-[296px] lg:w-[376px] shrink-0 grid grid-cols-6 gap-1 rounded-xl border p-1 shadow-xl transition-colors ${
                 board3DDrag?.benchIndex !== null && board3DDrag !== null
                   ? 'bg-emerald-950/88 border-emerald-400 ring-2 ring-emerald-400/75'
                   : 'bg-[#1a1510]/74 border-[#c8a97e]/40'
@@ -2905,6 +2925,12 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     onClick={() => {
                       if (!canInteractBenchAndShop || suppressClickRef.current) return;
                       if (unit) {
+                        if (dismissedUidOnPointerDownRef.current === unit.uid) {
+                          dismissedUidOnPointerDownRef.current = null;
+                          setSelectedUid(null);
+                          return;
+                        }
+                        dismissedUidOnPointerDownRef.current = null;
                         setSelectedUid((p) => (p === unit.uid ? null : unit.uid));
                         playMiniChessSfx('place', isSoundEnabled);
                       } else if (
@@ -2912,8 +2938,10 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                         selectedUnit &&
                         selectedUnit.location === 'board'
                       ) {
+                        dismissedUidOnPointerDownRef.current = null;
                         moveOrSwapUnitToBench(selectedUnit.uid, bIdx);
                       } else {
+                        dismissedUidOnPointerDownRef.current = null;
                         setSelectedUid(null);
                       }
                     }}
@@ -2950,11 +2978,11 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             </div>
 
             {/* Bottom-Right Collapsible Floating Shop Dock (wrapped in flex-1 to keep bench centered & unobstructed) */}
-            <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-0 flex justify-center sm:justify-end">
+            <div className="relative w-full [@media(max-height:500px)]:w-auto [@media(max-height:500px)]:flex-1 [@media(max-height:500px)]:min-w-0 sm:w-auto sm:flex-1 sm:min-w-0 flex justify-center sm:justify-end [@media(max-height:500px)]:justify-end">
               {isDraggingBenchHero && (
                 <div
                   data-mc-drop-sell="1"
-                  className={`absolute -top-11 right-2 z-30 px-3 py-1.5 rounded-xl border font-black text-[11px] uppercase tracking-wider shadow-2xl transition-all flex items-center gap-1.5 ${
+                  className={`pointer-events-auto absolute -top-11 right-2 z-30 px-3 py-1.5 rounded-xl border font-black text-[11px] uppercase tracking-wider shadow-2xl transition-all flex items-center gap-1.5 ${
                     dragState?.hoverTarget?.kind === 'sell'
                       ? 'bg-rose-600 border-white text-white scale-105 ring-2 ring-rose-300'
                       : 'bg-rose-950/92 border-rose-400 text-rose-100 animate-pulse'
@@ -3003,7 +3031,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="w-[196px] sm:w-[208px] md:w-[224px] lg:w-[248px] flex flex-col gap-1">
+                <div className="w-[196px] [@media(max-height:500px)]:w-[164px] sm:w-[184px] md:w-[216px] lg:w-[248px] flex flex-col gap-1">
                   {/* Compact Gold & Shop Actions Header */}
                   <div className="flex items-center gap-0.5">
                     <div
@@ -3179,11 +3207,18 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
           (dragState?.active && dragState.hoverTarget?.kind === 'bench') ||
             (board3DDrag && board3DDrag.benchIndex !== null)
         );
+        const hoveringSell = Boolean(
+          dragState?.active && dragState.hoverTarget?.kind === 'sell'
+        );
         return (
           <div
             aria-hidden="true"
             className={`fixed z-[95] pointer-events-none -translate-x-1/2 -translate-y-1/2 painted-card rounded-xl px-2 py-1 flex flex-col items-center ${
-              hoveringBench ? 'ring-2 ring-emerald-400' : ''
+              hoveringSell
+                ? 'ring-2 ring-rose-400'
+                : hoveringBench
+                  ? 'ring-2 ring-emerald-400'
+                  : ''
             }`}
             style={{ left: posX, top: posY }}
           >
@@ -3191,11 +3226,15 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             <span className="text-[9.5px] font-black">
               {HERO_BY_ID[unit.heroId].name} {renderStarsText(unit.star)}
             </span>
-            {hoveringBench && (
+            {hoveringSell ? (
+              <span className="text-[8.5px] font-extrabold text-rose-700">
+                → {language === 'en' ? 'Sell' : 'Jual'} +{getUnitSellValue(unit)}G
+              </span>
+            ) : hoveringBench ? (
               <span className="text-[8.5px] font-extrabold text-[#0f766e]">
                 → {mc.toBench}
               </span>
-            )}
+            ) : null}
           </div>
         );
       })()}

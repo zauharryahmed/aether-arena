@@ -310,11 +310,19 @@ const ChessBoard3DInner: React.FC<
     let width = Math.max(1, mount.clientWidth || 320);
     let height = Math.max(1, mount.clientHeight || 240);
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      alpha: true,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      arena3dCache.release();
+      onQualityDropRef.current?.('context_lost');
+      onContextLostRef.current?.();
+      return;
+    }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.14;
@@ -759,10 +767,10 @@ const ChessBoard3DInner: React.FC<
     let timeoutId = 0;
 
     const projectHudOverlays = () => {
-      const minX = 28;
-      const maxX = Math.max(minX, width - 28);
-      const minY = 44;
-      const maxY = Math.max(minY, height - 56);
+      const safeMaxY = Math.max(44, height - 56);
+      const popupMinX = 28;
+      const popupMaxX = Math.max(popupMinX, width - 28);
+      const popupMinY = Math.min(safeMaxY, 56);
 
       // Project active unit HP/Shield/Mana & Star HUD tags directly via DOM refs
       animator.forEachActive((entry) => {
@@ -781,8 +789,13 @@ const ChessBoard3DInner: React.FC<
         }
         const rawPx = (_projVec.x * 0.5 + 0.5) * width;
         const rawPy = (-_projVec.y * 0.5 + 0.5) * height;
-        const px = Math.min(maxX, Math.max(minX, rawPx));
-        const py = Math.min(maxY, Math.max(minY, rawPy));
+        const halfW = Math.min(48, Math.max(34, Math.ceil((el.offsetWidth || 64) / 2) + 4));
+        const unitMinX = Math.min(width / 2, halfW);
+        const unitMaxX = Math.max(unitMinX, width - halfW);
+        const badgeH = Math.min(42, Math.max(18, el.offsetHeight || 26));
+        const unitMinY = Math.min(safeMaxY, 44 + badgeH);
+        const px = Math.min(unitMaxX, Math.max(unitMinX, rawPx));
+        const py = Math.min(safeMaxY, Math.max(unitMinY, rawPy));
         el.style.opacity = '1';
         el.style.zIndex = String(Math.max(1, Math.min(999, Math.round(py))));
         el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`;
@@ -803,8 +816,8 @@ const ChessBoard3DInner: React.FC<
         }
         const rawPx = (_projVec.x * 0.5 + 0.5) * width;
         const rawPy = (-_projVec.y * 0.5 + 0.5) * height;
-        const px = Math.min(maxX, Math.max(minX, rawPx));
-        const py = Math.min(maxY, Math.max(minY, rawPy));
+        const px = Math.min(popupMaxX, Math.max(popupMinX, rawPx));
+        const py = Math.min(safeMaxY, Math.max(popupMinY, rawPy));
         el.style.opacity = '1';
         el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }

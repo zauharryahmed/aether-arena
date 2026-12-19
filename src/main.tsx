@@ -3,9 +3,15 @@ import App from './App.tsx';
 import './index.css';
 
 const isEditableTarget = (target: EventTarget | null): boolean => {
-  if (!(target instanceof Element)) return false;
-  const editable = target.closest(
-    'input, textarea, [contenteditable="true"], [contenteditable=""]'
+  const element =
+    target instanceof Element
+      ? target
+      : target instanceof Node
+        ? target.parentElement
+        : null;
+  if (!element) return false;
+  const editable = element.closest(
+    'input, textarea, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]'
   );
   if (!editable) return false;
   if (editable instanceof HTMLInputElement) {
