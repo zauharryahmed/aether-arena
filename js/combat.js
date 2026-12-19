@@ -436,8 +436,8 @@ function handleEntityDeath(entity, killer) {
       const winnerTeam = entity.team === 'blue' ? 'red' : 'blue';
       shareNearbyAllyRewards(entity.x, entity.y, winnerTeam, '', Math.round(xpReward * 0.55), 15);
     }
-  } else if (entity.range && entity.cooldown !== undefined) {
-    // Turret hancur
+  } else if (entity.range && entity.cooldown !== undefined && !entity.healRadius) {
+    // Turret hancur (bukan base)
     addRingEffect(entity.x, entity.y, 120, '#fbbf24', 0.55);
     const winningTeam = entity.team === 'blue' ? 'red' : 'blue';
     for (let i = 0; i < gameState.heroes.length; i++) {
@@ -454,20 +454,22 @@ function handleEntityDeath(entity, killer) {
   }
 }
 
-function updateTurrets(dt) {
-  for (let i = 0; i < gameState.turrets.length; i++) {
-    const turret = gameState.turrets[i];
-    if (!turret || turret.hp <= 0) continue;
+function updateDefenseStructures(structures, dt, isBase = false) {
+  for (let i = 0; i < structures.length; i++) {
+    const struct = structures[i];
+    if (!struct || struct.hp <= 0) continue;
 
-    turret.cooldown = Math.max(0, turret.cooldown - dt);
+    struct.cooldown = Math.max(0, (struct.cooldown || 0) - dt);
 
+    const range = struct.range || (isBase ? 420 : 350);
     let target = null;
-    let minDist = turret.range || 350;
+    let minDist = range;
 
+    // Prioritas: minion dulu, baru hero
     for (let m = 0; m < gameState.minions.length; m++) {
       const minion = gameState.minions[m];
-      if (!minion || minion.team === turret.team || minion.hp <= 0) continue;
-      const dist = Math.hypot(minion.x - turret.x, minion.y - turret.y);
+      if (!minion || minion.team === struct.team || minion.hp <= 0) continue;
+      const dist = Math.hypot(minion.x - struct.x, minion.y - struct.y);
       if (dist < minDist) {
         minDist = dist;
         target = minion;
@@ -475,11 +477,11 @@ function updateTurrets(dt) {
     }
 
     if (!target) {
-      minDist = turret.range || 350;
+      minDist = range;
       for (let h = 0; h < gameState.heroes.length; h++) {
         const hero = gameState.heroes[h];
-        if (!hero || hero.team === turret.team || hero.hp <= 0) continue;
-        const dist = Math.hypot(hero.x - turret.x, hero.y - turret.y);
+        if (!hero || hero.team === struct.team || hero.hp <= 0) continue;
+        const dist = Math.hypot(hero.x - struct.x, hero.y - struct.y);
         if (dist < minDist) {
           minDist = dist;
           target = hero;
@@ -487,28 +489,35 @@ function updateTurrets(dt) {
       }
     }
 
-    turret.targetId = target ? getEntityKey(target) : null;
+    struct.targetId = target ? getEntityKey(target) : null;
 
-    if (target && turret.cooldown <= 0) {
-      const dx = target.x - turret.x;
-      const dy = target.y - turret.y;
+    if (target && struct.cooldown <= 0) {
+      const originY = isBase ? struct.y - 24 : struct.y - 12;
+      const dx = target.x - struct.x;
+      const dy = target.y - originY;
       const dist = Math.hypot(dx, dy) || 1;
+      const speed = isBase ? 580 : 520;
       spawnProjectile({
-        x: turret.x,
-        y: turret.y - 12,
-        vx: (dx / dist) * 520,
-        vy: (dy / dist) * 520,
-        damage: turret.attackPower || 180,
-        range: (turret.range || 350) + 80,
-        team: turret.team,
-        owner: turret,
-        color: turret.team === 'blue' ? '#60a5fa' : '#f87171',
+        x: struct.x,
+        y: originY,
+        vx: (dx / dist) * speed,
+        vy: (dy / dist) * speed,
+        damage: struct.attackPower || (isBase ? 250 : 180),
+        range: range + 90,
+        team: struct.team,
+        owner: struct,
+        color: struct.team === 'blue' ? '#60a5fa' : '#f87171',
         kind: 'turret',
-        radius: 8
+        radius: isBase ? 11 : 8
       });
-      turret.cooldown = 1.25;
+      struct.cooldown = struct.fireInterval || (isBase ? 1.15 : 1.25);
     }
   }
+}
+
+function updateTurrets(dt) {
+  updateDefenseStructures(gameState.turrets, dt, false);
+  updateDefenseStructures(gameState.bases, dt, true);
 }
 
 function updateProjectiles(dt) {

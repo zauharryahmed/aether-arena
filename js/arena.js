@@ -127,9 +127,37 @@ export function setupArena(mode = ARENA_MODES.MODE_3V3) {
   const h = config.height;
 
   if (safeMode === ARENA_MODES.MODE_3V3) {
-    // Base Biru (kiri) & Merah (kanan)
-    gameState.bases.push({ id: 'base_blue', team: 'blue', x: 250, y: h / 2, hp: 5000, maxHp: 5000, radius: 80, healRadius: 145 });
-    gameState.bases.push({ id: 'base_red', team: 'red', x: w - 250, y: h / 2, hp: 5000, maxHp: 5000, radius: 80, healRadius: 145 });
+    // Base Biru (kiri) & Merah (kanan) — bisa menyerang musuh dalam jangkauan
+    gameState.bases.push({
+      id: 'base_blue',
+      team: 'blue',
+      x: 250,
+      y: h / 2,
+      hp: 5000,
+      maxHp: 5000,
+      radius: 80,
+      healRadius: 145,
+      range: 420,
+      attackPower: 255,
+      fireInterval: 1.15,
+      cooldown: 0,
+      targetId: null
+    });
+    gameState.bases.push({
+      id: 'base_red',
+      team: 'red',
+      x: w - 250,
+      y: h / 2,
+      hp: 5000,
+      maxHp: 5000,
+      radius: 80,
+      healRadius: 145,
+      range: 420,
+      attackPower: 255,
+      fireInterval: 1.15,
+      cooldown: 0,
+      targetId: null
+    });
 
     // Turret Biru (Top, Mid Outer & Inner, Bot)
     gameState.turrets.push(createTurret('t_blue_top', 'blue', 'top', 980, 580, 2600, 340, 175));
@@ -144,8 +172,36 @@ export function setupArena(mode = ARENA_MODES.MODE_3V3) {
     gameState.turrets.push(createTurret('t_red_bot', 'red', 'bot', w - 980, h - 580, 2600, 340, 175));
   } else {
     // 1v1 Mode (1 Lane Horizontal Ringkas: 1 turret + 1 base per tim)
-    gameState.bases.push({ id: 'base_blue', team: 'blue', x: 200, y: h / 2, hp: 4000, maxHp: 4000, radius: 70, healRadius: 130 });
-    gameState.bases.push({ id: 'base_red', team: 'red', x: w - 200, y: h / 2, hp: 4000, maxHp: 4000, radius: 70, healRadius: 130 });
+    gameState.bases.push({
+      id: 'base_blue',
+      team: 'blue',
+      x: 200,
+      y: h / 2,
+      hp: 4000,
+      maxHp: 4000,
+      radius: 70,
+      healRadius: 130,
+      range: 390,
+      attackPower: 240,
+      fireInterval: 1.15,
+      cooldown: 0,
+      targetId: null
+    });
+    gameState.bases.push({
+      id: 'base_red',
+      team: 'red',
+      x: w - 200,
+      y: h / 2,
+      hp: 4000,
+      maxHp: 4000,
+      radius: 70,
+      healRadius: 130,
+      range: 390,
+      attackPower: 240,
+      fireInterval: 1.15,
+      cooldown: 0,
+      targetId: null
+    });
 
     gameState.turrets.push(createTurret('t_blue_mid', 'blue', 'mid', w * 0.34, h / 2, 2600, 350, 195));
     gameState.turrets.push(createTurret('t_red_mid', 'red', 'mid', w * 0.66, h / 2, 2600, 350, 195));

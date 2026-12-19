@@ -254,6 +254,37 @@ export function renderBase(ctx, base, animFrame = 0) {
   ctx.stroke();
   ctx.restore();
 
+  // Garis laser lock-on dari kristal Base ke target yang sedang diserang
+  const target = findTargetByKey(base.targetId);
+  if (target) {
+    const targetingPlayer = gameState.player && target === gameState.player;
+    if (targetingPlayer) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.5)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, base.range || 420, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = targetingPlayer
+      ? 'rgba(248, 113, 113, 0.85)'
+      : isBlue
+        ? 'rgba(96, 165, 250, 0.6)'
+        : 'rgba(248, 113, 113, 0.6)';
+    ctx.lineWidth = targetingPlayer ? 3.5 : 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -24 + bob);
+    ctx.lineTo(target.x - base.x, target.y - base.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Health bar base
   const barW = 112;
   drawHealthBar(ctx, -r - 30, barW, 10, hpRatio, teamColor);
