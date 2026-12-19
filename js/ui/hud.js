@@ -1,6 +1,19 @@
 /**
- * @file hud.js
- * Top bar score/timer/gold, profile button, and skill cooldown indicators.
+ * @file js/ui/hud.js
+ * Pembaruan HUD real-time: skor tim, timer, badge mode arena, gold/level,
+ * overlay cooldown skill 1/2/3 (#cd1/#cd2/#cd3), modal profil aman (textContent),
+ * serta tombol Pause/Menu dan Logout.
+ *
+ * Imports:
+ * - gameState from ../state.js
+ * - loadPlayerStats from ../storage.js
+ * - logoutUser from ../auth.js
+ * - showScreen, clearLoginPasswordFields from ./login.js
+ * - updateAccountUI from ./menu.js
+ *
+ * Named exports:
+ * - initHudUI
+ * - updateHudDisplay
  */
 
 import { gameState } from '../state.js';
@@ -22,17 +35,17 @@ export function initHudUI() {
       updateAccountUI();
       if (profileModal) profileModal.classList.remove('hidden');
       if (profileDetails) {
-        profileDetails.textContent = 'Loading stats...';
+        profileDetails.textContent = 'Memuat statistik...';
       }
       const stats = await loadPlayerStats();
       if (profileDetails) {
         profileDetails.textContent = '';
         const rows = [
-          ['Total Wins', stats.wins],
-          ['Total Losses', stats.losses],
-          ['Total Kills', stats.kills],
-          ['Total Deaths', stats.deaths],
-          ['Total Gold Earned', stats.gold]
+          ['Total Menang', stats.wins],
+          ['Total Kalah', stats.losses],
+          ['Total Kill', stats.kills],
+          ['Total Death', stats.deaths],
+          ['Total Gold', stats.gold]
         ];
         rows.forEach(([label, val]) => {
           const p = document.createElement('p');
@@ -66,6 +79,7 @@ export function initHudUI() {
 
   if (pauseBtn) {
     pauseBtn.addEventListener('click', () => {
+      if (profileModal) profileModal.classList.add('hidden');
       updateAccountUI();
       showScreen('menu');
     });
@@ -80,20 +94,45 @@ export function updateHudDisplay() {
   const hudLevelEl = document.getElementById('hudLevel');
   const hudModeBadgeEl = document.getElementById('hudModeBadge');
 
-  if (blueKillsEl) blueKillsEl.textContent = gameState.blueKills;
-  if (redKillsEl) redKillsEl.textContent = gameState.redKills;
+  if (blueKillsEl) blueKillsEl.textContent = String(gameState.blueKills || 0);
+  if (redKillsEl) redKillsEl.textContent = String(gameState.redKills || 0);
   if (hudModeBadgeEl) {
     hudModeBadgeEl.textContent = gameState.mode === '1v1' ? '1V1 · 1 LANE' : '3V3 · 3 LANE';
   }
 
-  let mins = Math.floor(gameState.matchTime / 60);
-  let secs = Math.floor(gameState.matchTime % 60);
+  const safeTime = Math.max(0, Number.isFinite(gameState.matchTime) ? gameState.matchTime : 0);
+  const mins = Math.floor(safeTime / 60);
+  const secs = Math.floor(safeTime % 60);
   if (matchTimerEl) {
     matchTimerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
 
-  if (gameState.player) {
-    if (hudGoldEl) hudGoldEl.textContent = gameState.player.gold || 300;
-    if (hudLevelEl) hudLevelEl.textContent = gameState.player.level || 1;
-  }
+  const player = gameState.player;
+  if (!player) return;
+
+  if (hudGoldEl) hudGoldEl.textContent = String(Math.floor(player.gold || 0));
+  if (hudLevelEl) hudLevelEl.textContent = String(player.level || 1);
+
+  // Sinkronisasi overlay cooldown skill 1/2/3 (#cd1/#cd2/#cd3)
+  const cdIds = ['cd1', 'cd2', 'cd3'];
+  cdIds.forEach((id, idx) => {
+    const overlay = document.getElementById(id);
+    const skill = player.skills && player.skills[idx];
+    if (!overlay || !skill) return;
+
+    const maxCd = Math.max(0.1, skill.cooldown || 1);
+    const remaining = Math.max(0, skill.remainingCd || 0);
+    const ratio = Math.min(1, remaining / maxCd);
+
+    overlay.style.transform = `scaleY(${ratio.toFixed(3)})`;
+    overlay.textContent = remaining > 0.05 ? String(Math.ceil(remaining)) : '';
+    if (remaining > 0.05) {
+      overlay.style.display = 'flex';
+      overlay.style.alignItems = 'center';
+      overlay.style.justifyContent = 'center';
+      overlay.style.color = '#f8fafc';
+      overlay.style.fontWeight = '800';
+      overlay.style.fontSize = '12px';
+    }
+  });
 }

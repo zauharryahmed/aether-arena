@@ -1,20 +1,51 @@
 /**
- * @file game.js
- * Integration of all modules, requestAnimationFrame loop, mandatory render order, and lifecycle management.
+ * @file js/game.js
+ * Integrasi penuh seluruh modul Aether Arena, loop requestAnimationFrame stabil
+ * (dt clamped maks 0.05s), ResizeObserver + DPR scaling, dan urutan render wajib:
+ * lantai -> heal fountain -> minion -> hero -> base/turret -> proyektil/slash ->
+ * partikel -> floating text -> HUD/minimap.
+ *
+ * Imports:
+ * - gameState from ./state.js
+ * - ARENA_CONFIG, PERF_CONFIG from ./config.js
+ * - initInputHandlers, updateInputMovement from ./input.js
+ * - updatePhysics from ./physics.js
+ * - updateCombat, executeBasicAttack, executeHeroSkill from ./combat.js
+ * - updateAI from ./ai.js
+ * - updateVFX, renderProjectiles, renderVFX, renderFloatingTexts from ./vfx.js
+ * - renderWorld from ./render/world.js
+ * - renderHealFountain, renderBase, renderTurret from ./render/structures.js
+ * - renderMinion, renderHeroUnit from ./render/units.js
+ * - renderMinimap from ./render/minimap.js
+ * - updateCamera, getCameraOffset, triggerCameraShake from ./render/camera.js
+ * - initLoginUI, showScreen from ./ui/login.js
+ * - initMenuUI, updateAccountUI from ./ui/menu.js
+ * - initHudUI, updateHudDisplay from ./ui/hud.js
+ * - initGameOverUI from ./ui/gameover.js
+ * - initAuth from ./auth.js
+ * - spawnMinionWave from ./arena.js
+ *
+ * Named exports:
+ * - initGame
  */
 
 import { gameState } from './state.js';
 import { ARENA_CONFIG, PERF_CONFIG } from './config.js';
 import { initInputHandlers, updateInputMovement } from './input.js';
 import { updatePhysics } from './physics.js';
-import { updateCombat } from './combat.js';
+import { updateCombat, executeBasicAttack, executeHeroSkill } from './combat.js';
 import { updateAI } from './ai.js';
-import { updateVFX, renderVFX } from './vfx.js';
+import {
+  updateVFX,
+  renderProjectiles,
+  renderVFX,
+  renderFloatingTexts
+} from './vfx.js';
 import { renderWorld } from './render/world.js';
-import { renderBase, renderTurret } from './render/structures.js';
+import { renderHealFountain, renderBase, renderTurret } from './render/structures.js';
 import { renderMinion, renderHeroUnit } from './render/units.js';
 import { renderMinimap } from './render/minimap.js';
-import { updateCamera } from './render/camera.js';
+import { updateCamera, getCameraOffset, triggerCameraShake } from './render/camera.js';
 import { initLoginUI, showScreen } from './ui/login.js';
 import { initMenuUI, updateAccountUI } from './ui/menu.js';
 import { initHudUI, updateHudDisplay } from './ui/hud.js';
@@ -74,6 +105,7 @@ export function initGame() {
     }
   });
 
+  lastTime = performance.now();
   requestAnimationFrame(gameLoop);
 }
 
@@ -81,8 +113,14 @@ function resizeCanvas() {
   if (!canvas) return;
   const host = arenaShell || canvas.parentElement || document.documentElement;
   const rect = host.getBoundingClientRect();
-  const nextWidth = Math.max(1, Math.round(rect.width || canvas.clientWidth || document.documentElement.clientWidth));
-  const nextHeight = Math.max(1, Math.round(rect.height || canvas.clientHeight || document.documentElement.clientHeight));
+  const nextWidth = Math.max(
+    1,
+    Math.round(rect.width || canvas.clientWidth || document.documentElement.clientWidth)
+  );
+  const nextHeight = Math.max(
+    1,
+    Math.round(rect.height || canvas.clientHeight || document.documentElement.clientHeight)
+  );
   const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
 
   if (
@@ -104,114 +142,125 @@ function resizeCanvas() {
   }
 }
 
+function resolveAimVector(player) {
+  if (gameState.input.moveVector.x !== 0 || gameState.input.moveVector.y !== 0) {
+    const mag = Math.hypot(gameState.input.moveVector.x, gameState.input.moveVector.y) || 1;
+    gameState.input.aimVector.x = gameState.input.moveVector.x / mag;
+    gameState.input.aimVector.y = gameState.input.moveVector.y / mag;
+  } else if (player && Number.isFinite(player.angle)) {
+    gameState.input.aimVector.x = Math.cos(player.angle);
+    gameState.input.aimVector.y = Math.sin(player.angle);
+  }
+  return gameState.input.aimVector;
+}
+
 function gameLoop(timestamp) {
   let dt = (timestamp - lastTime) / 1000;
   lastTime = timestamp;
+  if (!Number.isFinite(dt) || dt < 0) dt = 0;
   if (dt > PERF_CONFIG.maxDeltaTime) dt = PERF_CONFIG.maxDeltaTime;
 
   if (gameState.currentScreen === 'playing') {
-    // Update match time
+    // Update timer match
     gameState.matchTime = Math.max(0, gameState.matchTime - dt);
     gameState.elapsedTime += dt;
 
-    // Minion wave spawning timer
-    const config = ARENA_CONFIG[gameState.mode];
-    if (timestamp - gameState.lastMinionSpawnTime > config.spawnInterval) {
+    // Timer wave minion (inisialisasi timestamp pertama agar tidak dobel wave)
+    const config = ARENA_CONFIG[gameState.mode] || ARENA_CONFIG['3v3'];
+    if (gameState.lastMinionSpawnTime === 0) {
+      gameState.lastMinionSpawnTime = timestamp;
+    } else if (timestamp - gameState.lastMinionSpawnTime > config.spawnInterval) {
       spawnMinionWave();
       gameState.lastMinionSpawnTime = timestamp;
     }
 
-    // Input & Physics & Combat & AI & VFX
+    // Input, AI, Physics, Combat, VFX
     updateInputMovement(dt);
     updateAI(dt);
     updatePhysics(dt);
-    updateCombat(dt);
-    updateVFX(dt);
 
-    // Skill trigger check
-    if (gameState.input.skillTriggered !== null && gameState.player) {
-      const skillIdx = gameState.input.skillTriggered - 1;
-      const skill = gameState.player.skills[skillIdx];
-      if (skill) {
-        // Spawn skill projectile or AOE
-        gameState.projectiles.push({
-          x: gameState.player.x,
-          y: gameState.player.y,
-          vx: gameState.input.aimVector.x * 400,
-          vy: gameState.input.aimVector.y * 400,
-          damage: skill.damage || 200,
-          range: skill.range || 300,
-          team: gameState.player.team,
-          owner: gameState.player,
-          life: 1.0
-        });
+    const player = gameState.player;
+    if (player && player.hp > 0) {
+      const aim = resolveAimVector(player);
+
+      // Skill 1 / 2 / 3 (J / K / L atau 1 / 2 / 3 atau tombol sentuh)
+      if (gameState.input.skillTriggered !== null) {
+        const skillIdx = gameState.input.skillTriggered - 1;
+        const fired = executeHeroSkill(player, skillIdx, aim.x, aim.y);
+        if (fired && skillIdx === 2) {
+          triggerCameraShake(5.5, 0.16);
+        }
+        gameState.input.skillTriggered = null;
       }
+
+      // Basic attack (di-throttle otomatis oleh player.attackCooldown)
+      if (gameState.input.basicAttacking) {
+        executeBasicAttack(player, aim.x, aim.y);
+      }
+    } else {
       gameState.input.skillTriggered = null;
     }
 
-    // Basic attack trigger check
-    if (gameState.input.basicAttacking && gameState.player) {
-      if (Math.random() < 0.15) { // throttle basic attack rate
-        gameState.projectiles.push({
-          x: gameState.player.x,
-          y: gameState.player.y,
-          vx: gameState.input.aimVector.x * 500,
-          vy: gameState.input.aimVector.y * 500,
-          damage: gameState.player.attackPower || 100,
-          range: gameState.player.attackRange || 300,
-          team: gameState.player.team,
-          owner: gameState.player,
-          life: 0.8
-        });
-      }
-    }
+    updateCombat(dt);
+    updateVFX(dt);
 
-    // Camera update (logical CSS pixel dimensions)
+    // Update kamera dengan ukuran viewport logis & dt
     if (canvas && viewportWidth > 0 && viewportHeight > 0) {
-      updateCamera(viewportWidth, viewportHeight);
+      updateCamera(viewportWidth, viewportHeight, dt);
     }
 
     updateHudDisplay();
   }
 
-  // Mandatory Render Order
-  if (ctx && canvas) {
+  // Render frame hanya perlu saat bermain/gameover agar tidak boros di login/menu
+  if (ctx && canvas && (gameState.currentScreen === 'playing' || gameState.currentScreen === 'gameover')) {
+    const cam = getCameraOffset();
     ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
     ctx.clearRect(0, 0, viewportWidth, viewportHeight);
 
     ctx.save();
-    // Apply camera translation
-    ctx.translate(-gameState.camera.x, -gameState.camera.y);
+    ctx.translate(-cam.x, -cam.y);
 
-    // 1. Floor / World
+    // 1. Lantai arena (cached offscreen canvas)
     renderWorld(ctx);
 
-    // 2. Bases & Turrets
-    gameState.bases.forEach(base => renderBase(ctx, base));
-    gameState.turrets.forEach(turret => renderTurret(ctx, turret));
+    // 2. Heal fountain rings di bawah unit
+    for (let i = 0; i < gameState.bases.length; i++) {
+      renderHealFountain(ctx, gameState.bases[i], animFrameCounter);
+    }
 
-    // 3. Minions
-    gameState.minions.forEach(minion => renderMinion(ctx, minion));
+    // 3. Minion (ring kaki, bayangan, siluet pedang/perisai)
+    for (let i = 0; i < gameState.minions.length; i++) {
+      renderMinion(ctx, gameState.minions[i], animFrameCounter);
+    }
 
-    // 4. Heroes
-    gameState.heroes.forEach(hero => renderHeroUnit(ctx, hero, animFrameCounter));
+    // 4. Hero (ring tim, bayangan, renderer 2.5D unik, HP/shield/level)
+    for (let i = 0; i < gameState.heroes.length; i++) {
+      renderHeroUnit(ctx, gameState.heroes[i], animFrameCounter);
+    }
 
-    // 5. Projectiles & Slash Effects
-    gameState.projectiles.forEach(p => {
-      ctx.fillStyle = p.team === 'blue' ? '#60a5fa' : '#f87171';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
-      ctx.fill();
-    });
+    // 5. Struktur Base & Turret
+    for (let i = 0; i < gameState.bases.length; i++) {
+      renderBase(ctx, gameState.bases[i], animFrameCounter);
+    }
+    for (let i = 0; i < gameState.turrets.length; i++) {
+      renderTurret(ctx, gameState.turrets[i], animFrameCounter);
+    }
 
-    // 6. Particles
+    // 6. Proyektil & slash
+    renderProjectiles(ctx);
+
+    // 7. Partikel VFX (additive terukur)
     renderVFX(ctx);
+
+    // 8. Floating damage / gold / heal text
+    renderFloatingTexts(ctx);
 
     ctx.restore();
 
-    // 7. Minimap
+    // 9. Minimap adaptif
     if (minimapCtx) {
-      renderMinimap(minimapCtx);
+      renderMinimap(minimapCtx, viewportWidth, viewportHeight);
     }
   }
 
@@ -219,5 +268,4 @@ function gameLoop(timestamp) {
   requestAnimationFrame(gameLoop);
 }
 
-// Start game on DOMContentLoaded
 window.addEventListener('DOMContentLoaded', initGame);

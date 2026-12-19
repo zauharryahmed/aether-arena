@@ -1,13 +1,35 @@
 /**
- * @file menu.js
- * Menu screen, auth UI, 9-hero roster selector, and mode selection buttons.
+ * @file js/ui/menu.js
+ * Layar menu utama: info akun Email/Guest, tombol Logout, selector 9 hero (3 role),
+ * preview vektor animasi, serta tombol mulai mode 3v3 & 1v1 memakai createHeroInstance
+ * agar tiap hero memiliki object skills & cooldown independen.
+ *
+ * Imports:
+ * - ALL_HEROES, HEROES_BY_ROLE, getHeroDefinition, createHeroInstance from ../heroes/index.js
+ * - gameState, resetMatchState from ../state.js
+ * - logoutUser from ../auth.js
+ * - ARENA_MODES from ../config.js
+ * - setupArena, spawnMinionWave from ../arena.js
+ * - invalidateWorldCache from ../render/world.js
+ * - showScreen, clearLoginPasswordFields from ./login.js
+ *
+ * Named exports:
+ * - updateAccountUI
+ * - startMatch
+ * - initMenuUI
  */
 
-import { ALL_HEROES, HEROES_BY_ROLE, getHeroDefinition } from '../heroes/index.js';
+import {
+  ALL_HEROES,
+  HEROES_BY_ROLE,
+  getHeroDefinition,
+  createHeroInstance
+} from '../heroes/index.js';
 import { gameState, resetMatchState } from '../state.js';
 import { logoutUser } from '../auth.js';
 import { ARENA_MODES } from '../config.js';
 import { setupArena, spawnMinionWave } from '../arena.js';
+import { invalidateWorldCache } from '../render/world.js';
 import { showScreen, clearLoginPasswordFields } from './login.js';
 
 export function updateAccountUI() {
@@ -19,6 +41,179 @@ export function updateAccountUI() {
 
   if (userStatusText) userStatusText.textContent = label;
   if (profileAccountEmail) profileAccountEmail.textContent = label;
+}
+
+function pickBotRoster(excludedId) {
+  const allIds = Object.keys(ALL_HEROES).filter((id) => id !== excludedId);
+  return allIds;
+}
+
+export function startMatch(mode = ARENA_MODES.MODE_3V3) {
+  const safeMode = mode === ARENA_MODES.MODE_1V1 ? ARENA_MODES.MODE_1V1 : ARENA_MODES.MODE_3V3;
+  resetMatchState(safeMode);
+  invalidateWorldCache();
+  setupArena(safeMode);
+
+  // Kunci orientasi landscape di mobile bila didukung (non-blocking)
+  try {
+    if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.lock === 'function') {
+      screen.orientation.lock('landscape').catch(() => {});
+    }
+  } catch (e) {}
+
+  const h = gameState.arenaHeight;
+  const w = gameState.arenaWidth;
+  const blueStartX = safeMode === ARENA_MODES.MODE_3V3 ? 320 : 260;
+  const redStartX = w - blueStartX;
+
+  // Player Hero (salinan bersih dengan skills/cooldown independen)
+  const playerHero = createHeroInstance(gameState.selectedHeroId, {
+    id: 'hero_player',
+    isPlayer: true,
+    team: 'blue',
+    lane: 'mid',
+    x: blueStartX,
+    y: h / 2,
+    angle: 0,
+    shield: 0,
+    attackCooldown: 0,
+    waypointIndex: 1
+  });
+  gameState.player = playerHero;
+  gameState.heroes.push(playerHero);
+
+  // Bot Sekutu & Lawan (tanpa berbagi objek cooldown dengan player atau definisi asli)
+  const pool = pickBotRoster(playerHero.id);
+  const pickId = (preferred, fallbackIdx) =>
+    preferred !== playerHero.id && ALL_HEROES[preferred]
+      ? preferred
+      : pool[fallbackIdx % pool.length];
+
+  if (safeMode === ARENA_MODES.MODE_3V3) {
+    gameState.heroes.push(
+      createHeroInstance(pickId('lumia', 0), {
+        id: 'bot_blue_top',
+        isPlayer: false,
+        team: 'blue',
+        lane: 'top',
+        x: blueStartX,
+        y: 580,
+        angle: 0,
+        shield: 0,
+        attackCooldown: 0,
+        waypointIndex: 1
+      })
+    );
+    gameState.heroes.push(
+      createHeroInstance(pickId('sylva', 1), {
+        id: 'bot_blue_bot',
+        isPlayer: false,
+        team: 'blue',
+        lane: 'bot',
+        x: blueStartX,
+        y: h - 580,
+        angle: 0,
+        shield: 0,
+        attackCooldown: 0,
+        waypointIndex: 1
+      })
+    );
+
+    gameState.heroes.push(
+      createHeroInstance(pickId('ironclad', 2), {
+        id: 'bot_red_mid',
+        isPlayer: false,
+        team: 'red',
+        lane: 'mid',
+        x: redStartX,
+        y: h / 2,
+        angle: Math.PI,
+        shield: 0,
+        attackCooldown: 0,
+        waypointIndex: 1
+      })
+    );
+    gameState.heroes.push(
+      createHeroInstance(pickId('cryos', 3), {
+        id: 'bot_red_top',
+        isPlayer: false,
+        team: 'red',
+        lane: 'top',
+        x: redStartX,
+        y: 580,
+        angle: Math.PI,
+        shield: 0,
+        attackCooldown: 0,
+        waypointIndex: 1
+      })
+    );
+    gameState.heroes.push(
+      createHeroInstance(pickId('zephyr', 4), {
+        id: 'bot_red_bot',
+        isPlayer: false,
+        team: 'red',
+        lane: 'bot',
+        x: redStartX,
+        y: h - 580,
+        angle: Math.PI,
+        shield: 0,
+        attackCooldown: 0,
+        waypointIndex: 1
+      })
+    );
+  } else {
+    gameState.heroes.push(
+      createHeroInstance(pickId('dravenor', 0), {
+        id: 'bot_red_mid',
+        isPlayer: false,
+        team: 'red',
+        lane: 'mid',
+        x: redStartX,
+        y: h / 2,
+        angle: Math.PI,
+        shield: 0,
+        attackCooldown: 0,
+        waypointIndex: 1
+      })
+    );
+  }
+
+  // Inisialisasi posisi awal kamera agar langsung fokus pada player
+  gameState.camera.x = Math.max(0, playerHero.x - window.innerWidth / 2);
+  gameState.camera.y = Math.max(0, playerHero.y - window.innerHeight / 2);
+
+  spawnMinionWave();
+  syncHudSkillsToHero(playerHero);
+  showScreen('playing');
+}
+
+function syncHudSkillsToHero(hero) {
+  if (!hero) return;
+  const avatarEl = document.getElementById('hudHeroAvatar');
+  if (avatarEl) {
+    avatarEl.style.background = hero.accentColor || '#3b82f6';
+    avatarEl.style.borderColor = hero.team === 'blue' ? '#93c5fd' : '#fca5a5';
+    avatarEl.textContent = (hero.name || 'H').charAt(0).toUpperCase();
+    avatarEl.style.display = 'flex';
+    avatarEl.style.alignItems = 'center';
+    avatarEl.style.justifyContent = 'center';
+    avatarEl.style.color = '#0f172a';
+    avatarEl.style.fontWeight = '900';
+    avatarEl.style.fontSize = '11px';
+  }
+
+  const skillBtnIds = ['skill1Btn', 'skill2Btn', 'skill3Btn'];
+  skillBtnIds.forEach((btnId, idx) => {
+    const btn = document.getElementById(btnId);
+    const skill = hero.skills && hero.skills[idx];
+    if (!btn || !skill) return;
+    btn.setAttribute('title', `${skill.name} (${skill.cooldown}s)`);
+    btn.setAttribute('aria-label', skill.name);
+    const iconEl = btn.querySelector('.skill-icon');
+    if (iconEl && skill.icon) {
+      iconEl.textContent = skill.icon;
+    }
+  });
 }
 
 export function initMenuUI() {
@@ -37,7 +232,7 @@ export function initMenuUI() {
     if (!heroListEl) return;
     heroListEl.innerHTML = '';
     const heroes = HEROES_BY_ROLE[role] || [];
-    heroes.forEach(h => {
+    heroes.forEach((h) => {
       const card = document.createElement('div');
       card.className = `hero-card ${gameState.selectedHeroId === h.id ? 'selected' : ''}`;
       const nameEl = document.createElement('strong');
@@ -56,19 +251,21 @@ export function initMenuUI() {
   }
 
   function updatePreview(hero) {
+    if (!hero) return;
     if (previewHeroName) previewHeroName.textContent = hero.name;
     if (previewHeroRole) previewHeroRole.textContent = hero.title;
     if (previewHeroDesc) previewHeroDesc.textContent = hero.description;
   }
 
-  roleTabs.forEach(tab => {
+  roleTabs.forEach((tab) => {
     tab.addEventListener('click', () => {
-      roleTabs.forEach(t => t.classList.remove('active'));
+      roleTabs.forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
-      const role = tab.getAttribute('data-role');
+      const role = tab.getAttribute('data-role') || 'tank';
       gameState.selectedRole = role;
       if (selectedRoleText) selectedRoleText.textContent = role.toUpperCase();
-      const firstHero = HEROES_BY_ROLE[role][0];
+      const roleHeroes = HEROES_BY_ROLE[role] || [];
+      const firstHero = roleHeroes[0];
       if (firstHero) {
         gameState.selectedHeroId = firstHero.id;
         updatePreview(firstHero);
@@ -77,17 +274,24 @@ export function initMenuUI() {
     });
   });
 
-  // Initial render
-  renderHeroList('tank');
-  updatePreview(ALL_HEROES['valiant']);
+  // Render awal
+  renderHeroList(gameState.selectedRole || 'tank');
+  updatePreview(getHeroDefinition(gameState.selectedHeroId));
 
-  // Preview canvas animation loop
+  // Animasi preview vektor hanya digambar saat layar menu aktif (hemat baterai HP)
   function previewLoop() {
-    if (previewCtx && previewCanvas) {
+    if (gameState.currentScreen === 'menu' && previewCtx && previewCanvas) {
       previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
       const def = getHeroDefinition(gameState.selectedHeroId);
-      if (def && def.render) {
-        def.render(previewCtx, previewCanvas.width / 2, previewCanvas.height / 2, animFrame * 0.02, '#3b82f6', animFrame);
+      if (def && typeof def.render === 'function') {
+        def.render(
+          previewCtx,
+          previewCanvas.width / 2,
+          previewCanvas.height / 2,
+          animFrame * 0.02,
+          '#3b82f6',
+          animFrame
+        );
       }
       animFrame++;
     }
@@ -95,7 +299,7 @@ export function initMenuUI() {
   }
   requestAnimationFrame(previewLoop);
 
-  // Account bar Logout binding
+  // Logout di Menu Utama
   const logoutBtn = document.getElementById('logoutBtn');
   updateAccountUI();
 
@@ -108,7 +312,7 @@ export function initMenuUI() {
     });
   }
 
-  // Battle Mode Start Buttons
+  // Tombol mulai match
   const btn3v3 = document.getElementById('mode3v3Btn');
   const btn1v1 = document.getElementById('mode1v1Btn');
 
@@ -118,55 +322,4 @@ export function initMenuUI() {
   if (btn1v1) {
     btn1v1.addEventListener('click', () => startMatch(ARENA_MODES.MODE_1V1));
   }
-}
-
-function startMatch(mode) {
-  resetMatchState(mode);
-  setupArena(mode);
-
-  // Try locking landscape orientation on mobile
-  try {
-    if (screen.orientation && screen.orientation.lock) {
-      screen.orientation.lock('landscape').catch(() => {});
-    }
-  } catch (e) {}
-
-  // Spawn Player Hero
-  const heroDef = getHeroDefinition(gameState.selectedHeroId);
-  const startX = 300;
-  const startY = gameState.arenaHeight / 2;
-
-  gameState.player = {
-    ...heroDef,
-    isPlayer: true,
-    team: 'blue',
-    x: startX,
-    y: startY,
-    angle: 0,
-    kills: 0,
-    deaths: 0,
-    gold: 300,
-    level: 1
-  };
-  gameState.heroes.push(gameState.player);
-
-  // Spawn AI Teammates & Opponents
-  if (mode === ARENA_MODES.MODE_3V3) {
-    // Blue AI teammates
-    gameState.heroes.push({ ...ALL_HEROES['lumia'], isPlayer: false, team: 'blue', x: 300, y: 500, angle: 0, hp: 1800, maxHp: 1800, speed: 160 });
-    gameState.heroes.push({ ...ALL_HEROES['sylva'], isPlayer: false, team: 'blue', x: 300, y: gameState.arenaHeight - 500, angle: 0, hp: 1850, maxHp: 1850, speed: 170 });
-
-    // Red AI opponents
-    gameState.heroes.push({ ...ALL_HEROES['ironclad'], isPlayer: false, team: 'red', x: gameState.arenaWidth - 300, y: gameState.arenaHeight / 2, angle: Math.PI, hp: 3100, maxHp: 3100, speed: 135 });
-    gameState.heroes.push({ ...ALL_HEROES['cryos'], isPlayer: false, team: 'red', x: gameState.arenaWidth - 300, y: 500, angle: Math.PI, hp: 1900, maxHp: 1900, speed: 155 });
-    gameState.heroes.push({ ...ALL_HEROES['zephyr'], isPlayer: false, team: 'red', x: gameState.arenaWidth - 300, y: gameState.arenaHeight - 500, angle: Math.PI, hp: 1800, maxHp: 1800, speed: 185 });
-  } else {
-    // 1v1 Opponent
-    gameState.heroes.push({ ...ALL_HEROES['dravenor'], isPlayer: false, team: 'red', x: gameState.arenaWidth - 300, y: gameState.arenaHeight / 2, angle: Math.PI, hp: 2600, maxHp: 2600, speed: 160 });
-  }
-
-  spawnMinionWave();
-
-  // Switch screens
-  showScreen('playing');
 }

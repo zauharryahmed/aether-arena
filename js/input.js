@@ -11,14 +11,18 @@ export function initInputHandlers() {
 
   if (joystickZone) {
     joystickZone.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
       gameState.input.joystickActive = true;
       gameState.input.joystickPointerId = e.pointerId;
       updateJoystickPosition(e, joystickZone, joystickStick);
-      joystickZone.setPointerCapture(e.pointerId);
+      try {
+        joystickZone.setPointerCapture(e.pointerId);
+      } catch {}
     });
 
     joystickZone.addEventListener('pointermove', (e) => {
       if (!gameState.input.joystickActive || e.pointerId !== gameState.input.joystickPointerId) return;
+      e.preventDefault();
       updateJoystickPosition(e, joystickZone, joystickStick);
     });
 
@@ -43,11 +47,12 @@ export function initInputHandlers() {
   // Keyboard listeners
   window.addEventListener('keydown', (e) => {
     if (isTypingInInput(e.target) || gameState.currentScreen !== 'playing') return;
-    gameState.input.keys[e.key.toLowerCase()] = true;
-    if (e.key === '1') gameState.input.skillTriggered = 1;
-    if (e.key === '2') gameState.input.skillTriggered = 2;
-    if (e.key === '3') gameState.input.skillTriggered = 3;
-    if (e.key === ' ' || e.key.toLowerCase() === 'j') {
+    const key = e.key.toLowerCase();
+    gameState.input.keys[key] = true;
+    if (key === '1' || key === 'j') gameState.input.skillTriggered = 1;
+    if (key === '2' || key === 'k') gameState.input.skillTriggered = 2;
+    if (key === '3' || key === 'l') gameState.input.skillTriggered = 3;
+    if (key === ' ') {
       e.preventDefault();
       gameState.input.basicAttacking = true;
     }
@@ -55,24 +60,32 @@ export function initInputHandlers() {
 
   window.addEventListener('keyup', (e) => {
     if (isTypingInInput(e.target)) return;
-    gameState.input.keys[e.key.toLowerCase()] = false;
-    if (e.key === ' ' || e.key.toLowerCase() === 'j') gameState.input.basicAttacking = false;
+    const key = e.key.toLowerCase();
+    gameState.input.keys[key] = false;
+    if (key === ' ') gameState.input.basicAttacking = false;
   });
 
   // Action buttons
-  ['1', '2', '3'].forEach(num => {
+  ['1', '2', '3'].forEach((num) => {
     const btn = document.getElementById(`skill${num}Btn`);
     if (btn) {
-      btn.addEventListener('click', () => {
-        gameState.input.skillTriggered = parseInt(num);
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        gameState.input.skillTriggered = parseInt(num, 10);
       });
     }
   });
 
   const atkBtn = document.getElementById('basicAttackBtn');
   if (atkBtn) {
-    atkBtn.addEventListener('pointerdown', () => { gameState.input.basicAttacking = true; });
-    atkBtn.addEventListener('pointerup', () => { gameState.input.basicAttacking = false; });
+    const stopAtk = () => { gameState.input.basicAttacking = false; };
+    atkBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      gameState.input.basicAttacking = true;
+    });
+    atkBtn.addEventListener('pointerup', stopAtk);
+    atkBtn.addEventListener('pointercancel', stopAtk);
+    atkBtn.addEventListener('pointerleave', stopAtk);
   }
 }
 
