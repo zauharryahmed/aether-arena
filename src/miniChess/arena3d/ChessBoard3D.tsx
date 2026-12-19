@@ -741,7 +741,10 @@ const ChessBoard3DInner: React.FC<
     renderer.domElement.addEventListener('pointercancel', handlePointerCancel);
     renderer.domElement.addEventListener('pointerleave', handlePointerLeave);
 
+    let disposed = false;
+
     const resizeObserver = new ResizeObserver((entries) => {
+      if (disposed) return;
       for (const entry of entries) {
         width = Math.max(1, Math.round(entry.contentRect.width));
         height = Math.max(1, Math.round(entry.contentRect.height));
@@ -754,9 +757,13 @@ const ChessBoard3DInner: React.FC<
     const clock = new THREE.Clock();
     let rafId = 0;
     let timeoutId = 0;
-    let disposed = false;
 
     const projectHudOverlays = () => {
+      const minX = 28;
+      const maxX = Math.max(minX, width - 28);
+      const minY = 44;
+      const maxY = Math.max(minY, height - 56);
+
       // Project active unit HP/Shield/Mana & Star HUD tags directly via DOM refs
       animator.forEachActive((entry) => {
         const el = unitHudRefs.current.get(entry.spec.uid);
@@ -772,8 +779,10 @@ const ChessBoard3DInner: React.FC<
           el.style.opacity = '0';
           return;
         }
-        const px = (_projVec.x * 0.5 + 0.5) * width;
-        const py = (-_projVec.y * 0.5 + 0.5) * height;
+        const rawPx = (_projVec.x * 0.5 + 0.5) * width;
+        const rawPy = (-_projVec.y * 0.5 + 0.5) * height;
+        const px = Math.min(maxX, Math.max(minX, rawPx));
+        const py = Math.min(maxY, Math.max(minY, rawPy));
         el.style.opacity = '1';
         el.style.zIndex = String(Math.max(1, Math.min(999, Math.round(py))));
         el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`;
@@ -792,8 +801,10 @@ const ChessBoard3DInner: React.FC<
           el.style.opacity = '0';
           continue;
         }
-        const px = (_projVec.x * 0.5 + 0.5) * width;
-        const py = (-_projVec.y * 0.5 + 0.5) * height;
+        const rawPx = (_projVec.x * 0.5 + 0.5) * width;
+        const rawPy = (-_projVec.y * 0.5 + 0.5) * height;
+        const px = Math.min(maxX, Math.max(minX, rawPx));
+        const py = Math.min(maxY, Math.max(minY, rawPy));
         el.style.opacity = '1';
         el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }
@@ -1009,38 +1020,28 @@ const ChessBoard3DInner: React.FC<
               style={{ opacity: 0 }}
             >
               <div
-                className={`flex flex-col items-center rounded-md border px-1 py-[1px] shadow-[0_1px_4px_rgba(0,0,0,0.65)] ${badgeTone}`}
+                className={`flex flex-col items-center rounded border px-1 py-[1px] shadow-[0_1px_4px_rgba(0,0,0,0.65)] ${badgeTone}`}
               >
-                <div className="flex items-center gap-[3px] leading-none whitespace-nowrap">
-                  {(u.factions[0] || u.roles[0]) && (
-                    <span className="inline-flex items-center gap-[1px] shrink-0">
-                      {u.factions[0] && (
-                        <FactionVectorIcon factionId={u.factions[0]} size={9} />
-                      )}
-                      {u.roles[0] && (
-                        <RoleVectorIcon roleId={u.roles[0]} size={9} />
-                      )}
-                    </span>
-                  )}
-                  <span className="text-[8px] lg:text-[9px] font-extrabold text-[#f8f1e4] tracking-tight max-w-[54px] truncate">
+                <div className="flex items-center gap-[2px] leading-none whitespace-nowrap">
+                  <span className="text-[6.5px] lg:text-[7.5px] font-extrabold text-[#f8f1e4] tracking-tight max-w-[38px] truncate">
                     {u.shortName}
                   </span>
-                  <span className={`text-[7.5px] lg:text-[8.5px] font-black leading-none shrink-0 ${starColor}`}>
+                  <span className={`text-[6.5px] lg:text-[7.5px] font-black leading-none shrink-0 ${starColor}`}>
                     {starTag}
                   </span>
                 </div>
 
                 {u.showBars && (
-                  <div className="w-11 sm:w-12 lg:w-14 mt-[2px] flex flex-col gap-[1px]">
+                  <div className="w-7 sm:w-8 lg:w-9 mt-[1.5px] flex flex-col gap-[1px]">
                     {u.shieldRatio > 0 && (
-                      <div className="h-[2px] w-full bg-black/55 rounded-full overflow-hidden">
+                      <div className="h-[1.5px] w-full bg-black/55 rounded-full overflow-hidden">
                         <div
                           className="h-full bg-sky-300"
                           style={{ width: `${Math.round(u.shieldRatio * 100)}%` }}
                         />
                       </div>
                     )}
-                    <div className="h-[3.5px] w-full bg-black/65 rounded-full overflow-hidden">
+                    <div className="h-[2.5px] w-full bg-black/65 rounded-full overflow-hidden">
                       <div
                         className={`h-full transition-[width] duration-100 ${
                           isPlayerUnit ? 'bg-emerald-400' : 'bg-rose-400'
@@ -1049,7 +1050,7 @@ const ChessBoard3DInner: React.FC<
                       />
                     </div>
                     {u.manaRatio > 0 && (
-                      <div className="h-[2px] w-full bg-black/55 rounded-full overflow-hidden">
+                      <div className="h-[1.5px] w-full bg-black/55 rounded-full overflow-hidden">
                         <div
                           className="h-full bg-violet-400"
                           style={{ width: `${Math.round(u.manaRatio * 100)}%` }}
@@ -1059,6 +1060,17 @@ const ChessBoard3DInner: React.FC<
                   </div>
                 )}
               </div>
+
+              {(u.factions[0] || u.roles[0]) && (
+                <div className="mt-[1px] inline-flex items-center gap-[2px] rounded bg-[#14100c]/75 border border-[#c8a97e]/35 px-1 py-[0.5px] leading-none">
+                  {u.factions[0] && (
+                    <FactionVectorIcon factionId={u.factions[0]} size={7} />
+                  )}
+                  {u.roles[0] && (
+                    <RoleVectorIcon roleId={u.roles[0]} size={7} />
+                  )}
+                </div>
+              )}
             </div>
           );
         })}

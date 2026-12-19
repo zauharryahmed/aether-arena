@@ -8,15 +8,12 @@ import {
   Gift,
   Grid3x3,
   Lock,
-  Music,
   Play,
   RefreshCw,
   Shield,
   Sparkles,
   Store,
   Trash2,
-  Volume2,
-  VolumeX,
   X,
   Zap,
 } from 'lucide-react';
@@ -350,6 +347,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const selectedUidRef = useRef<string | null>(null);
   selectedUidRef.current = selectedUid;
+  const heroInspectorRef = useRef<HTMLDivElement | null>(null);
   const board3DHitTestRef = useRef<
     ((clientX: number, clientY: number) => { row: number; col: number } | null) | null
   >(null);
@@ -431,6 +429,18 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const [showForfeitConfirm, setShowForfeitConfirm] = useState(false);
   const [showHeroMatrix, setShowHeroMatrix] = useState(false);
   const [heroTableSelectedId, setHeroTableSelectedId] = useState<HeroId>('phoenix');
+
+  useEffect(() => {
+    if (
+      phase !== 'PREP' ||
+      showForfeitConfirm ||
+      showHeroMatrix ||
+      isRewardModalOpen ||
+      isShopCollapsed
+    ) {
+      setIsGoldTooltipOpen(false);
+    }
+  }, [phase, showForfeitConfirm, showHeroMatrix, isRewardModalOpen, isShopCollapsed]);
 
   // Battle State
   const [battleUnits, setBattleUnits] = useState<BattleUnit[]>([]);
@@ -567,7 +577,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     () => getTowerPositions(summonedTowers, boardUnits),
     [summonedTowers, boardUnits]
   );
-  placedTowersRef.current = placedTowers;
+  useEffect(() => {
+    placedTowersRef.current = placedTowers;
+  }, [placedTowers]);
   const synergies = useMemo(
     () => computeSynergies(boardUnits, language, summonedTowers, bonusFactions),
     [boardUnits, language, summonedTowers, bonusFactions]
@@ -594,6 +606,25 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     () => ownedUnits.find((u) => u.uid === selectedUid) ?? null,
     [ownedUnits, selectedUid]
   );
+  const isHeroInspectorVisible = Boolean(
+    selectedUnit &&
+      (phase === 'PREP' || (phase === 'BATTLE' && selectedUnit.location === 'bench'))
+  );
+
+  useEffect(() => {
+    if (!isHeroInspectorVisible) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      const box = heroInspectorRef.current;
+      if (!box) return;
+      if (e.target instanceof Node && !box.contains(e.target)) {
+        setSelectedUid(null);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutsidePointerDown);
+    };
+  }, [isHeroInspectorVisible]);
 
   const nextOpponentBot = useMemo(() => {
     const aliveOthers = participants.filter(
@@ -605,7 +636,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       aliveOthers[round % aliveOthers.length]
     );
   }, [participants, activeOpponentBotId, round]);
-  activeOpponentRef.current = nextOpponentBot;
+  useEffect(() => {
+    activeOpponentRef.current = nextOpponentBot;
+  }, [nextOpponentBot]);
 
   const previewBotUnits = useMemo(() => {
     if (!nextOpponentBot) return [];
@@ -1120,9 +1153,6 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     unlockMiniChessAudio();
-    if (kind === 'hero' && ownedUnitsRef.current.some((u) => u.uid === unitUid && u.location === 'bench')) {
-      setIsShopCollapsed(true);
-    }
     setDragState({
       kind,
       unitUid,
@@ -1195,7 +1225,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
     };
-  }, [Boolean(dragState), detectDropTargetAtPoint, mc.towerEmptyTileOnly, moveOrSwapUnitToBench, moveOrSwapUnitToBoard, moveTowerToBoard, showNotice]);
+  }, [Boolean(dragState), applyGoldDelta, detectDropTargetAtPoint, mc.noticeSold, mc.towerEmptyTileOnly, moveOrSwapUnitToBench, moveOrSwapUnitToBoard, moveTowerToBoard, showNotice]);
 
   // Aether Card & Creep Rewards
   const handlePickGoGoCard = (card: GoGoCardDef) => {
@@ -1806,8 +1836,6 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
   return (
     <div
-      onCopy={(e) => e.preventDefault()}
-      onContextMenu={(e) => e.preventDefault()}
       onPointerDownCapture={() => unlockMiniChessAudio()}
       className={`ssm-mc-no-select fixed inset-0 h-dvh w-screen overflow-hidden ${
         use3DView
@@ -2434,31 +2462,6 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                 <span className="hidden sm:inline">{mc.heroTableBtn}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleToggleBgm}
-                className={`h-7 w-7 rounded-lg border flex items-center justify-center cursor-pointer ${
-                  bgmEnabled
-                    ? 'bg-emerald-900/85 border-emerald-400/80 text-emerald-200'
-                    : 'bg-stone-800/75 border-stone-600 text-stone-400'
-                }`}
-                aria-label={bgmEnabled ? mc.bgmMuteAria : mc.bgmUnmuteAria}
-              >
-                <Music className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  unlockMiniChessAudio();
-                  onToggleSound();
-                }}
-                className="h-7 w-7 rounded-lg bg-[#2c241c]/85 border border-[#c8a97e]/55 text-[#f7f0e2] flex items-center justify-center cursor-pointer"
-                aria-label={isSoundEnabled ? mc.muteAria : mc.unmuteAria}
-              >
-                {isSoundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              </button>
-
               <AudioSettingsControl
                 language={language}
                 isBgmEnabled={bgmEnabled}
@@ -2746,8 +2749,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             </div>
 
             {/* Right-Edge Hero Inspector (appears only on right edge when hero is tapped) */}
-            {selectedUnit &&
-              (phase === 'PREP' || (phase === 'BATTLE' && selectedUnit.location === 'bench')) && (() => {
+            {isHeroInspectorVisible && selectedUnit && (() => {
                 const def = HERO_BY_ID[selectedUnit.heroId];
                 const stats = previewUnitCombatStats(
                   selectedUnit,
@@ -2761,15 +2763,18 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                 const factions = getHeroFactions(def);
                 const roles = getHeroRoles(def);
                 return (
-                  <div className="pointer-events-auto min-h-0 overflow-y-auto w-[166px] sm:w-[186px] lg:w-[210px] rounded-xl bg-[#1b1611]/92 border border-[#c8a97e]/70 p-2 text-[#f7f0e2] shadow-2xl space-y-1.5">
+                  <div
+                    ref={heroInspectorRef}
+                    className="pointer-events-auto min-h-0 max-h-[44dvh] overflow-y-auto w-[142px] sm:w-[158px] lg:w-[176px] rounded-xl bg-[#1b1611]/92 border border-[#c8a97e]/70 p-1.5 text-[#f7f0e2] shadow-2xl space-y-1"
+                  >
                     <div className="flex items-start justify-between gap-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <MiniChessHeroVector heroId={selectedUnit.heroId} team="player" size={24} className="w-6 h-6 shrink-0" />
+                      <div className="flex items-center gap-1 min-w-0">
+                        <MiniChessHeroVector heroId={selectedUnit.heroId} team="player" size={20} className="w-5 h-5 shrink-0" />
                         <div className="min-w-0">
-                          <p className="text-[10px] lg:text-[11px] font-extrabold truncate leading-tight">
+                          <p className="text-[9px] lg:text-[10px] font-extrabold truncate leading-tight">
                             {def.name} {renderStarsText(selectedUnit.star)}
                           </p>
-                          <p className="text-[8px] lg:text-[9px] font-bold text-amber-300 leading-tight">
+                          <p className="text-[7.5px] lg:text-[8.5px] font-bold text-amber-300 leading-tight">
                             {def.cost}G
                           </p>
                         </div>
@@ -2784,40 +2789,40 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       </button>
                     </div>
 
-                    {/* Faction & Role Badges */}
-                    <div className="flex flex-wrap gap-1">
+                    {/* Faction & Role Icons Only */}
+                    <div className="flex flex-wrap items-center gap-1">
                       {factions.map((fid) => (
                         <span
                           key={fid}
-                          className="inline-flex items-center gap-1 px-1.5 py-[2px] rounded-md border border-[#c8a97e]/45 bg-[#2a2118]/90 text-[8px] lg:text-[9px] font-bold text-[#f3e8d5]"
+                          title={FACTIONS[fid].name}
+                          className="inline-flex items-center justify-center p-1 rounded border border-[#c8a97e]/45 bg-[#2a2118]/90"
                         >
                           <FactionVectorIcon factionId={fid} size={10} />
-                          <span>{FACTIONS[fid].name}</span>
                         </span>
                       ))}
                       {roles.map((rid) => (
                         <span
                           key={rid}
-                          className="inline-flex items-center gap-1 px-1.5 py-[2px] rounded-md border border-teal-400/45 bg-teal-950/75 text-[8px] lg:text-[9px] font-bold text-teal-100"
+                          title={ROLES[rid].name}
+                          className="inline-flex items-center justify-center p-1 rounded border border-teal-400/45 bg-teal-950/75"
                         >
                           <RoleVectorIcon roleId={rid} size={10} />
-                          <span>{ROLES[rid].name}</span>
                         </span>
                       ))}
                     </div>
 
-                    <p className="text-[8.5px] lg:text-[9.5px] font-bold text-emerald-300 tabular-nums leading-tight">
+                    <p className="text-[7.5px] lg:text-[8.5px] font-bold text-emerald-300 tabular-nums leading-tight">
                       HP {stats.maxHp} · ATK {stats.atk} · DEF {stats.shield}
                     </p>
 
                     {/* Basic Attack & Skill Attack Info */}
-                    <div className="space-y-1 pt-1 border-t border-[#c8a97e]/30">
-                      <div className="text-[8px] lg:text-[8.5px] text-[#e1d2ba] leading-tight">
+                    <div className="space-y-0.5 pt-0.5 border-t border-[#c8a97e]/30">
+                      <div className="text-[7px] lg:text-[7.5px] text-[#e1d2ba] leading-tight">
                         <strong className="text-emerald-300">{language === 'en' ? 'Basic' : 'Dasar'}:</strong>{' '}
                         {language === 'en' ? def.combatKit.basicNameEn : def.combatKit.basicName} —{' '}
                         {language === 'en' ? def.combatKit.basicDescEn : def.combatKit.basicDesc}
                       </div>
-                      <div className="text-[8px] lg:text-[8.5px] text-[#e1d2ba] leading-tight">
+                      <div className="text-[7px] lg:text-[7.5px] text-[#e1d2ba] leading-tight">
                         <strong className="text-amber-300">
                           {language === 'en' ? 'Skill' : 'Skill'} ({def.combatKit.manaMax}M):
                         </strong>{' '}
@@ -2831,7 +2836,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                         <button
                           type="button"
                           onClick={handleToggleDeploySelected}
-                          className="flex-1 px-1.5 py-1 rounded-lg bg-teal-900/90 hover:bg-teal-800 border border-teal-400/75 text-teal-100 text-[8.5px] lg:text-[9.5px] font-bold cursor-pointer truncate"
+                          className="flex-1 px-1 py-0.5 rounded-md bg-teal-900/90 hover:bg-teal-800 border border-teal-400/75 text-teal-100 text-[8px] lg:text-[8.5px] font-bold cursor-pointer truncate"
                         >
                           {selectedUnit.location === 'board' ? mc.toBench : mc.toBoard}
                         </button>
@@ -2839,7 +2844,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       <button
                         type="button"
                         onClick={handleSellSelected}
-                        className="flex-1 px-1.5 py-1 rounded-lg bg-amber-500/90 hover:bg-amber-400 border border-amber-200 text-[#1d160f] text-[8.5px] lg:text-[9.5px] font-extrabold cursor-pointer truncate"
+                        className="flex-1 px-1 py-0.5 rounded-md bg-amber-500/90 hover:bg-amber-400 border border-amber-200 text-[#1d160f] text-[8px] lg:text-[8.5px] font-extrabold cursor-pointer truncate"
                       >
                         {mc.sellBtn.replace('{val}', String(sellVal))}
                       </button>
@@ -3650,11 +3655,13 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       {/* Gold Income Estimate Tooltip Overlay */}
       {isGoldTooltipOpen && (
         <div
-          className="fixed inset-0 z-[80] bg-transparent"
+          className="fixed inset-0 z-[76] bg-transparent"
           onClick={() => setIsGoldTooltipOpen(false)}
         >
           <div
-            className="absolute bottom-16 right-4 w-52 rounded-xl bg-[#1a1510]/88 border border-[#c8a97e]/50 p-2 text-[#f7f0e2] shadow-2xl space-y-1 text-[11px] font-medium backdrop-blur-sm"
+            className={`absolute ${
+              isShopCollapsed ? 'bottom-16' : 'bottom-[140px] lg:bottom-[154px]'
+            } right-3 w-52 rounded-xl bg-[#1a1510]/90 border border-[#c8a97e]/50 p-2 text-[#f7f0e2] shadow-2xl space-y-1 text-[11px] font-medium`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[#c8a97e]/25 pb-1 font-extrabold text-amber-300">
