@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="id">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Aether Arena - 2D MOBA Action RPG</title>
-    <meta name="description" content="Action-packed 2.5D Vector MOBA game inspired by MLBB with 3v3 and 1v1 modes, 9 distinct heroes, AI bots, and Firebase auth." />
+    <meta name="description" content="Action-packed 2.5D Vector MOBA game inspired by MLBB with 3v3 and 1v1 modes, 9 distinct heroes, in-match item shop, AI bots, and Firebase auth." />
     <meta property="og:title" content="Aether Arena" />
     <meta property="og:description" content="Action-packed 2.5D Vector MOBA game inspired by MLBB." />
     <meta property="og:type" content="website" />
@@ -14,13 +14,13 @@
   <body>
     <!-- Arena Viewport Shell (locked 100dvh x 100vw, no scroll) -->
     <div id="arenaShell" class="fixed inset-0 h-dvh w-screen overflow-hidden select-none touch-none flex flex-col">
-      <!-- Game Canvas -->
+      <!-- Game Canvas (also renders panning 2.5D battle scene behind lobby/hero screens) -->
       <canvas id="gameCanvas" class="flex-1 min-h-0 w-full block"></canvas>
     </div>
 
     <!-- UI Overlay Container -->
     <div id="uiContainer" class="fixed inset-0 h-dvh w-screen overflow-hidden select-none">
-      <!-- Login & Sign Up Screen (Initial Screen) -->
+      <!-- 1. Login & Sign Up Screen (Initial Screen) -->
       <div id="loginScreen" class="screen active min-h-dvh w-full flex items-center justify-center px-4 py-3 overflow-y-auto">
         <div class="menu-backdrop"></div>
         <div class="login-card max-w-sm w-full mx-auto p-4 sm:p-6">
@@ -163,7 +163,6 @@
             <button id="signupSubmitBtn" type="submit" class="btn btn-primary btn-block">Daftar</button>
           </form>
 
-          <!-- Non-blocking status / error / hint display -->
           <div id="authStatusMessage" class="auth-status hidden" role="status" aria-live="polite"></div>
 
           <div class="auth-divider"><span>atau</span></div>
@@ -174,126 +173,211 @@
         </div>
       </div>
 
-      <!-- Menu Screen -->
-      <div id="menuScreen" class="screen">
-        <div class="menu-backdrop"></div>
-        <div class="menu-content">
-          <div class="game-logo">
-            <h1 class="glitch-title" data-text="AETHER ARENA">AETHER ARENA</h1>
-            <p class="subtitle">2.5D VECTOR BATTLEFIELD</p>
-          </div>
-          
-          <div class="auth-bar" id="authBar">
-            <span id="userStatusText">Guest (Offline)</span>
+      <!-- 2. Mode Selection Screen (Over live panning 2.5D Battle Scene) -->
+      <div id="menuScreen" class="screen lobby-screen h-dvh w-screen overflow-hidden">
+        <div class="battle-scrim"></div>
+        <div class="lobby-shell">
+          <div class="lobby-topbar">
+            <div class="auth-bar" id="authBar">
+              <span class="auth-dot" aria-hidden="true"></span>
+              <span id="userStatusText">Guest (Offline)</span>
+            </div>
             <button id="logoutBtn" type="button" class="btn btn-danger btn-sm">Logout</button>
           </div>
 
-          <div class="menu-grid">
-            <div class="mode-selection-card">
-              <h2>SELECT BATTLE MODE</h2>
-              <div class="mode-buttons">
-                <button id="mode3v3Btn" class="btn btn-primary btn-lg">3V3 BATTLE (3 LANES)</button>
-                <button id="mode1v1Btn" class="btn btn-accent btn-lg">1V1 DUEL (1 LANE)</button>
+          <div class="lobby-center-card">
+            <div class="game-logo">
+              <h1 class="glitch-title lobby-title whitespace-nowrap" data-text="AETHER ARENA">AETHER ARENA</h1>
+              <p class="subtitle lobby-subtitle">PILIH MODE PERTANDINGAN</p>
+            </div>
+
+            <div class="mode-cards-grid">
+              <button id="mode3v3Btn" type="button" class="mode-card mode-card-blue">
+                <div class="mode-card-tag">KLASIK · 3 LANE</div>
+                <div class="mode-card-title">3v3 vs Bot</div>
+                <div class="mode-card-desc">Top, Mid &amp; Bot dengan sungai tengah, 4 turret per tim, dan teamfight penuh.</div>
+                <span class="mode-card-cta">Pilih Mode</span>
+              </button>
+
+              <button id="mode1v1Btn" type="button" class="mode-card mode-card-amber">
+                <div class="mode-card-tag">DUEL · 1 LANE</div>
+                <div class="mode-card-title">1v1 vs Bot</div>
+                <div class="mode-card-desc">Adu mekanik cepat satu lane lurus, 1 turret per tim, fokus last-hit &amp; burst.</div>
+                <span class="mode-card-cta">Pilih Mode</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="menu-footer">
+            <span>Gerak: Joystick / WASD · Serang: ATK / Space · Skill: J-K-L · Recall: B · Heal: H</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Hero Selection Screen (Step 2 after Mode) -->
+      <div id="heroScreen" class="screen lobby-screen h-dvh w-screen overflow-hidden">
+        <div class="battle-scrim"></div>
+        <div class="hero-select-shell">
+          <div class="hero-select-header">
+            <button id="heroBackBtn" type="button" class="btn btn-secondary btn-sm">← Kembali</button>
+            <div class="hero-select-title-wrap">
+              <h2 class="hero-select-title">PILIH HERO</h2>
+              <span id="heroSelectedModeBadge" class="hero-mode-pill">3V3 VS BOT</span>
+            </div>
+            <button id="startMatchBtn" type="button" class="btn btn-primary btn-sm">Mulai Pertandingan</button>
+          </div>
+
+          <div class="hero-select-body">
+            <!-- Left: Role Tabs + 9-Hero Roster with mini vector previews -->
+            <div class="hero-roster-panel">
+              <div class="role-tabs" role="tablist" aria-label="Filter role hero">
+                <button type="button" class="role-tab active" data-role="tank">Tank / Fighter</button>
+                <button type="button" class="role-tab" data-role="mage">Mage</button>
+                <button type="button" class="role-tab" data-role="archer">Archer</button>
+              </div>
+              <div id="heroList" class="hero-list-grid">
+                <!-- Populated dynamically with mini vector canvas previews -->
               </div>
             </div>
 
-            <div class="roster-selection-card">
-              <h2>SELECT HERO (<span id="selectedRoleText">TANK</span>)</h2>
-              <div class="role-tabs">
-                <button class="role-tab active" data-role="tank">Tank / Fighter</button>
-                <button class="role-tab" data-role="mage">Mage</button>
-                <button class="role-tab" data-role="archer">Archer</button>
-              </div>
-              <div id="heroList" class="hero-list">
-                <!-- Populated dynamically -->
-              </div>
-              <div id="heroPreviewContainer" class="hero-preview-box">
-                <canvas id="heroPreviewCanvas" width="120" height="120"></canvas>
-                <div id="heroDetails">
+            <!-- Right: Selected Hero Preview + Base Stats + Skill Chips -->
+            <div class="hero-detail-panel">
+              <div class="hero-preview-box">
+                <canvas id="heroPreviewCanvas" width="116" height="116"></canvas>
+                <div id="heroDetails" class="hero-details-text">
+                  <div class="hero-detail-role" id="selectedRoleText">TANK</div>
                   <h3 id="previewHeroName">Valiant</h3>
                   <p id="previewHeroRole">Vanguard Defender</p>
                   <p id="previewHeroDesc">High HP, shield slam, and unstoppable charge.</p>
                 </div>
               </div>
+              <div id="heroStatsGrid" class="hero-stats-mini"></div>
+              <div id="heroSkillsPreview" class="hero-skills-preview"></div>
             </div>
-          </div>
-
-          <div class="menu-footer">
-            <p>Controls: Left Joystick (Mobile) / WASD (PC) | Right Buttons / J-K-L Skills</p>
           </div>
         </div>
       </div>
 
-      <!-- HUD Screen (Playing) -->
+      <!-- 4. Classic MOBA Battle HUD -->
       <div id="hudScreen" class="screen h-dvh w-screen overflow-hidden select-none touch-none">
-        <!-- Floating Top HUD Bar (Score / Timer / Mode / Actions) -->
-        <div class="hud-top-bar">
-          <!-- Top-Left: Compact Floating Minimap + Player Chip -->
-          <div class="hud-left-cluster">
-            <div class="minimap-container">
-              <canvas id="minimapCanvas" width="160" height="160"></canvas>
-            </div>
-            <div class="player-hud-info">
-              <div class="hero-avatar-hud" id="hudHeroAvatar"></div>
-              <div class="hud-stats-bar">
-                <div class="hud-level">LV <span id="hudLevel">1</span></div>
-                <div class="hud-gold">🪙 <span id="hudGold">300</span></div>
-              </div>
+        <!-- Top-Left: Minimap -> Shop/Gold -> Quick-Buy (max 2) -> Blue Team Badges -->
+        <div class="hud-left-stack">
+          <div class="minimap-container">
+            <canvas id="minimapCanvas" width="160" height="160"></canvas>
+          </div>
+
+          <div class="hud-shop-row">
+            <button id="shopToggleBtn" type="button" class="hud-shop-btn" aria-label="Buka Toko Item">
+              <span id="shopIconSlot" class="inline-svg-slot" aria-hidden="true"></span>
+              <span>SHOP</span>
+            </button>
+            <div class="hud-gold-pill" title="Gold saat ini">
+              <span class="gold-dot" aria-hidden="true"></span>
+              <span id="hudGold">300</span>
             </div>
           </div>
 
-          <!-- Top-Center / Floating Score & Timer Pill -->
-          <div class="hud-top">
+          <div id="quickBuyContainer" class="quick-buy-list" aria-label="Quick buy item"></div>
+
+          <div id="blueTeamBadges" class="blue-team-badges" aria-label="Tim Biru"></div>
+        </div>
+
+        <!-- Top-Center: Thin Score/Timer/KDA Bar + Account & Menu + Floating Banner -->
+        <div class="hud-center-stack">
+          <div class="hud-top-pill">
             <div class="team-score blue-score">
-              <span class="score-label">BLUE</span>
+              <span class="score-label">B</span>
               <span id="blueKills">0</span>
             </div>
+
             <div class="match-center-meta">
-              <div class="match-timer-box">
-                <span id="matchTimer">03:00</span>
-              </div>
-              <span id="hudModeBadge" class="hud-mode-badge">3V3 · 3 LANE</span>
+              <span id="matchTimer" class="match-timer-text">03:00</span>
+              <span id="hudModeBadge" class="hud-mode-badge">3V3</span>
             </div>
+
             <div class="team-score red-score">
               <span id="redKills">0</span>
-              <span class="score-label">RED</span>
+              <span class="score-label">R</span>
             </div>
+
+            <span class="hud-divider" aria-hidden="true"></span>
+
+            <div class="hud-kda-chip" title="Kills / Deaths / Assists">
+              <span id="hudKDA">0/0/0</span>
+            </div>
+
+            <div class="hud-lv-chip" title="Level & XP">
+              <span>LV <strong id="hudLevel">1</strong></span>
+              <span class="hud-xp-track"><span id="hudXpFill" class="hud-xp-fill"></span></span>
+            </div>
+
+            <button id="profileBtn" type="button" class="hud-mini-btn" title="Akun & Statistik" aria-label="Akun">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="4"></circle>
+                <path d="M4 20c1.5-4 14.5-4 16 0"></path>
+              </svg>
+            </button>
+            <button id="pauseBtn" type="button" class="hud-mini-btn" title="Menu Utama" aria-label="Menu">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="4" y1="7" x2="20" y2="7"></line>
+                <line x1="4" y1="12" x2="20" y2="12"></line>
+                <line x1="4" y1="17" x2="20" y2="17"></line>
+              </svg>
+            </button>
           </div>
 
-          <!-- Top-Right: Compact Floating Profile & Pause Buttons -->
-          <div class="hud-right-actions">
-            <button id="profileBtn" type="button" class="btn btn-icon hud-action-btn" title="Player Stats" aria-label="Player Stats">👤</button>
-            <button id="pauseBtn" type="button" class="btn btn-icon hud-action-btn" title="Pause / Menu" aria-label="Pause / Menu">⏸</button>
-          </div>
+          <div id="matchBanner" class="match-banner hidden" role="status" aria-live="polite"></div>
         </div>
 
         <!-- Floating Damage / Notifications -->
         <div id="floatingTextLayer"></div>
 
-        <!-- Virtual Controls (Mobile Safe Area) -->
+        <!-- Bottom Virtual Controls (Safe Area) -->
         <div class="controls-layer">
-          <!-- Left Joystick Area -->
+          <!-- Bottom-Left: Joystick -->
           <div id="joystickZone" class="joystick-zone">
             <div id="joystickBase" class="joystick-base">
               <div id="joystickStick" class="joystick-stick"></div>
             </div>
           </div>
 
-          <!-- Right Action Buttons -->
+          <!-- Bottom-Center: Compact Utility Buttons (Recall & Heal/Restore) -->
+          <div class="hud-utility-bar">
+            <button id="recallBtn" type="button" class="utility-btn utility-recall" title="Recall ke Base (B)" aria-label="Recall">
+              <span id="recallIconSlot" class="inline-svg-slot" aria-hidden="true"></span>
+              <span class="utility-label">Recall</span>
+              <span class="utility-key">B</span>
+              <span class="cooldown-overlay" id="cdRecall"></span>
+            </button>
+            <button id="healBtn" type="button" class="utility-btn utility-heal" title="Heal / Restore (H)" aria-label="Heal Restore">
+              <span id="healIconSlot" class="inline-svg-slot" aria-hidden="true"></span>
+              <span class="utility-label">Heal</span>
+              <span class="utility-key">H</span>
+              <span class="cooldown-overlay" id="cdHeal"></span>
+            </button>
+            <div id="recallProgressWrap" class="recall-progress-wrap hidden">
+              <span id="recallProgressBar" class="recall-progress-bar"></span>
+            </div>
+          </div>
+
+          <!-- Bottom-Right: Dynamic Skill Buttons (J-K-L) + Large Basic Attack -->
           <div class="action-buttons-zone">
             <div class="skill-btn-group">
               <button id="skill1Btn" type="button" class="skill-btn" data-skill="1" aria-label="Skill 1">
-                <span class="skill-icon">⚔️</span>
+                <span class="skill-icon" id="skillIcon1"></span>
+                <span class="skill-name-mini" id="skillName1">S1</span>
                 <span class="cooldown-overlay" id="cd1"></span>
                 <span class="skill-key">J</span>
               </button>
               <button id="skill2Btn" type="button" class="skill-btn" data-skill="2" aria-label="Skill 2">
-                <span class="skill-icon">🌀</span>
+                <span class="skill-icon" id="skillIcon2"></span>
+                <span class="skill-name-mini" id="skillName2">S2</span>
                 <span class="cooldown-overlay" id="cd2"></span>
                 <span class="skill-key">K</span>
               </button>
               <button id="skill3Btn" type="button" class="skill-btn ultimate-btn" data-skill="3" aria-label="Skill 3 Ultimate">
-                <span class="skill-icon">⚡</span>
+                <span class="skill-icon" id="skillIcon3"></span>
+                <span class="skill-name-mini" id="skillName3">ULT</span>
                 <span class="cooldown-overlay" id="cd3"></span>
                 <span class="skill-key">L</span>
               </button>
@@ -305,24 +389,24 @@
         </div>
       </div>
 
-      <!-- Game Over / Victory Screen -->
+      <!-- 5. Game Over / Victory Screen -->
       <div id="gameoverScreen" class="screen">
         <div class="gameover-modal max-h-[85dvh] overflow-y-auto">
           <h1 id="gameoverTitle" class="victory-title">VICTORY</h1>
           <p id="gameoverSubtitle" class="gameover-sub">Enemy Base Destroyed!</p>
-          
+
           <div class="match-stats-summary">
             <div class="stat-row">
               <span>Kills / Deaths / Assists</span>
-              <span id="statsKDA">12 / 2 / 8</span>
+              <span id="statsKDA">0 / 0 / 0</span>
             </div>
             <div class="stat-row">
               <span>Gold Earned</span>
-              <span id="statsGold">3450</span>
+              <span id="statsGold">300</span>
             </div>
             <div class="stat-row">
               <span>Match Duration</span>
-              <span id="statsDuration">04:15</span>
+              <span id="statsDuration">00:00</span>
             </div>
           </div>
 
@@ -333,17 +417,32 @@
         </div>
       </div>
 
+      <!-- In-Match Item Shop Modal (max-h-[82dvh] internal scroll) -->
+      <div id="shopModal" class="modal hidden">
+        <div class="modal-content shop-modal-content max-h-[82dvh] overflow-y-auto">
+          <div class="shop-modal-header">
+            <div>
+              <h2>ITEM SHOP</h2>
+              <span class="shop-gold-readout">Gold: <strong id="shopGoldValue">300</strong></span>
+            </div>
+            <button id="closeShopBtn" type="button" class="btn btn-secondary btn-sm">Tutup</button>
+          </div>
+          <div id="shopStatsStrip" class="shop-stats-strip"></div>
+          <div id="shopItemsGrid" class="shop-items-grid"></div>
+        </div>
+      </div>
+
       <!-- Player Profile Modal -->
       <div id="profileModal" class="modal hidden">
         <div class="modal-content max-h-[85dvh] overflow-y-auto">
-          <h2>PLAYER PROFILE & STATS</h2>
+          <h2>AKUN &amp; STATISTIK</h2>
           <div id="profileAccountEmail" class="profile-account-badge">Guest (Offline)</div>
           <div id="profileDetailsContent">
-            <p>Loading stats...</p>
+            <p>Memuat statistik...</p>
           </div>
           <div class="modal-actions">
             <button id="hudLogoutBtn" type="button" class="btn btn-danger">Logout</button>
-            <button id="closeProfileBtn" type="button" class="btn btn-secondary">CLOSE</button>
+            <button id="closeProfileBtn" type="button" class="btn btn-secondary">Tutup</button>
           </div>
         </div>
       </div>

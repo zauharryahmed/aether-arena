@@ -1,7 +1,9 @@
 /**
  * @file js/combat.js
- * Hit detection anti double-hit per frame, damage/CRIT, basic attack & skill execution,
- * turret/minion combat, kill/assist/gold rewards, level scaling, dan kondisi Victory/Defeat.
+ * Hit detection anti double-hit per frame, damage/CRIT, basic attack & skill execution
+ * dengan CDR dinamis, sistem XP & Level-Up (stat item & level tetap menempel saat respawn),
+ * assist tracking, Recall & Heal/Restore, turret/minion combat, banner notifikasi,
+ * dan kondisi Victory/Defeat.
  *
  * Imports:
  * - gameState from ./state.js
@@ -9,8 +11,12 @@
  * - cleanupDeadMinions from ./arena.js
  * - saveMatchResult from ./storage.js
  * - showScreen from ./ui/login.js
+ * - recalcHeroStats from ./items.js
  *
  * Named exports:
+ * - showMatchBanner
+ * - awardXp
+ * - executeUtilityAction
  * - updateCombat
  * - executeBasicAttack
  * - executeHeroSkill
@@ -28,9 +34,56 @@ import {
 import { cleanupDeadMinions } from './arena.js';
 import { saveMatchResult } from './storage.js';
 import { showScreen } from './ui/login.js';
+import { recalcHeroStats } from './items.js';
+
+const MAX_LEVEL = 15;
+const RECALL_CHANNEL_TIME = 1.8;
+const RECALL_COOLDOWN = 6;
+const HEAL_COOLDOWN = 22;
 
 function getEntityKey(entity) {
   return entity.id || `${entity.role || 'unit'}_${entity.name || ''}_${entity.team}`;
+}
+
+export function showMatchBanner(text, type = 'info', duration = 2.4) {
+  if (!text) return;
+  gameState.banner.text = text;
+  gameState.banner.type = type;
+  gameState.banner.timer = Math.max(0.5, duration);
+}
+
+export function awardXp(hero, amount, showFloating = false) {
+  if (!hero || !hero.role || !Number.isFinite(amount) || amount <= 0) return;
+  const currentLvl = hero.level || 1;
+  if (currentLvl >= MAX_LEVEL) return;
+
+  hero.xp = (hero.xp || 0) + amount;
+  if (!Number.isFinite(hero.xpToNext) || hero.xpToNext <= 0) {
+    hero.xpToNext = 120 + (currentLvl - 1) * 55;
+  }
+
+  let leveledUp = false;
+  while ((hero.level || 1) < MAX_LEVEL && hero.xp >= hero.xpToNext) {
+    hero.xp -= hero.xpToNext;
+    hero.level = (hero.level || 1) + 1;
+    hero.xpToNext = Math.round(120 + (hero.level - 1) * 60);
+    recalcHeroStats(hero);
+    if (hero.hp > 0) {
+      hero.hp = Math.min(hero.maxHp, hero.hp + Math.round(150 + hero.level * 18));
+    }
+    leveledUp = true;
+  }
+
+  if (leveledUp) {
+    addFloatingText(hero.x, hero.y - 44, 'LEVEL UP!', 'gold');
+    addRingEffect(hero.x, hero.y, 68, '#fbbf24', 0.45);
+    addVFXParticle(hero.x, hero.y, '#fde047', 6, 150);
+    if (hero.isPlayer) {
+      showMatchBanner(`LEVEL UP! Sekarang Lv ${hero.level}`, 'gold', 2.4);
+    }
+  } else if (showFloating && hero.isPlayer) {
+    addFloatingText(hero.x, hero.y - 26, `+${Math.round(amount)} XP`, 'heal');
+  }
 }
 
 export function applyDamage(target, rawDamage, attacker, options = {}) {
@@ -46,6 +99,20 @@ export function applyDamage(target, rawDamage, attacker, options = {}) {
 
   target.hp = Math.max(0, target.hp - dmg);
   target.lastAttacker = attacker || null;
+
+  // Batalkan Recall bila hero menerima damage
+  if (target.role && target.recallTimer > 0) {
+    target.recallTimer = 0;
+    if (target.isPlayer) {
+      showMatchBanner('Recall dibatalkan oleh serangan!', 'danger', 1.8);
+    }
+  }
+
+  // Rekam damager terbaru untuk sistem assist
+  if (target.role && attacker && attacker.role && attacker.team !== target.team) {
+    if (!target.recentDamagers) target.recentDamagers = {};
+    target.recentDamagers[getEntityKey(attacker)] = gameState.elapsedTime;
+  }
 
   const label = options.isCrit ? `CRIT ${dmg}` : `-${dmg}`;
   addFloatingText(target.x, target.y - (target.radius || 18) - 8, label, options.isCrit ? 'crit' : 'damage');
@@ -64,10 +131,45 @@ export function applyDamage(target, rawDamage, attacker, options = {}) {
   return false;
 }
 
+export function executeUtilityAction(hero, action) {
+  if (!hero || hero.hp <= 0) return false;
+  if (!hero.utilityCooldowns) hero.utilityCooldowns = { recall: 0, heal: 0 };
+
+  if (action === 'recall') {
+    if ((hero.utilityCooldowns.recall || 0) > 0 || hero.recallTimer > 0) return false;
+    hero.recallTimer = RECALL_CHANNEL_TIME;
+    hero.utilityCooldowns.recall = RECALL_COOLDOWN;
+    addRingEffect(hero.x, hero.y, 44, '#38bdf8', 0.5);
+    if (hero.isPlayer) {
+      showMatchBanner('Kembali ke base... (jangan bergerak)', 'info', RECALL_CHANNEL_TIME);
+    }
+    return true;
+  }
+
+  if (action === 'heal') {
+    if ((hero.utilityCooldowns.heal || 0) > 0) return false;
+    const healAmount = Math.round((hero.maxHp || 2000) * 0.26);
+    hero.hp = Math.min(hero.maxHp, hero.hp + healAmount);
+    hero.utilityCooldowns.heal = HEAL_COOLDOWN;
+    addFloatingText(hero.x, hero.y - 36, `+${healAmount} HP`, 'heal');
+    addRingEffect(hero.x, hero.y, 64, '#34d399', 0.42);
+    addVFXParticle(hero.x, hero.y, '#34d399', 5, 130);
+    if (hero.isPlayer) {
+      showMatchBanner(`Restore aktif! +${healAmount} HP`, 'success', 1.6);
+    }
+    return true;
+  }
+
+  return false;
+}
+
 export function executeBasicAttack(hero, dirX, dirY) {
   if (!hero || hero.hp <= 0) return false;
   const cd = hero.attackCooldown || 0;
   if (cd > 0) return false;
+
+  // Menyerang membatalkan channel Recall
+  if (hero.recallTimer > 0) hero.recallTimer = 0;
 
   const atkSpeed = Math.max(0.4, hero.attackSpeed || 1.0);
   hero.attackCooldown = 1 / atkSpeed;
@@ -79,7 +181,6 @@ export function executeBasicAttack(hero, dirX, dirY) {
   hero.angle = aimAngle;
 
   if (hero.role === 'tank') {
-    // Tebasan jarak dekat dengan anti double-hit Set
     const hitIds = new Set();
     const reach = (hero.attackRange || 82) + 18;
     addSlashEffect(hero.x + nx * 18, hero.y + ny * 18, aimAngle, reach * 0.68, hero.accentColor || '#fbbf24', 0.2);
@@ -105,7 +206,6 @@ export function executeBasicAttack(hero, dirX, dirY) {
       }
     }
   } else {
-    // Mage & Archer melempar proyektil
     const speed = hero.role === 'archer' ? 600 : 490;
     spawnProjectile({
       x: hero.x + nx * 18,
@@ -131,7 +231,13 @@ export function executeHeroSkill(hero, skillIdx, dirX, dirY) {
   if (!skill) return false;
   if (skill.remainingCd && skill.remainingCd > 0) return false;
 
-  skill.remainingCd = Number.isFinite(skill.cooldown) ? skill.cooldown : 5;
+  if (hero.recallTimer > 0) hero.recallTimer = 0;
+
+  const baseCd = Number.isFinite(skill.cooldown) ? skill.cooldown : 5;
+  const cdr = Math.max(0, Math.min(0.45, hero.cdr || 0));
+  const effectiveCd = Math.max(1.0, baseCd * (1 - cdr));
+  skill.effectiveCooldown = effectiveCd;
+  skill.remainingCd = effectiveCd;
 
   const len = Math.hypot(dirX, dirY);
   const nx = len > 0.001 ? dirX / len : Math.cos(hero.angle || 0);
@@ -141,15 +247,19 @@ export function executeHeroSkill(hero, skillIdx, dirX, dirY) {
 
   const color = skill.color || hero.accentColor || '#60a5fa';
   const hitIds = new Set();
+  const atkScale = 1 + Math.max(0, ((hero.level || 1) - 1) * 0.06);
+  const bonusFromItems = Math.max(0, (hero.attackPower || 0) - (hero.baseAttackPower || 120)) * 0.7;
 
   if (skill.type === 'buff') {
     if (skill.shield) {
-      hero.shield = (hero.shield || 0) + skill.shield;
-      addFloatingText(hero.x, hero.y - 34, `+${skill.shield} SHD`, 'heal');
+      const shd = Math.round(skill.shield * atkScale);
+      hero.shield = (hero.shield || 0) + shd;
+      addFloatingText(hero.x, hero.y - 34, `+${shd} SHD`, 'heal');
     }
     if (skill.bonusHp) {
-      hero.hp = Math.min(hero.maxHp, hero.hp + skill.bonusHp);
-      addFloatingText(hero.x, hero.y - 34, `+${skill.bonusHp}`, 'heal');
+      const healVal = Math.round(skill.bonusHp * atkScale);
+      hero.hp = Math.min(hero.maxHp, hero.hp + healVal);
+      addFloatingText(hero.x, hero.y - 34, `+${healVal}`, 'heal');
     }
     addRingEffect(hero.x, hero.y, 75, color, 0.35);
     return true;
@@ -169,7 +279,7 @@ export function executeHeroSkill(hero, skillIdx, dirX, dirY) {
       if (hitIds.has(key)) return;
       if (Math.hypot(t.x - hero.x, t.y - hero.y) <= 82 + (t.radius || 18)) {
         hitIds.add(key);
-        applyDamage(t, skill.damage || 220, hero, { color, isCrit: true });
+        applyDamage(t, (skill.damage || 220) * atkScale + bonusFromItems, hero, { color, isCrit: true });
       }
     });
     return true;
@@ -190,7 +300,7 @@ export function executeHeroSkill(hero, skillIdx, dirX, dirY) {
       if (hitIds.has(key)) return;
       if (Math.hypot(t.x - cx, t.y - cy) <= radius + (t.radius || 18)) {
         hitIds.add(key);
-        applyDamage(t, skill.damage || 320, hero, { color, isCrit: skillIdx === 2 });
+        applyDamage(t, (skill.damage || 320) * atkScale + bonusFromItems, hero, { color, isCrit: skillIdx === 2 });
       }
     });
     return true;
@@ -208,13 +318,12 @@ export function executeHeroSkill(hero, skillIdx, dirX, dirY) {
       const dist = Math.hypot(t.x - hero.x, t.y - hero.y);
       if (dist <= reach + (t.radius || 18)) {
         hitIds.add(key);
-        applyDamage(t, skill.damage || 260, hero, { color, isCrit: true });
+        applyDamage(t, (skill.damage || 260) * atkScale + bonusFromItems, hero, { color, isCrit: true });
       }
     });
     return true;
   }
 
-  // Default: projectile skill (multi-shot untuk skill ultimate archer atau piercing)
   const count = skill.id === 's2' ? 3 : 1;
   const speed = hero.role === 'archer' ? 680 : 540;
   for (let i = 0; i < count; i++) {
@@ -225,7 +334,7 @@ export function executeHeroSkill(hero, skillIdx, dirX, dirY) {
       y: hero.y + Math.sin(a) * 20,
       vx: Math.cos(a) * speed,
       vy: Math.sin(a) * speed,
-      damage: (skill.damage || 240) / (count > 1 ? 1.8 : 1),
+      damage: ((skill.damage || 240) * atkScale + bonusFromItems) / (count > 1 ? 1.8 : 1),
       range: (skill.range || 340) + 60,
       team: hero.team,
       owner: hero,
@@ -242,17 +351,20 @@ export function executeHeroSkill(hero, skillIdx, dirX, dirY) {
 function awardGold(killer, amount) {
   if (!killer || killer.gold === undefined) return;
   killer.gold += amount;
-  const nextLevel = Math.min(15, 1 + Math.floor((killer.gold - 300) / 350));
-  if (nextLevel > (killer.level || 1)) {
-    killer.level = nextLevel;
-    killer.maxHp += 140;
-    killer.hp = Math.min(killer.maxHp, killer.hp + 180);
-    killer.attackPower = (killer.attackPower || 100) + 12;
-    addFloatingText(killer.x, killer.y - 42, `LVL ${nextLevel}!`, 'gold');
-    addRingEffect(killer.x, killer.y, 56, '#fbbf24', 0.35);
+  if (killer.isPlayer && amount >= 20) {
+    addFloatingText(killer.x, killer.y - 28, `+${amount} G`, 'gold');
   }
-  if (killer.isPlayer) {
-    addFloatingText(killer.x, killer.y - 28, `+${amount} 🪙`, 'gold');
+}
+
+function shareNearbyAllyRewards(x, y, team, excludeKey, xpAmount, goldAmount) {
+  for (let i = 0; i < gameState.heroes.length; i++) {
+    const ally = gameState.heroes[i];
+    if (!ally || ally.team !== team || ally.hp <= 0) continue;
+    if (getEntityKey(ally) === excludeKey) continue;
+    if (Math.hypot(ally.x - x, ally.y - y) <= 440) {
+      awardXp(ally, xpAmount, false);
+      if (goldAmount > 0) awardGold(ally, goldAmount);
+    }
   }
 }
 
@@ -260,28 +372,80 @@ function handleEntityDeath(entity, killer) {
   addVFXParticle(entity.x, entity.y, entity.team === 'blue' ? '#60a5fa' : '#f87171', 6, 175);
 
   if (entity.role) {
-    // Hero death -> respawn di base & catat skor/KDA
+    // Hero mati -> catat kill/assist/XP/gold, lalu respawn dengan stat level & item tetap menempel
     entity.deaths = (entity.deaths || 0) + 1;
     if (entity.team === 'blue') gameState.redKills += 1;
     else gameState.blueKills += 1;
 
+    const killerKey = killer && killer.role ? getEntityKey(killer) : '';
     if (killer && killer.role) {
       killer.kills = (killer.kills || 0) + 1;
-      awardGold(killer, 200);
+      awardGold(killer, 220);
+      awardXp(killer, 180, true);
     }
 
+    // Assist rewards untuk hero yang menyerang dalam 8 detik terakhir
+    if (entity.recentDamagers) {
+      for (let i = 0; i < gameState.heroes.length; i++) {
+        const candidate = gameState.heroes[i];
+        if (!candidate || candidate.team === entity.team) continue;
+        const key = getEntityKey(candidate);
+        if (key === killerKey) continue;
+        const lastHitAt = entity.recentDamagers[key];
+        if (lastHitAt !== undefined && gameState.elapsedTime - lastHitAt <= 8) {
+          candidate.assists = (candidate.assists || 0) + 1;
+          awardGold(candidate, 95);
+          awardXp(candidate, 95, true);
+        }
+      }
+      entity.recentDamagers = {};
+    }
+
+    // Banner notifikasi
+    if (!gameState.firstBloodClaimed) {
+      gameState.firstBloodClaimed = true;
+      showMatchBanner(`FIRST BLOOD! ${killer && killer.name ? killer.name : 'Tim'}`, entity.team === 'red' ? 'gold' : 'danger', 2.8);
+    } else if (entity.isPlayer) {
+      showMatchBanner('Kamu tereliminasi — Respawn di base!', 'danger', 2.4);
+    } else if (killer && killer.isPlayer) {
+      showMatchBanner(`ELIMINATED ${entity.name}! +220G`, 'gold', 2.4);
+    }
+
+    // Respawn mempertahankan level, xp, xpToNext, dan items
+    recalcHeroStats(entity);
     entity.hp = entity.maxHp;
     entity.shield = 0;
+    entity.recallTimer = 0;
     entity.x = entity.team === 'blue' ? 280 : gameState.arenaWidth - 280;
     entity.y = gameState.arenaHeight / 2 + (Math.random() - 0.5) * 80;
     addRingEffect(entity.x, entity.y, 60, entity.team === 'blue' ? '#3b82f6' : '#ef4444', 0.4);
   } else if (entity.minionType) {
-    const reward = entity.minionType === 'shield' ? 60 : 40;
-    awardGold(killer, reward);
+    const isShield = entity.minionType === 'shield';
+    const goldReward = isShield ? 65 : 45;
+    const xpReward = isShield ? 65 : 45;
+    if (killer && killer.role) {
+      awardGold(killer, goldReward);
+      awardXp(killer, xpReward, false);
+      shareNearbyAllyRewards(entity.x, entity.y, killer.team, getEntityKey(killer), Math.round(xpReward * 0.45), 0);
+    } else {
+      const winnerTeam = entity.team === 'blue' ? 'red' : 'blue';
+      shareNearbyAllyRewards(entity.x, entity.y, winnerTeam, '', Math.round(xpReward * 0.55), 15);
+    }
   } else if (entity.range && entity.cooldown !== undefined) {
     // Turret hancur
     addRingEffect(entity.x, entity.y, 120, '#fbbf24', 0.55);
-    awardGold(killer, 350);
+    const winningTeam = entity.team === 'blue' ? 'red' : 'blue';
+    for (let i = 0; i < gameState.heroes.length; i++) {
+      const h = gameState.heroes[i];
+      if (!h || h.team !== winningTeam) continue;
+      awardGold(h, h === killer ? 320 : 180);
+      awardXp(h, h === killer ? 220 : 140, false);
+    }
+    showMatchBanner(
+      winningTeam === 'blue' ? 'Turret musuh hancur! (+Gold & XP)' : 'Turret sekutu hancur!',
+      winningTeam === 'blue' ? 'success' : 'danger',
+      2.6
+    );
   }
 }
 
@@ -292,7 +456,6 @@ function updateTurrets(dt) {
 
     turret.cooldown = Math.max(0, turret.cooldown - dt);
 
-    // Prioritas turret: minion dulu, baru hero
     let target = null;
     let minDist = turret.range || 350;
 
@@ -399,11 +562,43 @@ export function updateCombat(dt) {
   const safeDt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.05) : 0.016;
   if (gameState.winner) return;
 
-  // Tick cooldown basic attack & skill semua hero
+  // Update timer banner notifikasi
+  if (gameState.banner && gameState.banner.timer > 0) {
+    gameState.banner.timer = Math.max(0, gameState.banner.timer - safeDt);
+  }
+
+  // Trickle pasif XP & gold setiap 1 detik
+  gameState.passiveTickAccum = (gameState.passiveTickAccum || 0) + safeDt;
+  if (gameState.passiveTickAccum >= 1.0) {
+    gameState.passiveTickAccum -= 1.0;
+    for (let i = 0; i < gameState.heroes.length; i++) {
+      const h = gameState.heroes[i];
+      if (!h) continue;
+      h.gold = (h.gold || 0) + 4;
+      awardXp(h, 6, false);
+    }
+  }
+
+  // Tick cooldown basic attack, skill, utility & recall channel semua hero
   for (let i = 0; i < gameState.heroes.length; i++) {
     const h = gameState.heroes[i];
     if (!h) continue;
     if (h.attackCooldown > 0) h.attackCooldown = Math.max(0, h.attackCooldown - safeDt);
+    if (h.utilityCooldowns) {
+      if (h.utilityCooldowns.recall > 0) h.utilityCooldowns.recall = Math.max(0, h.utilityCooldowns.recall - safeDt);
+      if (h.utilityCooldowns.heal > 0) h.utilityCooldowns.heal = Math.max(0, h.utilityCooldowns.heal - safeDt);
+    }
+    if (h.recallTimer > 0 && h.hp > 0) {
+      h.recallTimer = Math.max(0, h.recallTimer - safeDt);
+      if (h.recallTimer <= 0) {
+        h.x = h.team === 'blue' ? 280 : gameState.arenaWidth - 280;
+        h.y = gameState.arenaHeight / 2;
+        h.hp = h.maxHp;
+        addRingEffect(h.x, h.y, 70, '#38bdf8', 0.45);
+        addFloatingText(h.x, h.y - 36, 'RECALLED', 'heal');
+        if (h.isPlayer) showMatchBanner('Tiba di base! HP pulih penuh.', 'success', 1.8);
+      }
+    }
     if (Array.isArray(h.skills)) {
       for (let s = 0; s < h.skills.length; s++) {
         const sk = h.skills[s];
@@ -441,6 +636,7 @@ function formatDuration(seconds) {
 
 function triggerGameOver(playerWon, subtitle) {
   gameState.winner = playerWon ? 'blue' : 'red';
+  gameState.shopOpen = false;
 
   const titleEl = document.getElementById('gameoverTitle');
   const subEl = document.getElementById('gameoverSubtitle');

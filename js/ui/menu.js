@@ -1,8 +1,8 @@
 /**
  * @file js/ui/menu.js
- * Layar menu utama: info akun Email/Guest, tombol Logout, selector 9 hero (3 role),
- * preview vektor animasi, serta tombol mulai mode 3v3 & 1v1 memakai createHeroInstance
- * agar tiap hero memiliki object skills & cooldown independen.
+ * Alur dua langkah: pilih Mode (3v3 vs Bot / 1v1 vs Bot) -> pilih Hero (9 hero per role
+ * dengan preview vektor mini per kartu, stat dasar, preview skill, tombol Kembali & Mulai).
+ * Menggunakan createHeroInstance agar setiap hero punya cooldown & item independen.
  *
  * Imports:
  * - ALL_HEROES, HEROES_BY_ROLE, getHeroDefinition, createHeroInstance from ../heroes/index.js
@@ -11,10 +11,12 @@
  * - ARENA_MODES from ../config.js
  * - setupArena, spawnMinionWave from ../arena.js
  * - invalidateWorldCache from ../render/world.js
+ * - createVectorIconSvg from ../items.js
  * - showScreen, clearLoginPasswordFields from ./login.js
  *
  * Named exports:
  * - updateAccountUI
+ * - bindHudSkillButtons
  * - startMatch
  * - initMenuUI
  */
@@ -30,6 +32,7 @@ import { logoutUser } from '../auth.js';
 import { ARENA_MODES } from '../config.js';
 import { setupArena, spawnMinionWave } from '../arena.js';
 import { invalidateWorldCache } from '../render/world.js';
+import { createVectorIconSvg } from '../items.js';
 import { showScreen, clearLoginPasswordFields } from './login.js';
 
 export function updateAccountUI() {
@@ -44,11 +47,68 @@ export function updateAccountUI() {
 }
 
 function pickBotRoster(excludedId) {
-  const allIds = Object.keys(ALL_HEROES).filter((id) => id !== excludedId);
-  return allIds;
+  return Object.keys(ALL_HEROES).filter((id) => id !== excludedId);
 }
 
-export function startMatch(mode = ARENA_MODES.MODE_3V3) {
+function abbreviateSkillName(name, fallback) {
+  if (!name || typeof name !== 'string') return fallback;
+  const word = name.trim().split(/\s+/)[0] || fallback;
+  return word.length > 6 ? word.slice(0, 6) : word;
+}
+
+export function bindHudSkillButtons(hero) {
+  if (!hero) return;
+
+  const skillBtnIds = ['skill1Btn', 'skill2Btn', 'skill3Btn'];
+  const skillIconIds = ['skillIcon1', 'skillIcon2', 'skillIcon3'];
+  const skillNameIds = ['skillName1', 'skillName2', 'skillName3'];
+  const cdIds = ['cd1', 'cd2', 'cd3'];
+  const defaults = ['S1', 'S2', 'ULT'];
+
+  skillBtnIds.forEach((btnId, idx) => {
+    const btn = document.getElementById(btnId);
+    const iconSlot = document.getElementById(skillIconIds[idx]);
+    const nameEl = document.getElementById(skillNameIds[idx]);
+    const cdEl = document.getElementById(cdIds[idx]);
+    const skill = Array.isArray(hero.skills) ? hero.skills[idx] : null;
+
+    if (!btn) return;
+
+    if (!skill) {
+      btn.disabled = true;
+      btn.style.borderColor = 'rgba(255,255,255,0.16)';
+      btn.removeAttribute('title');
+      if (iconSlot) iconSlot.textContent = '';
+      if (nameEl) nameEl.textContent = defaults[idx];
+      if (cdEl) {
+        cdEl.style.transform = 'scaleY(0)';
+        cdEl.textContent = '';
+      }
+      return;
+    }
+
+    const accent = skill.color || hero.accentColor || (idx === 2 ? '#a78bfa' : '#60a5fa');
+    btn.disabled = false;
+    btn.style.borderColor = accent;
+    btn.style.boxShadow = `0 0 0 1px ${accent}55, 0 6px 14px rgba(0, 0, 0, 0.48)`;
+    btn.setAttribute('title', `${skill.name} (${skill.cooldown}s)`);
+    btn.setAttribute('aria-label', `${skill.name} (${skill.cooldown} detik)`);
+
+    if (iconSlot) {
+      iconSlot.textContent = '';
+      iconSlot.appendChild(createVectorIconSvg(skill.type || 'projectile', 18, accent));
+    }
+    if (nameEl) {
+      nameEl.textContent = abbreviateSkillName(skill.name, defaults[idx]);
+    }
+    if (cdEl) {
+      cdEl.style.transform = 'scaleY(0)';
+      cdEl.textContent = '';
+    }
+  });
+}
+
+export function startMatch(mode = gameState.mode || ARENA_MODES.MODE_3V3) {
   const safeMode = mode === ARENA_MODES.MODE_1V1 ? ARENA_MODES.MODE_1V1 : ARENA_MODES.MODE_3V3;
   resetMatchState(safeMode);
   invalidateWorldCache();
@@ -66,7 +126,6 @@ export function startMatch(mode = ARENA_MODES.MODE_3V3) {
   const blueStartX = safeMode === ARENA_MODES.MODE_3V3 ? 320 : 260;
   const redStartX = w - blueStartX;
 
-  // Player Hero (salinan bersih dengan skills/cooldown independen)
   const playerHero = createHeroInstance(gameState.selectedHeroId, {
     id: 'hero_player',
     isPlayer: true,
@@ -75,14 +134,11 @@ export function startMatch(mode = ARENA_MODES.MODE_3V3) {
     x: blueStartX,
     y: h / 2,
     angle: 0,
-    shield: 0,
-    attackCooldown: 0,
     waypointIndex: 1
   });
   gameState.player = playerHero;
   gameState.heroes.push(playerHero);
 
-  // Bot Sekutu & Lawan (tanpa berbagi objek cooldown dengan player atau definisi asli)
   const pool = pickBotRoster(playerHero.id);
   const pickId = (preferred, fallbackIdx) =>
     preferred !== playerHero.id && ALL_HEROES[preferred]
@@ -99,8 +155,6 @@ export function startMatch(mode = ARENA_MODES.MODE_3V3) {
         x: blueStartX,
         y: 580,
         angle: 0,
-        shield: 0,
-        attackCooldown: 0,
         waypointIndex: 1
       })
     );
@@ -113,8 +167,6 @@ export function startMatch(mode = ARENA_MODES.MODE_3V3) {
         x: blueStartX,
         y: h - 580,
         angle: 0,
-        shield: 0,
-        attackCooldown: 0,
         waypointIndex: 1
       })
     );
@@ -128,8 +180,6 @@ export function startMatch(mode = ARENA_MODES.MODE_3V3) {
         x: redStartX,
         y: h / 2,
         angle: Math.PI,
-        shield: 0,
-        attackCooldown: 0,
         waypointIndex: 1
       })
     );
@@ -142,8 +192,6 @@ export function startMatch(mode = ARENA_MODES.MODE_3V3) {
         x: redStartX,
         y: 580,
         angle: Math.PI,
-        shield: 0,
-        attackCooldown: 0,
         waypointIndex: 1
       })
     );
@@ -156,8 +204,6 @@ export function startMatch(mode = ARENA_MODES.MODE_3V3) {
         x: redStartX,
         y: h - 580,
         angle: Math.PI,
-        shield: 0,
-        attackCooldown: 0,
         waypointIndex: 1
       })
     );
@@ -171,49 +217,29 @@ export function startMatch(mode = ARENA_MODES.MODE_3V3) {
         x: redStartX,
         y: h / 2,
         angle: Math.PI,
-        shield: 0,
-        attackCooldown: 0,
         waypointIndex: 1
       })
     );
   }
 
-  // Inisialisasi posisi awal kamera agar langsung fokus pada player
   gameState.camera.x = Math.max(0, playerHero.x - window.innerWidth / 2);
   gameState.camera.y = Math.max(0, playerHero.y - window.innerHeight / 2);
 
   spawnMinionWave();
-  syncHudSkillsToHero(playerHero);
+  bindHudSkillButtons(playerHero);
   showScreen('playing');
 }
 
-function syncHudSkillsToHero(hero) {
-  if (!hero) return;
-  const avatarEl = document.getElementById('hudHeroAvatar');
-  if (avatarEl) {
-    avatarEl.style.background = hero.accentColor || '#3b82f6';
-    avatarEl.style.borderColor = hero.team === 'blue' ? '#93c5fd' : '#fca5a5';
-    avatarEl.textContent = (hero.name || 'H').charAt(0).toUpperCase();
-    avatarEl.style.display = 'flex';
-    avatarEl.style.alignItems = 'center';
-    avatarEl.style.justifyContent = 'center';
-    avatarEl.style.color = '#0f172a';
-    avatarEl.style.fontWeight = '900';
-    avatarEl.style.fontSize = '11px';
-  }
-
-  const skillBtnIds = ['skill1Btn', 'skill2Btn', 'skill3Btn'];
-  skillBtnIds.forEach((btnId, idx) => {
-    const btn = document.getElementById(btnId);
-    const skill = hero.skills && hero.skills[idx];
-    if (!btn || !skill) return;
-    btn.setAttribute('title', `${skill.name} (${skill.cooldown}s)`);
-    btn.setAttribute('aria-label', skill.name);
-    const iconEl = btn.querySelector('.skill-icon');
-    if (iconEl && skill.icon) {
-      iconEl.textContent = skill.icon;
-    }
-  });
+function renderMiniHeroAvatar(canvasEl, hero) {
+  if (!canvasEl || !hero || typeof hero.render !== 'function') return;
+  const ctx = canvasEl.getContext('2d');
+  if (!ctx) return;
+  ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+  ctx.save();
+  ctx.translate(canvasEl.width / 2, canvasEl.height / 2);
+  ctx.scale(0.86, 0.86);
+  hero.render(ctx, 0, 0, -Math.PI * 0.18, '#3b82f6', 18);
+  ctx.restore();
 }
 
 export function initMenuUI() {
@@ -223,22 +249,97 @@ export function initMenuUI() {
   const previewHeroName = document.getElementById('previewHeroName');
   const previewHeroRole = document.getElementById('previewHeroRole');
   const previewHeroDesc = document.getElementById('previewHeroDesc');
+  const heroStatsGrid = document.getElementById('heroStatsGrid');
+  const heroSkillsPreview = document.getElementById('heroSkillsPreview');
+  const heroSelectedModeBadge = document.getElementById('heroSelectedModeBadge');
   const previewCanvas = document.getElementById('heroPreviewCanvas');
   const previewCtx = previewCanvas ? previewCanvas.getContext('2d') : null;
 
   let animFrame = 0;
 
+  function renderHeroStats(hero) {
+    if (!heroStatsGrid || !hero) return;
+    heroStatsGrid.textContent = '';
+    const stats = [
+      ['HP', hero.maxHp],
+      ['ATK', hero.attackPower],
+      ['SPD', hero.speed],
+      ['RNG', hero.attackRange]
+    ];
+    stats.forEach(([label, value]) => {
+      const box = document.createElement('div');
+      box.className = 'hero-stat-pill';
+      const lbl = document.createElement('span');
+      lbl.textContent = label;
+      const val = document.createElement('strong');
+      val.textContent = String(value);
+      box.appendChild(lbl);
+      box.appendChild(val);
+      heroStatsGrid.appendChild(box);
+    });
+  }
+
+  function renderHeroSkills(hero) {
+    if (!heroSkillsPreview || !hero || !Array.isArray(hero.skills)) return;
+    heroSkillsPreview.textContent = '';
+    const keys = ['J', 'K', 'L'];
+    hero.skills.forEach((sk, idx) => {
+      const chip = document.createElement('div');
+      chip.className = 'hero-skill-chip';
+      const accent = sk.color || hero.accentColor || '#60a5fa';
+      chip.style.borderColor = `${accent}88`;
+
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'hero-skill-chip-icon';
+      iconWrap.style.background = `${accent}24`;
+      iconWrap.appendChild(createVectorIconSvg(sk.type || 'projectile', 16, accent));
+
+      const meta = document.createElement('div');
+      meta.className = 'hero-skill-chip-meta';
+      const title = document.createElement('strong');
+      title.textContent = `${keys[idx]} · ${sk.name}`;
+      const sub = document.createElement('span');
+      sub.textContent = `CD ${sk.cooldown}s · ${String(sk.type || 'skill').toUpperCase()}`;
+      meta.appendChild(title);
+      meta.appendChild(sub);
+
+      chip.appendChild(iconWrap);
+      chip.appendChild(meta);
+      heroSkillsPreview.appendChild(chip);
+    });
+  }
+
+  function updatePreview(hero) {
+    if (!hero) return;
+    if (selectedRoleText) selectedRoleText.textContent = (hero.role || 'tank').toUpperCase();
+    if (previewHeroName) previewHeroName.textContent = hero.name;
+    if (previewHeroRole) previewHeroRole.textContent = hero.title;
+    if (previewHeroDesc) previewHeroDesc.textContent = hero.description;
+    renderHeroStats(hero);
+    renderHeroSkills(hero);
+  }
+
   function renderHeroList(role) {
     if (!heroListEl) return;
-    heroListEl.innerHTML = '';
+    heroListEl.textContent = '';
     const heroes = HEROES_BY_ROLE[role] || [];
     heroes.forEach((h) => {
-      const card = document.createElement('div');
+      const card = document.createElement('button');
+      card.type = 'button';
       card.className = `hero-card ${gameState.selectedHeroId === h.id ? 'selected' : ''}`;
+
+      const miniCanvas = document.createElement('canvas');
+      miniCanvas.width = 56;
+      miniCanvas.height = 56;
+      miniCanvas.className = 'hero-mini-canvas';
+      renderMiniHeroAvatar(miniCanvas, h);
+
       const nameEl = document.createElement('strong');
       nameEl.textContent = h.name;
       const titleEl = document.createElement('span');
       titleEl.textContent = h.title;
+
+      card.appendChild(miniCanvas);
       card.appendChild(nameEl);
       card.appendChild(titleEl);
       card.addEventListener('click', () => {
@@ -250,11 +351,17 @@ export function initMenuUI() {
     });
   }
 
-  function updatePreview(hero) {
-    if (!hero) return;
-    if (previewHeroName) previewHeroName.textContent = hero.name;
-    if (previewHeroRole) previewHeroRole.textContent = hero.title;
-    if (previewHeroDesc) previewHeroDesc.textContent = hero.description;
+  function openHeroSelection(mode) {
+    const safeMode = mode === ARENA_MODES.MODE_1V1 ? ARENA_MODES.MODE_1V1 : ARENA_MODES.MODE_3V3;
+    gameState.mode = safeMode;
+    setupArena(safeMode);
+    invalidateWorldCache();
+    if (heroSelectedModeBadge) {
+      heroSelectedModeBadge.textContent = safeMode === ARENA_MODES.MODE_1V1 ? '1V1 VS BOT' : '3V3 VS BOT';
+    }
+    renderHeroList(gameState.selectedRole || 'tank');
+    updatePreview(getHeroDefinition(gameState.selectedHeroId));
+    showScreen('hero');
   }
 
   roleTabs.forEach((tab) => {
@@ -263,7 +370,6 @@ export function initMenuUI() {
       tab.classList.add('active');
       const role = tab.getAttribute('data-role') || 'tank';
       gameState.selectedRole = role;
-      if (selectedRoleText) selectedRoleText.textContent = role.toUpperCase();
       const roleHeroes = HEROES_BY_ROLE[role] || [];
       const firstHero = roleHeroes[0];
       if (firstHero) {
@@ -274,24 +380,17 @@ export function initMenuUI() {
     });
   });
 
-  // Render awal
-  renderHeroList(gameState.selectedRole || 'tank');
-  updatePreview(getHeroDefinition(gameState.selectedHeroId));
-
-  // Animasi preview vektor hanya digambar saat layar menu aktif (hemat baterai HP)
+  // Preview vektor animasi hanya saat di layar pemilihan hero
   function previewLoop() {
-    if (gameState.currentScreen === 'menu' && previewCtx && previewCanvas) {
+    if (gameState.currentScreen === 'hero' && previewCtx && previewCanvas) {
       previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
       const def = getHeroDefinition(gameState.selectedHeroId);
       if (def && typeof def.render === 'function') {
-        def.render(
-          previewCtx,
-          previewCanvas.width / 2,
-          previewCanvas.height / 2,
-          animFrame * 0.02,
-          '#3b82f6',
-          animFrame
-        );
+        previewCtx.save();
+        previewCtx.translate(previewCanvas.width / 2, previewCanvas.height / 2);
+        previewCtx.scale(1.18, 1.18);
+        def.render(previewCtx, 0, 0, animFrame * 0.022, '#3b82f6', animFrame);
+        previewCtx.restore();
       }
       animFrame++;
     }
@@ -299,10 +398,9 @@ export function initMenuUI() {
   }
   requestAnimationFrame(previewLoop);
 
-  // Logout di Menu Utama
+  // Logout di Menu Mode
   const logoutBtn = document.getElementById('logoutBtn');
   updateAccountUI();
-
   if (logoutBtn) {
     logoutBtn.addEventListener('click', async () => {
       await logoutUser();
@@ -312,14 +410,24 @@ export function initMenuUI() {
     });
   }
 
-  // Tombol mulai match
+  // Step 1: Pilih Mode -> Step 2: Pilih Hero
   const btn3v3 = document.getElementById('mode3v3Btn');
   const btn1v1 = document.getElementById('mode1v1Btn');
+  if (btn3v3) btn3v3.addEventListener('click', () => openHeroSelection(ARENA_MODES.MODE_3V3));
+  if (btn1v1) btn1v1.addEventListener('click', () => openHeroSelection(ARENA_MODES.MODE_1V1));
 
-  if (btn3v3) {
-    btn3v3.addEventListener('click', () => startMatch(ARENA_MODES.MODE_3V3));
+  // Step 2: Tombol Kembali & Mulai Pertandingan
+  const heroBackBtn = document.getElementById('heroBackBtn');
+  const startMatchBtn = document.getElementById('startMatchBtn');
+  if (heroBackBtn) {
+    heroBackBtn.addEventListener('click', () => {
+      updateAccountUI();
+      showScreen('menu');
+    });
   }
-  if (btn1v1) {
-    btn1v1.addEventListener('click', () => startMatch(ARENA_MODES.MODE_1V1));
+  if (startMatchBtn) {
+    startMatchBtn.addEventListener('click', () => {
+      startMatch(gameState.mode);
+    });
   }
 }

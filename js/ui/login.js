@@ -1,6 +1,11 @@
 /**
- * @file login.js
- * Login & Sign Up screen UI controller (Email & Password + Forgot Password + Local Hint + Guest Offline).
+ * @file js/ui/login.js
+ * Kontroler layar Login & Sign Up (Email & Password + Forgot Password + Local Hint + Guest Offline)
+ * serta manajemen perpindahan state layar ('login' | 'menu' | 'hero' | 'playing' | 'gameover').
+ *
+ * Imports:
+ * - gameState from ../state.js
+ * - loginWithEmail, registerWithEmail, resetPasswordWithEmail, enterGuestMode from ../auth.js
  *
  * Named exports:
  * - showScreen
@@ -19,6 +24,7 @@ import {
 const SCREEN_IDS = {
   login: 'loginScreen',
   menu: 'menuScreen',
+  hero: 'heroScreen',
   playing: 'hudScreen',
   gameover: 'gameoverScreen'
 };
@@ -35,9 +41,12 @@ export function showScreen(screenName) {
     }
   });
 
-  const profileModal = document.getElementById('profileModal');
-  if (profileModal && screenName !== 'playing') {
-    profileModal.classList.add('hidden');
+  if (screenName !== 'playing') {
+    gameState.shopOpen = false;
+    const profileModal = document.getElementById('profileModal');
+    const shopModal = document.getElementById('shopModal');
+    if (profileModal) profileModal.classList.add('hidden');
+    if (shopModal) shopModal.classList.add('hidden');
   }
 }
 
