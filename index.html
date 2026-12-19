@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Aether Arena - 2D MOBA Action RPG</title>
+    <meta name="description" content="Action-packed 2.5D Vector MOBA game inspired by MLBB with 3v3 and 1v1 modes, 9 distinct heroes, AI bots, and Firebase auth." />
+    <meta property="og:title" content="Aether Arena" />
+    <meta property="og:description" content="Action-packed 2.5D Vector MOBA game inspired by MLBB." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <!-- Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- UI Overlay Container -->
+    <div id="uiContainer">
+      <!-- Login & Sign Up Screen (Initial Screen) -->
+      <div id="loginScreen" class="screen active">
+        <div class="menu-backdrop"></div>
+        <div class="login-card">
+          <div class="login-brand">
+            <h1 class="glitch-title login-title" data-text="AETHER ARENA">AETHER ARENA</h1>
+            <p class="subtitle login-subtitle">2.5D VECTOR BATTLEFIELD</p>
+          </div>
+
+          <div class="auth-tabs" role="tablist" aria-label="Pilih mode autentikasi">
+            <button
+              id="tabLoginBtn"
+              type="button"
+              class="auth-tab active"
+              role="tab"
+              aria-selected="true"
+              aria-controls="loginForm"
+            >
+              Masuk
+            </button>
+            <button
+              id="tabSignupBtn"
+              type="button"
+              class="auth-tab"
+              role="tab"
+              aria-selected="false"
+              aria-controls="signupForm"
+            >
+              Daftar
+            </button>
+          </div>
+
+          <!-- Mode Masuk (Login) -->
+          <form id="loginForm" class="auth-form" novalidate>
+            <div class="form-group">
+              <label for="loginEmail">Email</label>
+              <input
+                id="loginEmail"
+                type="email"
+                inputmode="email"
+                autocomplete="email"
+                placeholder="nama@email.com"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="loginPassword">Password</label>
+              <div class="password-input-wrap">
+                <input
+                  id="loginPassword"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Masukkan password"
+                  required
+                />
+                <button
+                  id="toggleLoginPassword"
+                  type="button"
+                  class="password-toggle-btn"
+                  aria-label="Tampilkan password"
+                  aria-pressed="false"
+                >
+                  <svg class="icon-eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                  <svg class="icon-eye-closed hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="auth-form-row">
+              <button id="forgotPasswordBtn" type="button" class="link-btn">Lupa password?</button>
+            </div>
+
+            <button id="loginSubmitBtn" type="submit" class="btn btn-primary btn-block">Masuk</button>
+          </form>
+
+          <!-- Mode Daftar (Sign Up) -->
+          <form id="signupForm" class="auth-form hidden" novalidate>
+            <div class="form-group">
+              <label for="signupEmail">Email</label>
+              <input
+                id="signupEmail"
+                type="email"
+                inputmode="email"
+                autocomplete="email"
+                placeholder="nama@email.com"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="signupPassword">Password (min. 6 karakter)</label>
+              <div class="password-input-wrap">
+                <input
+                  id="signupPassword"
+                  type="password"
+                  autocomplete="new-password"
+                  minlength="6"
+                  placeholder="Minimal 6 karakter"
+                  required
+                />
+                <button
+                  id="toggleSignupPassword"
+                  type="button"
+                  class="password-toggle-btn"
+                  aria-label="Tampilkan password"
+                  aria-pressed="false"
+                >
+                  <svg class="icon-eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                  <svg class="icon-eye-closed hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="signupHint">Hint Password (opsional)</label>
+              <input
+                id="signupHint"
+                type="text"
+                maxlength="120"
+                autocomplete="off"
+                placeholder="Contoh: Nama hewan peliharaan pertama"
+              />
+              <span class="field-help">Disimpan lokal di browser ini (jangan tulis password asli).</span>
+            </div>
+
+            <button id="signupSubmitBtn" type="submit" class="btn btn-primary btn-block">Daftar</button>
+          </form>
+
+          <!-- Non-blocking status / error / hint display -->
+          <div id="authStatusMessage" class="auth-status hidden" role="status" aria-live="polite"></div>
+
+          <div class="auth-divider"><span>atau</span></div>
+
+          <button id="guestPlayBtn" type="button" class="btn btn-secondary btn-block">
+            Main sebagai Guest (Offline)
+          </button>
+        </div>
+      </div>
+
+      <!-- Menu Screen -->
+      <div id="menuScreen" class="screen">
+        <div class="menu-backdrop"></div>
+        <div class="menu-content">
+          <div class="game-logo">
+            <h1 class="glitch-title" data-text="AETHER ARENA">AETHER ARENA</h1>
+            <p class="subtitle">2.5D VECTOR BATTLEFIELD</p>
+          </div>
+          
+          <div class="auth-bar" id="authBar">
+            <span id="userStatusText">Guest (Offline)</span>
+            <button id="logoutBtn" type="button" class="btn btn-danger btn-sm">Logout</button>
+          </div>
+
+          <div class="menu-grid">
+            <div class="mode-selection-card">
+              <h2>SELECT BATTLE MODE</h2>
+              <div class="mode-buttons">
+                <button id="mode3v3Btn" class="btn btn-primary btn-lg">3V3 BATTLE (3 LANES)</button>
+                <button id="mode1v1Btn" class="btn btn-accent btn-lg">1V1 DUEL (1 LANE)</button>
+              </div>
+            </div>
+
+            <div class="roster-selection-card">
+              <h2>SELECT HERO (<span id="selectedRoleText">TANK</span>)</h2>
+              <div class="role-tabs">
+                <button class="role-tab active" data-role="tank">Tank / Fighter</button>
+                <button class="role-tab" data-role="mage">Mage</button>
+                <button class="role-tab" data-role="archer">Archer</button>
+              </div>
+              <div id="heroList" class="hero-list">
+                <!-- Populated dynamically -->
+              </div>
+              <div id="heroPreviewContainer" class="hero-preview-box">
+                <canvas id="heroPreviewCanvas" width="120" height="120"></canvas>
+                <div id="heroDetails">
+                  <h3 id="previewHeroName">Valiant</h3>
+                  <p id="previewHeroRole">Vanguard Defender</p>
+                  <p id="previewHeroDesc">High HP, shield slam, and unstoppable charge.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="menu-footer">
+            <p>Controls: Left Joystick (Mobile) / WASD (PC) | Right Buttons / J-K-L Skills</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- HUD Screen (Playing) -->
+      <div id="hudScreen" class="screen">
+        <!-- Top Bar -->
+        <div class="hud-top">
+          <div class="team-score blue-score">
+            <span class="score-label">BLUE</span>
+            <span id="blueKills">0</span>
+          </div>
+          <div class="match-timer-box">
+            <span id="matchTimer">03:00</span>
+          </div>
+          <div class="team-score red-score">
+            <span class="score-label">RED</span>
+            <span id="redKills">0</span>
+          </div>
+          <button id="profileBtn" class="btn btn-icon" title="Player Stats">👤</button>
+          <button id="pauseBtn" class="btn btn-icon" title="Pause / Menu">⏸</button>
+        </div>
+
+        <!-- Minimap Container (Top Left) -->
+        <div class="minimap-container">
+          <canvas id="minimapCanvas" width="160" height="160"></canvas>
+        </div>
+
+        <!-- Player Status / Gold / Level (Top Left below minimap) -->
+        <div class="player-hud-info">
+          <div class="hero-avatar-hud" id="hudHeroAvatar"></div>
+          <div class="hud-stats-bar">
+            <div class="hud-level">LVL <span id="hudLevel">1</span></div>
+            <div class="hud-gold">🪙 <span id="hudGold">300</span></div>
+          </div>
+        </div>
+
+        <!-- Floating Damage / Notifications -->
+        <div id="floatingTextLayer"></div>
+
+        <!-- Virtual Controls (Mobile) -->
+        <div class="controls-layer">
+          <!-- Left Joystick Area -->
+          <div id="joystickZone" class="joystick-zone">
+            <div id="joystickBase" class="joystick-base">
+              <div id="joystickStick" class="joystick-stick"></div>
+            </div>
+          </div>
+
+          <!-- Right Action Buttons -->
+          <div class="action-buttons-zone">
+            <div class="skill-btn-group">
+              <button id="skill1Btn" class="skill-btn" data-skill="1">
+                <span class="skill-icon">⚔️</span>
+                <span class="cooldown-overlay" id="cd1"></span>
+                <span class="skill-key">1</span>
+              </button>
+              <button id="skill2Btn" class="skill-btn" data-skill="2">
+                <span class="skill-icon">🌀</span>
+                <span class="cooldown-overlay" id="cd2"></span>
+                <span class="skill-key">2</span>
+              </button>
+              <button id="skill3Btn" class="skill-btn ultimate-btn" data-skill="3">
+                <span class="skill-icon">⚡</span>
+                <span class="cooldown-overlay" id="cd3"></span>
+                <span class="skill-key">3</span>
+              </button>
+            </div>
+            <button id="basicAttackBtn" class="basic-attack-btn">
+              <span>ATTACK</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over / Victory Screen -->
+      <div id="gameoverScreen" class="screen">
+        <div class="gameover-modal">
+          <h1 id="gameoverTitle" class="victory-title">VICTORY</h1>
+          <p id="gameoverSubtitle" class="gameover-sub">Enemy Base Destroyed!</p>
+          
+          <div class="match-stats-summary">
+            <div class="stat-row">
+              <span>Kills / Deaths / Assists</span>
+              <span id="statsKDA">12 / 2 / 8</span>
+            </div>
+            <div class="stat-row">
+              <span>Gold Earned</span>
+              <span id="statsGold">3450</span>
+            </div>
+            <div class="stat-row">
+              <span>Match Duration</span>
+              <span id="statsDuration">04:15</span>
+            </div>
+          </div>
+
+          <div class="gameover-buttons">
+            <button id="playAgainBtn" class="btn btn-primary btn-lg">PLAY AGAIN</button>
+            <button id="mainMenuBtn" class="btn btn-secondary">MAIN MENU</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Player Profile Modal -->
+      <div id="profileModal" class="modal hidden">
+        <div class="modal-content">
+          <h2>PLAYER PROFILE & STATS</h2>
+          <div id="profileAccountEmail" class="profile-account-badge">Guest (Offline)</div>
+          <div id="profileDetailsContent">
+            <p>Loading stats...</p>
+          </div>
+          <div class="modal-actions">
+            <button id="hudLogoutBtn" type="button" class="btn btn-danger">Logout</button>
+            <button id="closeProfileBtn" type="button" class="btn btn-secondary">CLOSE</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Entry Point -->
+    <script type="module" src="./js/game.js"></script>
+  </body>
+</html>
