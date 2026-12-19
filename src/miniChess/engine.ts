@@ -947,11 +947,7 @@ export function createBattleUnitsFromTeam(
 
     const summonerCount = factions.summoner ?? 0;
     const summonerTier =
-      heroHasFaction(def, 'summoner') && summonerCount >= 2
-        ? summonerCount >= 3
-          ? 3
-          : 2
-        : 0;
+      heroHasFaction(def, 'summoner') && summonerCount >= 2 ? 2 : 0;
 
     const totalSpeedBonus = safeCreep.atkSpeedPct + cmdFx.atkSpeedPct;
     const adjustedCd = Math.max(1, Math.round(cd / (1 + totalSpeedBonus)));
@@ -1603,7 +1599,9 @@ export function stepBattleTick(
               : '#EF4444',
       });
 
-      // Summoner trigger: every 4 basic attacks when >= 2 Summoner synergy is active
+      // Summoner trigger: every 4 basic attacks when >= 2 Summoner synergy is active.
+      // Every trigger summons a 1★ minion (20% of parent's maxHp & atk);
+      // if 2 identical 1★ minions are already alive in the arena, the 3rd auto-merges into 1× 2★ (double stats = 40%).
       if (
         !unit.isSummonedMinion &&
         def?.combatKit.effectKind === 'summon' &&
@@ -1614,28 +1612,22 @@ export function stepBattleTick(
         if (nextHits >= 4) {
           unit.basicAttackCounter = 0;
           const summonKind = def.combatKit.summonKind;
-          const spawnStar: StarLevel = (unit.summonerTier ?? 0) >= 3 ? 2 : 1;
-          const starMult = getStarMultiplier(spawnStar);
-          const baseSummonHp = Math.round(def.baseHp * 0.45);
-          const baseSummonAtk = Math.round(def.baseAtk * 0.65);
+          const inheritedHp1 = Math.max(1, Math.round(unit.maxHp * 0.2));
+          const inheritedAtk1 = Math.max(1, Math.round(unit.atk * 0.2));
 
-          const sameOneStar =
-            spawnStar === 1
-              ? [...units, ...spawnedUnits].filter(
-                  (m) =>
-                    m.team === unit.team &&
-                    m.isSummonedMinion &&
-                    m.specialKind === summonKind &&
-                    m.star === 1 &&
-                    m.currentHp > 0
-                )
-              : [];
+          const sameOneStar = [...units, ...spawnedUnits].filter(
+            (m) =>
+              m.team === unit.team &&
+              m.isSummonedMinion &&
+              m.specialKind === summonKind &&
+              m.star === 1 &&
+              m.currentHp > 0
+          );
 
-          if (spawnStar === 1 && sameOneStar.length >= 2) {
-            // 3rd identical 1-star small monster summoned: auto-merge into 1× 2-star minion
+          if (sameOneStar.length >= 2) {
+            // 3rd identical 1-star small monster triggered: auto-merge into 1× 2-star minion (double inherited stats)
             const keeper = sameOneStar[0];
             const sacrifice = sameOneStar[1];
-            const star2Mult = getStarMultiplier(2);
 
             sacrifice.currentHp = 0;
             const spIdx = spawnedUnits.findIndex((m) => m.uid === sacrifice.uid);
@@ -1644,12 +1636,21 @@ export function stepBattleTick(
             }
 
             keeper.star = 2;
-            keeper.maxHp = Math.round(baseSummonHp * star2Mult.hp);
+            keeper.maxHp = Math.max(1, inheritedHp1 * 2);
             keeper.currentHp = keeper.maxHp;
-            keeper.atk = Math.round(baseSummonAtk * star2Mult.atk);
+            keeper.atk = Math.max(1, inheritedAtk1 * 2);
             keeper.isHitFlash = true;
 
             sfxEvents.push('merge');
+            effects.push({
+              id: `fx_${tickNum}_${createUnitUid('mg')}`,
+              kind: 'skill',
+              fromRow: unit.row,
+              fromCol: unit.col,
+              toRow: keeper.row,
+              toCol: keeper.col,
+              accentHex: def.accentHex,
+            });
             popups.push({
               id: `pop_${tickNum}_${createUnitUid('mg')}`,
               row: keeper.row,
@@ -1664,13 +1665,13 @@ export function stepBattleTick(
                 uid: createUnitUid('sum'),
                 heroId: unit.heroId,
                 team: unit.team,
-                star: spawnStar,
+                star: 1,
                 row: spot.row,
                 col: spot.col,
-                maxHp: Math.round(baseSummonHp * starMult.hp),
-                currentHp: Math.round(baseSummonHp * starMult.hp),
+                maxHp: inheritedHp1,
+                currentHp: inheritedHp1,
                 shield: 0,
-                atk: Math.round(baseSummonAtk * starMult.atk),
+                atk: inheritedAtk1,
                 range: summonKind === 'summon_beetle' ? 1 : 2,
                 attackCooldownTicks: 2,
                 cooldownLeft: 0,
@@ -1698,7 +1699,7 @@ export function stepBattleTick(
                 id: `pop_${tickNum}_${createUnitUid('smn')}`,
                 row: spot.row,
                 col: spot.col,
-                text: spawnStar >= 2 ? '+SUMMON ★★' : '+SUMMON ★',
+                text: '+SUMMON ★',
                 tone: 'arcane',
               });
             }

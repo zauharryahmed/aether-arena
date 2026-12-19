@@ -658,7 +658,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     if (phase === 'GAME_OVER') {
       return playerPlacement <= 2 ? 'arena_victory' : 'arena_defeat';
     }
-    if (phase === 'GO_GO_CARD') {
+    if (goGoChoices.length > 0) {
       return 'arena_aether';
     }
     if (phase === 'ROUND_RESULT') {
@@ -674,7 +674,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       return 'arena_prep_tense';
     }
     return 'arena_prep';
-  }, [phase, playerPlacement, roundSummary?.won, creepKind, aliveParticipantsCount, round, playerHp]);
+  }, [phase, goGoChoices.length, playerPlacement, roundSummary?.won, creepKind, aliveParticipantsCount, round, playerHp]);
 
   useEffect(() => {
     if (!bgmEnabled) {
@@ -1162,7 +1162,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
   // Aether Card & Creep Rewards
   const handlePickGoGoCard = (card: GoGoCardDef) => {
-    if (phase !== 'GO_GO_CARD') return;
+    if (phase !== 'PREP' || goGoChoices.length === 0) return;
     unlockMiniChessAudio();
     playMiniChessSfx('cardPick', isSoundEnabled);
     switch (card.id) {
@@ -1379,7 +1379,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         const rolled = rollGoGoCardOptions(extraSlotCardAppearedRef.current ? ['extra_slot'] : []);
         if (rolled.some((c) => c.id === 'extra_slot')) setExtraSlotCardAppeared(true);
         setGoGoChoices(rolled);
-        setPhase('GO_GO_CARD');
+        setPhase('PREP');
       } else {
         setPhase('PREP');
       }
@@ -2661,112 +2661,151 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             )}
           </div>
 
-          {/* Right Floating Rail: Thin 4-Player HP Column (pointer-events-none so edge taps reach board) */}
-          <div className="pointer-events-none w-[92px] sm:w-[110px] lg:w-[126px] flex flex-col gap-1">
-            {participants.map((p) => {
-              const isOpp = !p.isPlayer && nextOpponentBot?.id === p.id && !p.eliminated;
-              const hpPct = Math.max(0, Math.min(100, Math.round((p.hp / p.maxHp) * 100)));
-              return (
-                <div
-                  key={p.id}
-                  className={`rounded-lg border px-1.5 py-1 flex items-center gap-1 min-w-0 shadow-md ${
-                    p.eliminated
-                      ? 'bg-stone-900/65 border-stone-600/50 opacity-60 text-stone-300'
-                      : isOpp
-                        ? 'bg-rose-950/84 border-rose-400/80 text-rose-100'
-                        : p.isPlayer
-                          ? 'bg-emerald-950/84 border-emerald-400/80 text-emerald-100'
-                          : 'bg-[#1a1510]/80 border-[#c8a97e]/40 text-[#f3e8d5]'
-                  }`}
-                >
-                  <ParticipantVectorAvatar
-                    heroId={p.avatarHero}
-                    accentHex={p.accentHex}
-                    isPlayer={p.isPlayer}
-                    eliminated={p.eliminated}
-                    size={18}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-0.5 leading-none">
-                      <span className="text-[8px] lg:text-[9.5px] font-extrabold truncate">
-                        {p.isPlayer ? mc.you : p.name.replace('Bot ', '')}
-                      </span>
-                      <span className="text-[8px] lg:text-[9.5px] font-black tabular-nums">
-                        {p.eliminated ? 'KO' : p.hp}
-                      </span>
-                    </div>
-                    <div className="h-[3px] w-full bg-black/45 rounded-full overflow-hidden mt-[3px]">
-                      <div
-                        className={`h-full transition-[width] duration-200 ${p.isPlayer ? 'bg-emerald-400' : 'bg-rose-400'}`}
-                        style={{ width: `${hpPct}%` }}
-                      />
+          {/* Right Floating Rail: Thin 4-Player HP Column + Right-Edge Selected Hero Inspector */}
+          <div className="pointer-events-none h-full min-h-0 flex flex-col items-end gap-1 shrink-0">
+            <div className="pointer-events-none shrink-0 w-[92px] sm:w-[110px] lg:w-[126px] flex flex-col gap-1">
+              {participants.map((p) => {
+                const isOpp = !p.isPlayer && nextOpponentBot?.id === p.id && !p.eliminated;
+                const hpPct = Math.max(0, Math.min(100, Math.round((p.hp / p.maxHp) * 100)));
+                return (
+                  <div
+                    key={p.id}
+                    className={`rounded-lg border px-1.5 py-1 flex items-center gap-1 min-w-0 shadow-md ${
+                      p.eliminated
+                        ? 'bg-stone-900/65 border-stone-600/50 opacity-60 text-stone-300'
+                        : isOpp
+                          ? 'bg-rose-950/84 border-rose-400/80 text-rose-100'
+                          : p.isPlayer
+                            ? 'bg-emerald-950/84 border-emerald-400/80 text-emerald-100'
+                            : 'bg-[#1a1510]/80 border-[#c8a97e]/40 text-[#f3e8d5]'
+                    }`}
+                  >
+                    <ParticipantVectorAvatar
+                      heroId={p.avatarHero}
+                      accentHex={p.accentHex}
+                      isPlayer={p.isPlayer}
+                      eliminated={p.eliminated}
+                      size={18}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-0.5 leading-none">
+                        <span className="text-[8px] lg:text-[9.5px] font-extrabold truncate">
+                          {p.isPlayer ? mc.you : p.name.replace('Bot ', '')}
+                        </span>
+                        <span className="text-[8px] lg:text-[9.5px] font-black tabular-nums">
+                          {p.eliminated ? 'KO' : p.hp}
+                        </span>
+                      </div>
+                      <div className="h-[3px] w-full bg-black/45 rounded-full overflow-hidden mt-[3px]">
+                        <div
+                          className={`h-full transition-[width] duration-200 ${p.isPlayer ? 'bg-emerald-400' : 'bg-rose-400'}`}
+                          style={{ width: `${hpPct}%` }}
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+                );
+              })}
+            </div>
 
-        {/* Bottom Floating Dock: Selected Unit Floating Inspector + Center Bench + Bottom-Right Collapsible Shop */}
-        <div className="flex flex-col gap-1 shrink-0">
-          {/* Selected Unit Floating Card (never shifts or resizes the 3D board) */}
-          {selectedUnit &&
-            (phase === 'PREP' || (phase === 'BATTLE' && selectedUnit.location === 'bench')) && (() => {
-              const def = HERO_BY_ID[selectedUnit.heroId];
-              const stats = previewUnitCombatStats(
-                selectedUnit,
-                boardActiveCounts.factions,
-                boardActiveCounts.roles,
-                buffs,
-                teamCreepBuffs,
-                commanderId
-              );
-              const sellVal = getUnitSellValue(selectedUnit);
-              return (
-                <div className="flex justify-center">
-                  <div className="pointer-events-auto w-full max-w-md rounded-xl bg-[#1b1611]/90 border border-[#c8a97e]/65 px-2.5 py-1.5 text-[#f7f0e2] shadow-xl space-y-0.5">
-                    <div className="flex items-center justify-between gap-1.5">
+            {/* Right-Edge Hero Inspector (appears only on right edge when hero is tapped) */}
+            {selectedUnit &&
+              (phase === 'PREP' || (phase === 'BATTLE' && selectedUnit.location === 'bench')) && (() => {
+                const def = HERO_BY_ID[selectedUnit.heroId];
+                const stats = previewUnitCombatStats(
+                  selectedUnit,
+                  boardActiveCounts.factions,
+                  boardActiveCounts.roles,
+                  buffs,
+                  teamCreepBuffs,
+                  commanderId
+                );
+                const sellVal = getUnitSellValue(selectedUnit);
+                const factions = getHeroFactions(def);
+                const roles = getHeroRoles(def);
+                return (
+                  <div className="pointer-events-auto min-h-0 overflow-y-auto w-[166px] sm:w-[186px] lg:w-[210px] rounded-xl bg-[#1b1611]/92 border border-[#c8a97e]/70 p-2 text-[#f7f0e2] shadow-2xl space-y-1.5">
+                    <div className="flex items-start justify-between gap-1">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <MiniChessHeroVector heroId={selectedUnit.heroId} team="player" size={26} />
+                        <MiniChessHeroVector heroId={selectedUnit.heroId} team="player" size={24} className="w-6 h-6 shrink-0" />
                         <div className="min-w-0">
-                          <p className="text-[10px] lg:text-[11px] font-extrabold truncate">
-                            {def.name} {renderStarsText(selectedUnit.star)} · {def.cost}G
+                          <p className="text-[10px] lg:text-[11px] font-extrabold truncate leading-tight">
+                            {def.name} {renderStarsText(selectedUnit.star)}
                           </p>
-                          <p className="text-[8.5px] lg:text-[9.5px] font-bold text-emerald-300 tabular-nums">
-                            HP {stats.maxHp} · ATK {stats.atk} · DEF {stats.shield}
+                          <p className="text-[8px] lg:text-[9px] font-bold text-amber-300 leading-tight">
+                            {def.cost}G
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {phase === 'PREP' && (
-                          <button
-                            type="button"
-                            onClick={handleToggleDeploySelected}
-                            className="px-2 py-1 rounded-lg bg-teal-900/90 hover:bg-teal-800 border border-teal-400/75 text-teal-100 text-[9px] lg:text-[10px] font-bold cursor-pointer"
-                          >
-                            {selectedUnit.location === 'board' ? mc.toBench : mc.toBoard}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={handleSellSelected}
-                          className="px-2 py-1 rounded-lg bg-amber-500/90 hover:bg-amber-400 border border-amber-200 text-[#1d160f] text-[9px] lg:text-[10px] font-extrabold cursor-pointer"
-                        >
-                          {mc.sellBtn.replace('{val}', String(sellVal))}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedUid(null)}
+                        className="text-xs font-bold text-[#d8c7ad] hover:text-white cursor-pointer leading-none px-0.5 shrink-0"
+                        aria-label={language === 'en' ? 'Close hero info' : 'Tutup info hero'}
+                      >
+                        ×
+                      </button>
                     </div>
-                    <p className="text-[8px] lg:text-[9px] text-[#e1d2ba] leading-snug truncate">
-                      <strong className="text-amber-300">{mc.skillLabel}:</strong>{' '}
-                      {language === 'en' ? def.combatKit.nameEn : def.combatKit.name} —{' '}
+
+                    {/* Faction & Role Badges */}
+                    <div className="flex flex-wrap gap-1">
+                      {factions.map((fid) => (
+                        <span
+                          key={fid}
+                          className="inline-flex items-center gap-1 px-1.5 py-[2px] rounded-md border border-[#c8a97e]/45 bg-[#2a2118]/90 text-[8px] lg:text-[9px] font-bold text-[#f3e8d5]"
+                        >
+                          <FactionVectorIcon factionId={fid} size={10} />
+                          <span>{FACTIONS[fid].name}</span>
+                        </span>
+                      ))}
+                      {roles.map((rid) => (
+                        <span
+                          key={rid}
+                          className="inline-flex items-center gap-1 px-1.5 py-[2px] rounded-md border border-teal-400/45 bg-teal-950/75 text-[8px] lg:text-[9px] font-bold text-teal-100"
+                        >
+                          <RoleVectorIcon roleId={rid} size={10} />
+                          <span>{ROLES[rid].name}</span>
+                        </span>
+                      ))}
+                    </div>
+
+                    <p className="text-[8.5px] lg:text-[9.5px] font-bold text-emerald-300 tabular-nums leading-tight">
+                      HP {stats.maxHp} · ATK {stats.atk} · DEF {stats.shield}
+                    </p>
+
+                    <p className="text-[8px] lg:text-[9px] text-[#e1d2ba] leading-snug">
+                      <strong className="text-amber-300">
+                        {mc.skillLabel} ({language === 'en' ? def.combatKit.nameEn : def.combatKit.name}):
+                      </strong>{' '}
                       {language === 'en' ? def.combatKit.skillDescEn : def.combatKit.skillDesc}
                     </p>
-                  </div>
-                </div>
-              );
-            })()}
 
+                    <div className="flex items-center gap-1 pt-0.5">
+                      {phase === 'PREP' && (
+                        <button
+                          type="button"
+                          onClick={handleToggleDeploySelected}
+                          className="flex-1 px-1.5 py-1 rounded-lg bg-teal-900/90 hover:bg-teal-800 border border-teal-400/75 text-teal-100 text-[8.5px] lg:text-[9.5px] font-bold cursor-pointer truncate"
+                        >
+                          {selectedUnit.location === 'board' ? mc.toBench : mc.toBoard}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleSellSelected}
+                        className="flex-1 px-1.5 py-1 rounded-lg bg-amber-500/90 hover:bg-amber-400 border border-amber-200 text-[#1d160f] text-[8.5px] lg:text-[9.5px] font-extrabold cursor-pointer truncate"
+                      >
+                        {mc.sellBtn.replace('{val}', String(sellVal))}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+          </div>
+        </div>
+
+        {/* Bottom Floating Dock: Center Bench + Bottom-Right Collapsible Shop */}
+        <div className="flex flex-col gap-1 shrink-0">
           {/* Bottom Floating Row: Bench (Center) & Collapsible Shop Dock (Right) */}
           <div className="flex flex-col items-center sm:flex-row sm:items-end gap-1.5">
             {/* Symmetric left spacer so bench stays centered on sm+/desktop */}
@@ -2775,7 +2814,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             {/* Floating 6-Slot Bench */}
             <div
               data-mc-drop-bench-bar="1"
-              className={`pointer-events-auto w-full max-w-[380px] sm:w-[320px] md:w-[380px] lg:w-[460px] shrink grid grid-cols-6 gap-1 rounded-xl border p-1 shadow-xl transition-colors ${
+              className={`pointer-events-auto w-full max-w-[360px] sm:w-[276px] md:w-[324px] lg:w-[392px] shrink grid grid-cols-6 gap-1 rounded-xl border p-1 shadow-xl transition-colors ${
                 board3DDrag?.benchIndex !== null && board3DDrag !== null
                   ? 'bg-emerald-950/88 border-emerald-400 ring-2 ring-emerald-400/75'
                   : 'bg-[#1a1510]/74 border-[#c8a97e]/40'
@@ -2827,7 +2866,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                         setSelectedUid(null);
                       }
                     }}
-                    className={`min-h-[38px] lg:min-h-[48px] rounded-lg border p-0.5 flex flex-col items-center justify-center transition-all cursor-pointer disabled:opacity-55 ${
+                    className={`min-h-[38px] lg:min-h-[46px] rounded-lg border p-0.5 flex flex-col items-center justify-center transition-all cursor-pointer disabled:opacity-55 ${
                       isBenchHover
                         ? 'bg-emerald-900/95 border-amber-300 ring-2 ring-amber-400'
                         : isSelected
@@ -2844,8 +2883,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                         <span className="text-[6.5px] lg:text-[8px] font-black text-amber-300 leading-none">
                           {renderStarsText(unit.star)}
                         </span>
-                        <MiniChessHeroVector heroId={unit.heroId} team="player" size={24} className="w-5 h-5 lg:w-6 lg:h-6" />
-                        <span className="text-[6px] lg:text-[8px] font-extrabold text-[#f7f0e2] truncate max-w-full leading-none">
+                        <MiniChessHeroVector heroId={unit.heroId} team="player" size={22} className="w-5 h-5 lg:w-6 lg:h-6" />
+                        <span className="text-[6px] lg:text-[7.5px] font-extrabold text-[#f7f0e2] truncate max-w-full leading-none">
                           {def.name}
                         </span>
                       </>
@@ -2859,25 +2898,25 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               })}
             </div>
 
-            {/* Bottom-Right Collapsible Floating Shop Dock (wrapped in flex-1 to keep bench centered) */}
+            {/* Bottom-Right Collapsible Floating Shop Dock (wrapped in flex-1 to keep bench centered & unobstructed) */}
             <div className="w-full sm:w-auto sm:flex-1 sm:min-w-0 flex justify-center sm:justify-end">
-              <div className="pointer-events-auto shrink-0 flex flex-col gap-1 rounded-xl bg-[#1a1510]/86 border border-[#c8a97e]/55 p-1.5 text-[#f7f0e2] shadow-2xl">
+              <div className="pointer-events-auto shrink-0 flex flex-col gap-1 rounded-xl bg-[#1a1510]/86 border border-[#c8a97e]/55 p-1 text-[#f7f0e2] shadow-2xl">
               {isShopCollapsed ? (
                 <div className="flex items-center gap-1">
                   <div
-                    className="inline-flex items-center gap-1 px-2 h-7 rounded-lg bg-amber-500/90 border border-amber-200 text-[#1d160f] text-[11px] font-black tabular-nums"
+                    className="inline-flex items-center gap-1 px-1.5 h-6 rounded-lg bg-amber-500/90 border border-amber-200 text-[#1d160f] text-[10px] font-black tabular-nums"
                     title={mc.goldInterestTooltip.replace('{interest}', String(calculateGoldInterest(gold)))}
                   >
-                    <CoinVectorIcon className="w-3.5 h-3.5" />
+                    <CoinVectorIcon className="w-3 h-3" />
                     <span>{gold}</span>
                   </div>
                   <button
                     type="button"
                     disabled={isLocked || shopLocked || (freeRerolls <= 0 && gold < REROLL_COST)}
                     onClick={handleRerollShop}
-                    className="h-7 px-2 rounded-lg bg-[#2c241c] hover:bg-[#3a2f24] border border-[#c8a97e]/55 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                    className="h-6 px-1.5 rounded-lg bg-[#2c241c] hover:bg-[#3a2f24] border border-[#c8a97e]/55 text-[9.5px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
                   >
-                    <RefreshCw className="w-3 h-3 text-emerald-300" />
+                    <RefreshCw className="w-2.5 h-2.5 text-emerald-300" />
                     <span className="hidden sm:inline">
                       {freeRerolls > 0
                         ? mc.rerollFree.replace('{n}', String(freeRerolls))
@@ -2887,7 +2926,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsShopCollapsed(false)}
-                    className="h-7 px-2 rounded-lg bg-teal-900/90 hover:bg-teal-800 border border-teal-400/75 text-teal-100 text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                    className="h-6 px-1.5 rounded-lg bg-teal-900/90 hover:bg-teal-800 border border-teal-400/75 text-teal-100 text-[9.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
                     aria-label={language === 'en' ? 'Expand shop' : 'Buka toko'}
                   >
                     <Store className="w-3 h-3" />
@@ -2896,14 +2935,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="w-[248px] sm:w-[290px] lg:w-[336px] flex flex-col gap-1">
+                <div className="w-[196px] sm:w-[208px] md:w-[224px] lg:w-[248px] flex flex-col gap-1">
                   {/* Compact Gold & Shop Actions Header */}
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-0.5">
                     <div
-                      className="inline-flex items-center gap-1 px-1.5 h-7 rounded-lg bg-amber-500/92 border border-amber-200 text-[#1d160f] text-[11px] font-black tabular-nums shrink-0"
+                      className="inline-flex items-center gap-0.5 px-1.5 h-6 rounded-md bg-amber-500/92 border border-amber-200 text-[#1d160f] text-[10px] font-black tabular-nums shrink-0"
                       title={mc.goldInterestTooltip.replace('{interest}', String(calculateGoldInterest(gold)))}
                     >
-                      <CoinVectorIcon className="w-3.5 h-3.5" />
+                      <CoinVectorIcon className="w-3 h-3" />
                       <span>{gold}</span>
                     </div>
 
@@ -2911,7 +2950,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       type="button"
                       disabled={isLocked || shopLocked || (freeRerolls <= 0 && gold < REROLL_COST)}
                       onClick={handleRerollShop}
-                      className="flex-1 h-7 px-1.5 rounded-lg bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[9.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 truncate"
+                      className="flex-1 h-6 px-1 rounded-md bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[8.5px] lg:text-[9px] font-bold inline-flex items-center justify-center gap-0.5 cursor-pointer disabled:opacity-45 truncate"
                     >
                       <RefreshCw className="w-2.5 h-2.5 text-emerald-300 shrink-0" />
                       <span className="truncate">
@@ -2925,7 +2964,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       type="button"
                       disabled={isLocked || isBoardFull || gold < upgradeCost}
                       onClick={handleUpgradeCapacity}
-                      className="flex-1 h-7 px-1.5 rounded-lg bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[9.5px] font-bold cursor-pointer disabled:opacity-45 truncate"
+                      className="flex-1 h-6 px-1 rounded-md bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[8.5px] lg:text-[9px] font-bold cursor-pointer disabled:opacity-45 truncate"
                     >
                       {isBoardFull
                         ? deployCap > MAX_DEPLOY_CAP
@@ -2937,7 +2976,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     <button
                       type="button"
                       onClick={handleToggleShopLock}
-                      className={`h-7 w-7 rounded-lg border inline-flex items-center justify-center cursor-pointer shrink-0 ${
+                      className={`h-6 w-6 rounded-md border inline-flex items-center justify-center cursor-pointer shrink-0 ${
                         shopLocked
                           ? 'bg-amber-500 border-amber-200 text-[#1d160f]'
                           : 'bg-[#2c241c] border-[#c8a97e]/55 text-[#f7f0e2]'
@@ -2945,21 +2984,21 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       title={shopLocked ? mc.lockShopActive : mc.lockShopBtn}
                       aria-label={shopLocked ? mc.lockShopActive : mc.lockShopBtn}
                     >
-                      <Lock className="w-3 h-3" />
+                      <Lock className="w-2.5 h-2.5" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setIsShopCollapsed(true)}
-                      className="h-7 w-7 rounded-lg bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[#e6d7be] inline-flex items-center justify-center cursor-pointer shrink-0"
+                      className="h-6 w-6 rounded-md bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[#e6d7be] inline-flex items-center justify-center cursor-pointer shrink-0"
                       title={language === 'en' ? 'Minimize shop' : 'Perkecil toko'}
                       aria-label={language === 'en' ? 'Minimize shop' : 'Perkecil toko'}
                     >
-                      <ChevronDown className="w-3.5 h-3.5" />
+                      <ChevronDown className="w-3 h-3" />
                     </button>
                   </div>
 
-                  <div className="text-[8px] lg:text-[9px] font-bold text-[#d8c7ad] tabular-nums px-0.5 truncate">
+                  <div className="text-[7px] lg:text-[8px] font-bold text-[#d8c7ad] tabular-nums px-0.5 truncate leading-tight">
                     {mc.shopOddsLabel
                       .replace('{tier}', currentShopOdds.label)
                       .replace('{c1}', String(currentShopOdds.cost1))
@@ -2967,7 +3006,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       .replace('{c3}', String(currentShopOdds.cost3))}
                   </div>
 
-                  {/* 2x2 Floating Shop Cards */}
+                  {/* Compact 2x2 Floating Shop Cards */}
                   <div className="grid grid-cols-2 gap-1">
                     {shopSlots.map((slot) => {
                       const hero = HERO_BY_ID[slot.heroId];
@@ -2978,26 +3017,26 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                           type="button"
                           disabled={!canInteractBenchAndShop || slot.sold}
                           onClick={() => handleBuyFromShop(slot)}
-                          className={`rounded-lg border p-1 lg:p-1.5 text-left flex items-center gap-1 transition-all min-h-[44px] lg:min-h-[54px] ${
+                          className={`rounded-md border px-1 py-0.5 text-left flex items-center gap-1 transition-all min-h-[34px] lg:min-h-[40px] ${
                             slot.sold
                               ? 'bg-stone-900/45 border-stone-600/35 opacity-40 cursor-not-allowed'
                               : gold < hero.cost
                                 ? 'bg-[#2a221a]/82 border-[#c8a97e]/35 opacity-75 cursor-pointer'
-                                : 'bg-[#f8f1e4]/96 border-[#c8a97e] hover:bg-white hover:-translate-y-0.5 cursor-pointer text-[#211b16]'
+                                : 'bg-[#f8f1e4]/96 border-[#c8a97e] hover:bg-white cursor-pointer text-[#211b16]'
                           }`}
                         >
-                          <MiniChessHeroVector heroId={hero.id} team="neutral" size={32} className="w-6 h-6 lg:w-8 lg:h-8 shrink-0" />
+                          <MiniChessHeroVector heroId={hero.id} team="neutral" size={24} className="w-5 h-5 lg:w-6 lg:h-6 shrink-0" />
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-0.5 leading-tight">
+                            <div className="flex items-center justify-between gap-0.5 leading-none">
                               <span
-                                className={`text-[9px] lg:text-[10.5px] font-black truncate ${
+                                className={`text-[8px] lg:text-[9px] font-black truncate ${
                                   gold < hero.cost || slot.sold ? 'text-[#f3e8d5]' : 'text-[#211b16]'
                                 }`}
                               >
                                 {hero.name}
                               </span>
                               <span
-                                className={`inline-flex items-center gap-0.5 text-[8.5px] lg:text-[10px] font-black shrink-0 ${
+                                className={`inline-flex items-center gap-0.5 text-[7.5px] lg:text-[8.5px] font-black shrink-0 ${
                                   gold < hero.cost || slot.sold ? 'text-amber-300' : 'text-amber-800'
                                 }`}
                               >
@@ -3006,28 +3045,25 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                 ) : (
                                   <>
                                     {hero.cost}
-                                    <CoinVectorIcon className="w-2.5 h-2.5" />
+                                    <CoinVectorIcon className="w-2 h-2" />
                                   </>
                                 )}
                               </span>
                             </div>
-                            <div
-                              className={`flex items-center gap-0.5 text-[7.5px] lg:text-[8.5px] font-bold truncate mt-[1px] ${
-                                gold < hero.cost || slot.sold ? 'text-[#d8c7ad]' : 'text-[#5a4e42]'
-                              }`}
-                            >
-                              {getHeroFactions(hero).map((fid) => (
-                                <FactionVectorIcon key={fid} factionId={fid} size={8} />
-                              ))}
-                              <span className="truncate">{getHeroFactions(hero).map((f) => FACTIONS[f].name).join('+')}</span>
-                            </div>
-                            <div className="flex items-center justify-between gap-0.5 text-[7.5px] lg:text-[8.5px] font-bold mt-[1px]">
-                              <span className="inline-flex items-center gap-0.5 truncate" style={{ color: gold < hero.cost || slot.sold ? '#e6d7be' : ROLES[hero.role].colorHex }}>
-                                <RoleVectorIcon roleId={hero.role} size={8} />
-                                <span className="truncate">{getHeroRoles(hero).map((r) => ROLES[r].name).join('+')}</span>
+                            <div className="flex items-center justify-between gap-0.5 text-[6.5px] lg:text-[7.5px] font-bold mt-[2px] leading-none">
+                              <span
+                                className={`inline-flex items-center gap-0.5 min-w-0 truncate ${
+                                  gold < hero.cost || slot.sold ? 'text-[#d8c7ad]' : 'text-[#5a4e42]'
+                                }`}
+                              >
+                                {getHeroFactions(hero).map((fid) => (
+                                  <FactionVectorIcon key={fid} factionId={fid} size={7} />
+                                ))}
+                                <RoleVectorIcon roleId={hero.role} size={7} />
+                                <span className="truncate">{ROLES[hero.role].name}</span>
                               </span>
                               {copies > 0 && !slot.sold && (
-                                <span className={`font-black tabular-nums ${gold < hero.cost ? 'text-emerald-300' : 'text-[#0f766e]'}`}>
+                                <span className={`font-black tabular-nums shrink-0 ${gold < hero.cost ? 'text-emerald-300' : 'text-[#0f766e]'}`}>
                                   {copies % 3}/3
                                 </span>
                               )}
@@ -3263,7 +3299,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       )}
 
       {/* Aether Card Modal (Round 9) */}
-      {phase === 'GO_GO_CARD' && (
+      {goGoChoices.length > 0 && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-2.5 sm:p-3 bg-black/60" role="dialog" aria-modal="true">
           <div className="painted-card w-full max-w-md [@media(max-height:500px)]:max-w-2xl max-h-[94dvh] overflow-hidden rounded-2xl p-3 sm:p-4 [@media(max-height:500px)]:p-3 space-y-2 sm:space-y-3">
             <div className="text-center">
