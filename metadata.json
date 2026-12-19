@@ -1,6 +1,6 @@
 {
-  "name": "Aether Arena",
-  "description": "Action-packed 2.5D Vector MOBA game inspired by MLBB with 3v3 and 1v1 modes, 9 distinct heroes, AI bots, and Firebase auth.",
+  "name": "Aether Chess Arena",
+  "description": "Game auto-battler 6x6 bergaya Hand-Painted 2.5D Stylized dengan sentuhan cel-shaded, 25 hero, 8 faksi, 6 role, 4 commander, mode vs Bot & Ruang Teman, dan Firebase Auth.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

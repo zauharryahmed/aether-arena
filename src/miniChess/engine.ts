@@ -1,0 +1,1642 @@
+import {
+  BENCH_CAPACITY,
+  BOARD_SIZE,
+  FACTIONS,
+  GO_GO_CARD_POOL,
+  HERO_BY_ID,
+  HERO_ROSTER,
+  LOVELY_MAX_GOLD_ROUND,
+  ROLES,
+} from './constants';
+import type {
+  ActiveSynergy,
+  ArenaRoundTheme,
+  BattleUnit,
+  CombatVisualEffect,
+  CommanderId,
+  CreepRoundKind,
+  FactionId,
+  FloatingCombatPopup,
+  GoGoCardDef,
+  HeroDef,
+  HeroId,
+  Language,
+  OwnedUnit,
+  ParticipantState,
+  RoleId,
+  ShopSlot,
+  StarLevel,
+  SummonedTower,
+  TargetPriorityMode,
+  TeamCreepBuffs,
+  UnitTeam,
+} from './types';
+
+export interface TeamPermanentBuffs {
+  hpPct: number;
+  atkPct: number;
+  flatShield: number;
+}
+
+export type SfxKind =
+  | 'buy'
+  | 'sell'
+  | 'place'
+  | 'merge'
+  | 'hit'
+  | 'skill'
+  | 'roundWin'
+  | 'roundLose'
+  | 'victory'
+  | 'defeat'
+  | 'cardPick';
+
+let uidSeq = 1;
+export function createUnitUid(prefix = 'u'): string {
+  uidSeq += 1;
+  return `${prefix}_${Date.now().toString(36)}_${uidSeq}`;
+}
+
+export function getHeroFactions(hero: HeroDef): FactionId[] {
+  return hero.extraFaction ? [hero.faction, hero.extraFaction] : [hero.faction];
+}
+
+export function getHeroRoles(hero: HeroDef): RoleId[] {
+  return hero.extraRole ? [hero.role, hero.extraRole] : [hero.role];
+}
+
+export function heroHasFaction(hero: HeroDef, fid: FactionId): boolean {
+  return hero.faction === fid || hero.extraFaction === fid;
+}
+
+export function heroHasRole(hero: HeroDef, rid: RoleId): boolean {
+  return hero.role === rid || hero.extraRole === rid;
+}
+
+export function getCommanderEffects(commanderId: CommanderId, round = 1) {
+  switch (commanderId) {
+    case 'brave':
+      return {
+        atkPct: 0.12,
+        atkSpeedPct: 0.1,
+        hpPct: 0,
+        flatShield: 0,
+        skillDmgPct: 0,
+        startingGold: 0,
+        roundGoldBonus: 0,
+      };
+    case 'lovely':
+      return {
+        atkPct: 0,
+        atkSpeedPct: 0,
+        hpPct: 0,
+        flatShield: 0,
+        skillDmgPct: 0,
+        startingGold: 0,
+        roundGoldBonus: round <= LOVELY_MAX_GOLD_ROUND ? 2 : 0,
+      };
+    case 'genius':
+      return {
+        atkPct: 0,
+        atkSpeedPct: 0,
+        hpPct: 0,
+        flatShield: 0,
+        skillDmgPct: 0.18,
+        startingGold: 4,
+        roundGoldBonus: 0,
+      };
+    case 'hardy':
+      return {
+        atkPct: 0,
+        atkSpeedPct: 0,
+        hpPct: 0.16,
+        flatShield: 90,
+        skillDmgPct: 0,
+        startingGold: 0,
+        roundGoldBonus: 0,
+      };
+  }
+}
+
+export function calculateGoldInterest(currentGold: number): number {
+  return Math.min(5, Math.max(0, Math.floor(currentGold / 10)));
+}
+
+export function getShopCostOdds(round: number): {
+  label: string;
+  cost1: number;
+  cost2: number;
+  cost3: number;
+} {
+  if (round <= 2) return { label: 'Early', cost1: 72, cost2: 24, cost3: 4 };
+  if (round <= 5) return { label: 'Mid', cost1: 48, cost2: 36, cost3: 16 };
+  if (round <= 9) return { label: 'Late', cost1: 28, cost2: 40, cost3: 32 };
+  return { label: 'Peak', cost1: 18, cost2: 34, cost3: 48 };
+}
+
+export function rollShopSlots(round: number): ShopSlot[] {
+  const odds = getShopCostOdds(round);
+  const c1Pool = HERO_ROSTER.filter((h) => h.cost === 1);
+  const c2Pool = HERO_ROSTER.filter((h) => h.cost === 2);
+  const c3Pool = HERO_ROSTER.filter((h) => h.cost === 3);
+
+  const slots: ShopSlot[] = [];
+  for (let i = 0; i < 4; i++) {
+    const r = Math.random() * 100;
+    const pool =
+      r < odds.cost1 ? c1Pool : r < odds.cost1 + odds.cost2 ? c2Pool : c3Pool;
+    const hero = pool[Math.floor(Math.random() * pool.length)] ?? HERO_ROSTER[0];
+    slots.push({
+      slotId: createUnitUid('slot'),
+      heroId: hero.id,
+      sold: false,
+    });
+  }
+  return slots;
+}
+
+export function rollGoGoCardOptions(excludeIds: string[] = []): GoGoCardDef[] {
+  const available = GO_GO_CARD_POOL.filter((c) => !excludeIds.includes(c.id));
+  const pool = available.length >= 3 ? [...available] : [...GO_GO_CARD_POOL];
+  const picked: GoGoCardDef[] = [];
+  while (picked.length < 3 && pool.length > 0) {
+    const idx = Math.floor(Math.random() * pool.length);
+    picked.push(pool.splice(idx, 1)[0]);
+  }
+  return picked;
+}
+
+export function rollOneCostHeroRewardChoices(count = 3): HeroDef[] {
+  const pool = HERO_ROSTER.filter((h) => h.cost === 1);
+  const copy = [...pool];
+  const out: HeroDef[] = [];
+  while (out.length < count && copy.length > 0) {
+    const idx = Math.floor(Math.random() * copy.length);
+    out.push(copy.splice(idx, 1)[0]);
+  }
+  return out;
+}
+
+export function getCreepRoundKind(round: number): CreepRoundKind | null {
+  if (round === 1 || round === 2) return 'normal';
+  if (round === 5) return 'mid_gold_hp';
+  if (round === 9) return 'tower';
+  if (round === 13 || (round > 13 && (round - 13) % 5 === 0)) return 'boss';
+  return null;
+}
+
+export function getArenaRoundTheme(
+  round: number,
+  creepKind: CreepRoundKind | null
+): ArenaRoundTheme {
+  if (creepKind === 'boss') {
+    return {
+      id: 'boss_sanctum',
+      name: 'Kastil Bara',
+      nameEn: 'Ember Sanctum',
+      patternType: 'diamond',
+      patternStrokeHex: '#9A3412',
+      stageTintClass: 'bg-gradient-to-b from-amber-950/35 to-stone-900/45',
+      boardFrameClass:
+        'bg-gradient-to-b from-[#4a2b20] via-[#3a231c] to-[#2e1e18] border-[#b45309]',
+      topGlowClass: 'bg-orange-500/25',
+      bottomGlowClass: 'bg-amber-400/20',
+      badgeClass: 'bg-[#fef3c7] border-[#b45309] text-[#78350f]',
+      enemyTileClass: 'painted-tile-enemy',
+      playerTileClass: 'painted-tile-player',
+    };
+  }
+  const mod = (round - 1) % 4;
+  if (mod === 0) {
+    return {
+      id: 'emerald_meadow',
+      name: 'Lembah Zamrud',
+      nameEn: 'Emerald Valley',
+      patternType: 'dots',
+      patternStrokeHex: '#0F766E',
+      stageTintClass: 'bg-gradient-to-b from-emerald-950/30 to-stone-900/35',
+      boardFrameClass:
+        'bg-gradient-to-b from-[#3f3428] via-[#332a20] to-[#282018] border-[#6b5640]',
+      topGlowClass: 'bg-teal-400/20',
+      bottomGlowClass: 'bg-amber-300/20',
+      badgeClass: 'bg-[#f4ede0] border-[#8b7355] text-[#3a2d21]',
+      enemyTileClass: 'painted-tile-enemy',
+      playerTileClass: 'painted-tile-player',
+    };
+  }
+  if (mod === 1) {
+    return {
+      id: 'sunset_bastion',
+      name: 'Benteng Senja',
+      nameEn: 'Sunset Bastion',
+      patternType: 'grid',
+      patternStrokeHex: '#B45309',
+      stageTintClass: 'bg-gradient-to-b from-orange-950/25 to-stone-900/35',
+      boardFrameClass:
+        'bg-gradient-to-b from-[#453126] via-[#37261e] to-[#2b1f18] border-[#8a5d42]',
+      topGlowClass: 'bg-amber-400/25',
+      bottomGlowClass: 'bg-emerald-400/18',
+      badgeClass: 'bg-[#fef3c7] border-[#b45309] text-[#78350f]',
+      enemyTileClass: 'painted-tile-enemy',
+      playerTileClass: 'painted-tile-player',
+    };
+  }
+  if (mod === 2) {
+    return {
+      id: 'azure_highlands',
+      name: 'Tebing Angin',
+      nameEn: 'Gale Highlands',
+      patternType: 'waves',
+      patternStrokeHex: '#0284C7',
+      stageTintClass: 'bg-gradient-to-b from-sky-950/25 to-slate-900/35',
+      boardFrameClass:
+        'bg-gradient-to-b from-[#2f3942] via-[#262f37] to-[#1d252c] border-[#5b7185]',
+      topGlowClass: 'bg-sky-400/22',
+      bottomGlowClass: 'bg-teal-400/18',
+      badgeClass: 'bg-[#e0f2fe] border-[#0369a1] text-[#0c4a6e]',
+      enemyTileClass: 'painted-tile-enemy',
+      playerTileClass: 'painted-tile-player',
+    };
+  }
+  return {
+    id: 'runic_courtyard',
+    name: 'Pelataran Rune',
+    nameEn: 'Runic Courtyard',
+    patternType: 'diamond',
+    patternStrokeHex: '#6D28D9',
+    stageTintClass: 'bg-gradient-to-b from-violet-950/25 to-stone-900/35',
+    boardFrameClass:
+      'bg-gradient-to-b from-[#362f42] via-[#2b2535] to-[#221d2a] border-[#6b5b88]',
+    topGlowClass: 'bg-violet-400/22',
+    bottomGlowClass: 'bg-emerald-400/18',
+    badgeClass: 'bg-[#ede9fe] border-[#6d28d9] text-[#4c1d95]',
+    enemyTileClass: 'painted-tile-enemy',
+    playerTileClass: 'painted-tile-player',
+  };
+}
+
+export function getUnitSellValue(unit: OwnedUnit): number {
+  const def = HERO_BY_ID[unit.heroId];
+  const base = def?.cost ?? 1;
+  if (unit.star === 1) return base;
+  if (unit.star === 2) return Math.max(base * 2, base * 3 - 1);
+  return Math.max(base * 6, base * 9 - 2);
+}
+
+export function findFreeBenchIndex(units: OwnedUnit[]): number {
+  const used = new Set(
+    units.filter((u) => u.location === 'bench').map((u) => u.benchIndex)
+  );
+  for (let i = 0; i < BENCH_CAPACITY; i++) {
+    if (!used.has(i)) return i;
+  }
+  return -1;
+}
+
+export function normalizeBenchSlots(units: OwnedUnit[]): OwnedUnit[] {
+  const used = new Set<number>();
+  const out = units.map((u) => ({ ...u }));
+  for (const u of out) {
+    if (u.location !== 'bench') continue;
+    if (
+      u.benchIndex >= 0 &&
+      u.benchIndex < BENCH_CAPACITY &&
+      !used.has(u.benchIndex)
+    ) {
+      used.add(u.benchIndex);
+    } else {
+      let next = 0;
+      while (used.has(next) && next < BENCH_CAPACITY) next++;
+      u.benchIndex = next;
+      used.add(next);
+    }
+  }
+  return out;
+}
+
+export function resolveAutoMerges(inputUnits: OwnedUnit[]): {
+  units: OwnedUnit[];
+  highestMergedStar: StarLevel | null;
+  mergedUnitUids: string[];
+} {
+  let units = inputUnits.map((u) => ({ ...u }));
+  let highestMergedStar: StarLevel | null = null;
+  const mergedUnitUids: string[] = [];
+
+  let mergedSomething = true;
+  let guard = 0;
+  while (mergedSomething && guard < 12) {
+    guard += 1;
+    mergedSomething = false;
+
+    const groups = new Map<string, OwnedUnit[]>();
+    for (const u of units) {
+      if (u.star >= 3) continue;
+      const key = `${u.heroId}_${u.star}`;
+      const list = groups.get(key) ?? [];
+      list.push(u);
+      groups.set(key, list);
+    }
+
+    for (const list of groups.values()) {
+      if (list.length < 3) continue;
+      list.sort((a, b) => {
+        if (a.location !== b.location) return a.location === 'board' ? -1 : 1;
+        return a.benchIndex - b.benchIndex;
+      });
+      const keeper = list[0];
+      const consumedIds = new Set([list[1].uid, list[2].uid]);
+      const nextStar = (keeper.star + 1) as StarLevel;
+
+      units = units
+        .filter((u) => !consumedIds.has(u.uid))
+        .map((u) => (u.uid === keeper.uid ? { ...u, star: nextStar } : u));
+
+      mergedUnitUids.push(keeper.uid);
+      if (!highestMergedStar || nextStar > highestMergedStar) {
+        highestMergedStar = nextStar;
+      }
+      mergedSomething = true;
+      break;
+    }
+  }
+
+  return {
+    units: normalizeBenchSlots(units),
+    highestMergedStar,
+    mergedUnitUids,
+  };
+}
+
+export function tryBuyHeroFromShop(params: {
+  ownedUnits: OwnedUnit[];
+  heroId: HeroId;
+  gold: number;
+  deferMerge?: boolean;
+}):
+  | {
+      ok: false;
+      reason: 'no_gold' | 'bench_full';
+    }
+  | {
+      ok: true;
+      units: OwnedUnit[];
+      gold: number;
+      boughtUid: string;
+      mergedStar: StarLevel | null;
+      mergedUnitUids: string[];
+      pendingMergeReady: boolean;
+    } {
+  const hero = HERO_BY_ID[params.heroId];
+  if (!hero || params.gold < hero.cost) {
+    return { ok: false, reason: 'no_gold' };
+  }
+
+  const sameOneStarCount = params.ownedUnits.filter(
+    (u) => u.heroId === params.heroId && u.star === 1
+  ).length;
+  const freeBench = findFreeBenchIndex(params.ownedUnits);
+
+  // Allow buying if it triggers an immediate merge even when bench is full
+  const canImmediateMerge = !params.deferMerge && sameOneStarCount >= 2;
+  if (freeBench < 0 && !canImmediateMerge) {
+    return { ok: false, reason: 'bench_full' };
+  }
+
+  const boughtUid = createUnitUid('buy');
+  const draftUnits: OwnedUnit[] = [
+    ...params.ownedUnits,
+    {
+      uid: boughtUid,
+      heroId: params.heroId,
+      star: 1,
+      location: 'bench',
+      row: -1,
+      col: -1,
+      benchIndex: freeBench >= 0 ? freeBench : 0,
+    },
+  ];
+
+  if (params.deferMerge) {
+    return {
+      ok: true,
+      units: draftUnits,
+      gold: params.gold - hero.cost,
+      boughtUid,
+      mergedStar: null,
+      mergedUnitUids: [],
+      pendingMergeReady: sameOneStarCount >= 2,
+    };
+  }
+
+  const merged = resolveAutoMerges(draftUnits);
+  return {
+    ok: true,
+    units: merged.units,
+    gold: params.gold - hero.cost,
+    boughtUid,
+    mergedStar: merged.highestMergedStar,
+    mergedUnitUids: merged.mergedUnitUids,
+    pendingMergeReady: false,
+  };
+}
+
+export function grantTwoStarHeroReward(
+  ownedUnits: OwnedUnit[],
+  heroId: HeroId,
+  summonedTowers: SummonedTower[]
+): {
+  granted: boolean;
+  units: OwnedUnit[];
+  mergedStar: StarLevel | null;
+  mergedUnitUids: string[];
+  grantedUid: string | null;
+  placedOnBoardTemporarily: boolean;
+  fallbackGold: number;
+} {
+  const hero = HERO_BY_ID[heroId];
+  const freeBench = findFreeBenchIndex(ownedUnits);
+  const newUid = createUnitUid('rwd');
+
+  if (freeBench >= 0) {
+    const draft: OwnedUnit[] = [
+      ...ownedUnits,
+      {
+        uid: newUid,
+        heroId,
+        star: 2,
+        location: 'bench',
+        row: -1,
+        col: -1,
+        benchIndex: freeBench,
+      },
+    ];
+    const merged = resolveAutoMerges(draft);
+    return {
+      granted: true,
+      units: merged.units,
+      mergedStar: merged.highestMergedStar,
+      mergedUnitUids: merged.mergedUnitUids,
+      grantedUid: merged.mergedUnitUids[0] ?? newUid,
+      placedOnBoardTemporarily: false,
+      fallbackGold: 0,
+    };
+  }
+
+  // Try temporary board slot if bench is full
+  const occupied = new Set(
+    ownedUnits
+      .filter((u) => u.location === 'board')
+      .map((u) => `${u.row},${u.col}`)
+  );
+  for (const tw of summonedTowers) {
+    occupied.add(`${tw.row},${tw.col}`);
+  }
+  for (let r = 3; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      if (!occupied.has(`${r},${c}`)) {
+        const draft: OwnedUnit[] = [
+          ...ownedUnits,
+          {
+            uid: newUid,
+            heroId,
+            star: 2,
+            location: 'board',
+            row: r,
+            col: c,
+            benchIndex: -1,
+          },
+        ];
+        const merged = resolveAutoMerges(draft);
+        return {
+          granted: true,
+          units: merged.units,
+          mergedStar: merged.highestMergedStar,
+          mergedUnitUids: merged.mergedUnitUids,
+          grantedUid: merged.mergedUnitUids[0] ?? newUid,
+          placedOnBoardTemporarily: true,
+          fallbackGold: 0,
+        };
+      }
+    }
+  }
+
+  return {
+    granted: false,
+    units: ownedUnits,
+    mergedStar: null,
+    mergedUnitUids: [],
+    grantedUid: null,
+    placedOnBoardTemporarily: false,
+    fallbackGold: Math.max(4, (hero?.cost ?? 1) * 3),
+  };
+}
+
+export function trimExcessBoardUnitsForBattle(
+  units: OwnedUnit[],
+  deployCap: number
+): {
+  units: OwnedUnit[];
+  removedUnits: OwnedUnit[];
+  goldGained: number;
+} {
+  const board = units.filter((u) => u.location === 'board');
+  if (board.length <= deployCap) {
+    return { units, removedUnits: [], goldGained: 0 };
+  }
+
+  const excessCount = board.length - deployCap;
+  const sorted = [...board].sort((a, b) => {
+    const valA = getUnitSellValue(a);
+    const valB = getUnitSellValue(b);
+    return valA - valB;
+  });
+  const removedUnits = sorted.slice(0, excessCount);
+  const removedIds = new Set(removedUnits.map((u) => u.uid));
+  const goldGained = removedUnits.reduce((sum, u) => sum + getUnitSellValue(u), 0);
+
+  return {
+    units: units.filter((u) => !removedIds.has(u.uid)),
+    removedUnits,
+    goldGained,
+  };
+}
+
+export function createRandomSummonedTower(): SummonedTower {
+  const factionIds = Object.keys(FACTIONS) as FactionId[];
+  const roleIds = Object.keys(ROLES) as RoleId[];
+  const faction = factionIds[Math.floor(Math.random() * factionIds.length)];
+  const role = roleIds[Math.floor(Math.random() * roleIds.length)];
+  return {
+    id: createUnitUid('twr'),
+    faction,
+    role,
+    row: 5,
+    col: 5,
+  };
+}
+
+export function getTowerPositions(
+  towers: SummonedTower[],
+  units: Array<{ row: number; col: number }>,
+  team: UnitTeam = 'player'
+): Array<{ tower: SummonedTower; row: number; col: number }> {
+  const occupied = new Set(units.map((u) => `${u.row},${u.col}`));
+  const minRow = team === 'player' ? 3 : 0;
+  const maxRow = team === 'player' ? 5 : 2;
+  const result: Array<{ tower: SummonedTower; row: number; col: number }> = [];
+
+  for (const tw of towers) {
+    const desiredRow =
+      team === 'player' ? Math.min(maxRow, Math.max(minRow, tw.row)) : 0;
+    const desiredCol =
+      team === 'player' ? Math.min(5, Math.max(0, tw.col)) : 5;
+
+    if (!occupied.has(`${desiredRow},${desiredCol}`)) {
+      occupied.add(`${desiredRow},${desiredCol}`);
+      result.push({ tower: tw, row: desiredRow, col: desiredCol });
+      continue;
+    }
+
+    let placed = false;
+    for (let r = maxRow; r >= minRow && !placed; r--) {
+      for (let c = BOARD_SIZE - 1; c >= 0 && !placed; c--) {
+        if (!occupied.has(`${r},${c}`)) {
+          occupied.add(`${r},${c}`);
+          result.push({ tower: tw, row: r, col: c });
+          placed = true;
+        }
+      }
+    }
+  }
+  return result;
+}
+
+export function getActiveCountsForUnits(
+  units: Array<{ heroId: HeroId }>,
+  towers: SummonedTower[] = []
+): {
+  factions: Partial<Record<FactionId, number>>;
+  roles: Partial<Record<RoleId, number>>;
+} {
+  const uniqueHeroes = new Set<HeroId>(units.map((u) => u.heroId));
+  const factions: Partial<Record<FactionId, number>> = {};
+  const roles: Partial<Record<RoleId, number>> = {};
+
+  for (const hid of uniqueHeroes) {
+    const def = HERO_BY_ID[hid];
+    if (!def) continue;
+    for (const fid of getHeroFactions(def)) {
+      factions[fid] = (factions[fid] ?? 0) + 1;
+    }
+    for (const rid of getHeroRoles(def)) {
+      roles[rid] = (roles[rid] ?? 0) + 1;
+    }
+  }
+
+  for (const tw of towers) {
+    factions[tw.faction] = (factions[tw.faction] ?? 0) + 1;
+    roles[tw.role] = (roles[tw.role] ?? 0) + 1;
+  }
+
+  return { factions, roles };
+}
+
+export function computeSynergies(
+  boardUnits: Array<{ heroId: HeroId }>,
+  language: Language,
+  towers: SummonedTower[] = []
+): ActiveSynergy[] {
+  const { factions, roles } = getActiveCountsForUnits(boardUnits, towers);
+  const list: ActiveSynergy[] = [];
+
+  for (const fid of Object.keys(factions) as FactionId[]) {
+    const count = factions[fid] ?? 0;
+    if (count <= 0) continue;
+    const def = FACTIONS[fid];
+    const thresholds = def.thresholds;
+    let tier = 0;
+    for (const th of thresholds) {
+      if (count >= th) tier = th;
+    }
+    const nextThreshold = thresholds.find((t) => count < t) ?? null;
+    const activeText =
+      tier >= 3 && def.desc3
+        ? language === 'en'
+          ? def.desc3En ?? def.desc2En
+          : def.desc3
+        : language === 'en'
+          ? def.desc2En
+          : def.desc2;
+
+    list.push({
+      id: `f_${fid}`,
+      kind: 'faction',
+      name: def.name,
+      count,
+      maxCount: def.maxThreshold,
+      thresholds,
+      nextThreshold,
+      tier,
+      activeText,
+    });
+  }
+
+  for (const rid of Object.keys(roles) as RoleId[]) {
+    const count = roles[rid] ?? 0;
+    if (count <= 0) continue;
+    const def = ROLES[rid];
+    let tier = 0;
+    for (const th of def.thresholds) {
+      if (count >= th) tier = th;
+    }
+    const nextThreshold = def.thresholds.find((t) => count < t) ?? null;
+    const activeText =
+      tier >= 4
+        ? language === 'en'
+          ? def.descHighEn
+          : def.descHigh
+        : language === 'en'
+          ? def.descLowEn
+          : def.descLow;
+
+    list.push({
+      id: `r_${rid}`,
+      kind: 'role',
+      name: def.name,
+      count,
+      maxCount: def.maxThreshold,
+      thresholds: def.thresholds,
+      nextThreshold,
+      tier,
+      activeText,
+    });
+  }
+
+  return list.sort((a, b) => {
+    const aActive = a.tier > 0 ? 1 : 0;
+    const bActive = b.tier > 0 ? 1 : 0;
+    if (aActive !== bActive) return bActive - aActive;
+    if (b.tier !== a.tier) return b.tier - a.tier;
+    if (b.count !== a.count) return b.count - a.count;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+function getStarMultiplier(star: StarLevel): { hp: number; atk: number } {
+  if (star === 3) return { hp: 2.85, atk: 2.55 };
+  if (star === 2) return { hp: 1.72, atk: 1.6 };
+  return { hp: 1, atk: 1 };
+}
+
+export function previewUnitCombatStats(
+  unit: OwnedUnit,
+  factions: Partial<Record<FactionId, number>>,
+  roles: Partial<Record<RoleId, number>>,
+  buffs: TeamPermanentBuffs,
+  creepBuffs: TeamCreepBuffs,
+  commanderId: CommanderId
+) {
+  const def = HERO_BY_ID[unit.heroId];
+  const starMult = getStarMultiplier(unit.star);
+  const cmdFx = getCommanderEffects(commanderId);
+
+  let flatHp = 0;
+  let atkPct = buffs.atkPct + creepBuffs.atkPct + cmdFx.atkPct;
+  let hpPct = buffs.hpPct + creepBuffs.hpPct + cmdFx.hpPct;
+  let shield = buffs.flatShield + cmdFx.flatShield;
+
+  const rimbaCount = factions.rim_rimba ?? 0;
+  if (heroHasFaction(def, 'rim_rimba') && rimbaCount >= 2) {
+    flatHp += rimbaCount >= 3 ? 340 : 160;
+  }
+  const baraCount = factions.bara_senja ?? 0;
+  if (heroHasFaction(def, 'bara_senja') && baraCount >= 2) {
+    atkPct += baraCount >= 3 ? 0.36 : 0.18;
+  }
+  const karangCount = factions.karang_batu ?? 0;
+  if (heroHasFaction(def, 'karang_batu') && karangCount >= 2) {
+    shield += karangCount >= 3 ? 320 : 150;
+  }
+  if ((factions.kilau_fajar ?? 0) >= 2) {
+    atkPct += 0.28;
+  }
+
+  const bruiserCount = roles.bruiser ?? 0;
+  if (heroHasRole(def, 'bruiser') && bruiserCount >= 2) {
+    flatHp += bruiserCount >= 4 ? 320 : 140;
+    atkPct += bruiserCount >= 4 ? 0.28 : 0.14;
+  }
+  const swordCount = roles.swordsman ?? 0;
+  if (heroHasRole(def, 'swordsman') && swordCount >= 2) {
+    atkPct += swordCount >= 4 ? 0.42 : 0.2;
+  }
+  const mmCount = roles.marksman ?? 0;
+  if (heroHasRole(def, 'marksman') && mmCount >= 2) {
+    atkPct += mmCount >= 4 ? 0.38 : 0.18;
+  }
+
+  const maxHp = Math.round((def.baseHp * starMult.hp + flatHp) * (1 + hpPct));
+  const atk = Math.round(def.baseAtk * starMult.atk * (1 + atkPct));
+
+  return { maxHp, atk, shield };
+}
+
+export function createBattleUnitsFromTeam(
+  units: Array<{ uid: string; heroId: HeroId; star: StarLevel; row: number; col: number }>,
+  team: UnitTeam,
+  buffs: TeamPermanentBuffs,
+  creepBuffs?: TeamCreepBuffs,
+  towers: SummonedTower[] = [],
+  commanderId?: CommanderId,
+  targetPriority: TargetPriorityMode = 'nearest'
+): BattleUnit[] {
+  const safeCreep: TeamCreepBuffs = creepBuffs ?? {
+    atkPct: 0,
+    hpPct: 0,
+    atkSpeedPct: 0,
+  };
+  const { factions, roles } = getActiveCountsForUnits(units, towers);
+  const cmdFx = commanderId
+    ? getCommanderEffects(commanderId)
+    : {
+        atkPct: 0,
+        atkSpeedPct: 0,
+        hpPct: 0,
+        flatShield: 0,
+        skillDmgPct: 0,
+        startingGold: 0,
+        roundGoldBonus: 0,
+      };
+
+  const result: BattleUnit[] = [];
+
+  for (const u of units) {
+    const def = HERO_BY_ID[u.heroId];
+    if (!def) continue;
+    const starMult = getStarMultiplier(u.star);
+
+    let flatHp = 0;
+    let atkPct = buffs.atkPct + safeCreep.atkPct + cmdFx.atkPct;
+    let hpPct = buffs.hpPct + safeCreep.hpPct + cmdFx.hpPct;
+    let shield = buffs.flatShield + cmdFx.flatShield;
+    let range = def.range;
+    let cd = def.attackCooldownTicks;
+    let dodgeChance = 0;
+    let dmgReduction = 0;
+    let critChance = 0.08;
+    let lifesteal = 0;
+
+    const rimbaCount = factions.rim_rimba ?? 0;
+    if (heroHasFaction(def, 'rim_rimba') && rimbaCount >= 2) {
+      flatHp += rimbaCount >= 3 ? 340 : 160;
+    }
+    const baraCount = factions.bara_senja ?? 0;
+    if (heroHasFaction(def, 'bara_senja') && baraCount >= 2) {
+      atkPct += baraCount >= 3 ? 0.36 : 0.18;
+    }
+    const windCount = factions.bayu_angin ?? 0;
+    if (heroHasFaction(def, 'bayu_angin') && windCount >= 2) {
+      cd = Math.max(1, cd - 1);
+      dodgeChance += windCount >= 3 ? 0.26 : 0.12;
+    }
+    const karangCount = factions.karang_batu ?? 0;
+    if (heroHasFaction(def, 'karang_batu') && karangCount >= 2) {
+      shield += karangCount >= 3 ? 320 : 150;
+    }
+    const taringCount = factions.taring_liar ?? 0;
+    if (heroHasFaction(def, 'taring_liar') && taringCount >= 2) {
+      critChance += taringCount >= 3 ? 0.32 : 0.15;
+      lifesteal += taringCount >= 3 ? 0.22 : 0.1;
+    }
+    if ((factions.kilau_fajar ?? 0) >= 2) {
+      atkPct += 0.28;
+      critChance += 0.18;
+    }
+
+    const defCount = roles.defender ?? 0;
+    if (defCount >= 4) {
+      dmgReduction += 0.25;
+    } else if (defCount >= 2 && heroHasRole(def, 'defender')) {
+      dmgReduction += 0.12;
+    }
+
+    const bruiserCount = roles.bruiser ?? 0;
+    if (heroHasRole(def, 'bruiser') && bruiserCount >= 2) {
+      flatHp += bruiserCount >= 4 ? 320 : 140;
+      atkPct += bruiserCount >= 4 ? 0.28 : 0.14;
+    }
+    const swordCount = roles.swordsman ?? 0;
+    if (heroHasRole(def, 'swordsman') && swordCount >= 2) {
+      atkPct += swordCount >= 4 ? 0.42 : 0.2;
+      if (swordCount >= 4) lifesteal += 0.14;
+    }
+    const mmCount = roles.marksman ?? 0;
+    if (heroHasRole(def, 'marksman') && mmCount >= 2) {
+      atkPct += mmCount >= 4 ? 0.38 : 0.18;
+      range += 1;
+      if (mmCount >= 4) critChance += 0.18;
+    }
+    const asnCount = roles.assassin ?? 0;
+    if (heroHasRole(def, 'assassin') && asnCount >= 2) {
+      critChance += asnCount >= 4 ? 0.4 : 0.22;
+      if (asnCount >= 4) dodgeChance += 0.16;
+    }
+
+    const totalSpeedBonus = safeCreep.atkSpeedPct + cmdFx.atkSpeedPct;
+    const adjustedCd = Math.max(1, Math.round(cd / (1 + totalSpeedBonus)));
+    const maxHp = Math.round((def.baseHp * starMult.hp + flatHp) * (1 + hpPct));
+    const atk = Math.round(
+      def.baseAtk * starMult.atk * (1 + atkPct) * (1 + cmdFx.skillDmgPct * 0.25)
+    );
+
+    result.push({
+      uid: u.uid,
+      heroId: u.heroId,
+      team,
+      star: u.star,
+      row: u.row,
+      col: u.col,
+      maxHp,
+      currentHp: maxHp,
+      shield,
+      atk,
+      range,
+      attackCooldownTicks: adjustedCd,
+      cooldownLeft: 0,
+      mana: 15,
+      manaMax: def.combatKit.manaMax,
+      dodgeChance: Math.min(0.48, dodgeChance),
+      dmgReduction: Math.min(0.45, dmgReduction),
+      critChance: Math.min(0.75, critChance),
+      lifesteal: Math.min(0.45, lifesteal),
+      targetPriority,
+      customFactions: getHeroFactions(def),
+      customRoles: getHeroRoles(def),
+    });
+  }
+
+  // Attach Archer Tower(s)
+  const placedTowers = getTowerPositions(towers, units, team);
+  for (const pt of placedTowers) {
+    result.push({
+      uid: pt.tower.id,
+      heroId: 'falcon',
+      team,
+      star: 2,
+      row: pt.row,
+      col: pt.col,
+      maxHp: 980,
+      currentHp: 980,
+      shield: 120,
+      atk: 82,
+      range: 5,
+      attackCooldownTicks: 2,
+      cooldownLeft: 0,
+      mana: 0,
+      manaMax: 100,
+      dodgeChance: 0,
+      dmgReduction: 0.15,
+      critChance: 0.18,
+      lifesteal: 0,
+      specialKind: 'archer_tower',
+      customName: 'Tower',
+      customFactions: [pt.tower.faction],
+      customRoles: [pt.tower.role],
+      targetPriority,
+    });
+  }
+
+  return result;
+}
+
+export function generateBotArmy(
+  round: number,
+  botIndex: number
+): Array<{ uid: string; heroId: HeroId; star: StarLevel; row: number; col: number }> {
+  const count = Math.min(6, Math.max(2, Math.floor((round + 3) / 2)));
+  const starLevel: StarLevel = round >= 11 ? 3 : round >= 5 ? 2 : 1;
+  const slots: Array<{ row: number; col: number }> = [
+    { row: 2, col: 2 },
+    { row: 2, col: 3 },
+    { row: 2, col: 1 },
+    { row: 1, col: 4 },
+    { row: 0, col: 2 },
+    { row: 0, col: 4 },
+  ];
+
+  const pool = HERO_ROSTER.filter((h) => (round <= 3 ? h.cost <= 2 : true));
+  const army: Array<{
+    uid: string;
+    heroId: HeroId;
+    star: StarLevel;
+    row: number;
+    col: number;
+  }> = [];
+
+  for (let i = 0; i < count; i++) {
+    const hero = pool[(round * 3 + botIndex * 5 + i * 2) % pool.length];
+    const star: StarLevel =
+      i === 0 && round >= 6 ? (Math.min(3, starLevel) as StarLevel) : i <= 1 && round >= 4 ? 2 : 1;
+    const pos = slots[i % slots.length];
+    army.push({
+      uid: `bot_${botIndex}_${round}_${i}`,
+      heroId: hero.id,
+      star,
+      row: pos.row,
+      col: pos.col,
+    });
+  }
+  return army;
+}
+
+export function generateCreepWave(
+  kind: CreepRoundKind,
+  round: number,
+  language: Language
+): BattleUnit[] {
+  const scale = 1 + Math.max(0, round - 1) * 0.14;
+  if (kind === 'boss') {
+    return [
+      {
+        uid: `boss_${round}`,
+        heroId: 'golem',
+        team: 'bot',
+        star: 3,
+        row: 1,
+        col: 2,
+        maxHp: Math.round(1450 * scale),
+        currentHp: Math.round(1450 * scale),
+        shield: Math.round(240 * scale),
+        atk: Math.round(74 * scale),
+        range: 2,
+        attackCooldownTicks: 3,
+        cooldownLeft: 0,
+        mana: 0,
+        manaMax: 999,
+        dodgeChance: 0.05,
+        dmgReduction: 0.12,
+        critChance: 0.15,
+        lifesteal: 0,
+        specialKind: 'creep_boss',
+        customName: language === 'en' ? 'Monster King' : 'Raja Monster',
+        isBoss: true,
+      },
+      {
+        uid: `boss_add_${round}`,
+        heroId: 'badger',
+        team: 'bot',
+        star: 2,
+        row: 2,
+        col: 4,
+        maxHp: Math.round(480 * scale),
+        currentHp: Math.round(480 * scale),
+        shield: 0,
+        atk: Math.round(38 * scale),
+        range: 1,
+        attackCooldownTicks: 3,
+        cooldownLeft: 0,
+        mana: 0,
+        manaMax: 999,
+        dodgeChance: 0,
+        dmgReduction: 0,
+        critChance: 0.08,
+        lifesteal: 0,
+        specialKind: 'creep_boar',
+        customName: language === 'en' ? 'Boar' : 'Babi Rimba',
+      },
+    ];
+  }
+  if (kind === 'tower') {
+    return [
+      {
+        uid: `twr_guard_1_${round}`,
+        heroId: 'turtle',
+        team: 'bot',
+        star: 2,
+        row: 2,
+        col: 2,
+        maxHp: Math.round(620 * scale),
+        currentHp: Math.round(620 * scale),
+        shield: 120,
+        atk: Math.round(44 * scale),
+        range: 1,
+        attackCooldownTicks: 3,
+        cooldownLeft: 0,
+        mana: 0,
+        manaMax: 999,
+        dodgeChance: 0,
+        dmgReduction: 0.1,
+        critChance: 0.08,
+        lifesteal: 0,
+        specialKind: 'creep_boar',
+        customName: language === 'en' ? 'Warden' : 'Penjaga',
+      },
+      {
+        uid: `twr_guard_2_${round}`,
+        heroId: 'falcon',
+        team: 'bot',
+        star: 2,
+        row: 0,
+        col: 4,
+        maxHp: Math.round(520 * scale),
+        currentHp: Math.round(520 * scale),
+        shield: 0,
+        atk: Math.round(48 * scale),
+        range: 4,
+        attackCooldownTicks: 3,
+        cooldownLeft: 0,
+        mana: 0,
+        manaMax: 999,
+        dodgeChance: 0,
+        dmgReduction: 0,
+        critChance: 0.1,
+        lifesteal: 0,
+        specialKind: 'archer_tower',
+        customName: 'Tower',
+      },
+    ];
+  }
+  if (kind === 'mid_gold_hp') {
+    return [
+      {
+        uid: `mid_1_${round}`,
+        heroId: 'badger',
+        team: 'bot',
+        star: 1,
+        row: 2,
+        col: 1,
+        maxHp: Math.round(460 * scale),
+        currentHp: Math.round(460 * scale),
+        shield: 0,
+        atk: Math.round(34 * scale),
+        range: 1,
+        attackCooldownTicks: 3,
+        cooldownLeft: 0,
+        mana: 0,
+        manaMax: 999,
+        dodgeChance: 0,
+        dmgReduction: 0,
+        critChance: 0.05,
+        lifesteal: 0,
+        specialKind: 'creep_boar',
+        customName: language === 'en' ? 'Boar' : 'Penjaga',
+      },
+      {
+        uid: `mid_2_${round}`,
+        heroId: 'gorilla',
+        team: 'bot',
+        star: 1,
+        row: 2,
+        col: 4,
+        maxHp: Math.round(460 * scale),
+        currentHp: Math.round(460 * scale),
+        shield: 0,
+        atk: Math.round(34 * scale),
+        range: 1,
+        attackCooldownTicks: 3,
+        cooldownLeft: 0,
+        mana: 0,
+        manaMax: 999,
+        dodgeChance: 0,
+        dmgReduction: 0,
+        critChance: 0.05,
+        lifesteal: 0,
+        specialKind: 'creep_imp',
+        customName: 'Imp',
+      },
+    ];
+  }
+
+  return [
+    {
+      uid: `imp_1_${round}`,
+      heroId: 'badger',
+      team: 'bot',
+      star: 1,
+      row: 2,
+      col: 2,
+      maxHp: Math.round(280 * scale),
+      currentHp: Math.round(280 * scale),
+      shield: 0,
+      atk: Math.round(24 * scale),
+      range: 1,
+      attackCooldownTicks: 3,
+      cooldownLeft: 0,
+      mana: 0,
+      manaMax: 999,
+      dodgeChance: 0,
+      dmgReduction: 0,
+      critChance: 0,
+      lifesteal: 0,
+      specialKind: 'creep_imp',
+      customName: 'Imp',
+    },
+    {
+      uid: `imp_2_${round}`,
+      heroId: 'badger',
+      team: 'bot',
+      star: 1,
+      row: 2,
+      col: 3,
+      maxHp: Math.round(280 * scale),
+      currentHp: Math.round(280 * scale),
+      shield: 0,
+      atk: Math.round(24 * scale),
+      range: 1,
+      attackCooldownTicks: 3,
+      cooldownLeft: 0,
+      mana: 0,
+      manaMax: 999,
+      dodgeChance: 0,
+      dmgReduction: 0,
+      critChance: 0,
+      lifesteal: 0,
+      specialKind: 'creep_imp',
+      customName: 'Imp',
+    },
+  ];
+}
+
+function manhattan(a: { row: number; col: number }, b: { row: number; col: number }) {
+  return Math.abs(a.row - b.row) + Math.abs(a.col - b.col);
+}
+
+function findEmptyAdjacentCell(
+  units: BattleUnit[],
+  origin: { row: number; col: number }
+): { row: number; col: number } | null {
+  const occupied = new Set(
+    units.filter((u) => u.currentHp > 0).map((u) => `${u.row},${u.col}`)
+  );
+  const dirs = [
+    [0, 1],
+    [0, -1],
+    [1, 0],
+    [-1, 0],
+    [1, 1],
+    [-1, -1],
+  ];
+  for (const [dr, dc] of dirs) {
+    const r = origin.row + dr;
+    const c = origin.col + dc;
+    if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && !occupied.has(`${r},${c}`)) {
+      return { row: r, col: c };
+    }
+  }
+  return null;
+}
+
+export function stepBattleTick(
+  prevUnits: BattleUnit[],
+  tickNum: number,
+  language: Language
+): {
+  units: BattleUnit[];
+  popups: FloatingCombatPopup[];
+  effects: CombatVisualEffect[];
+  sfxEvents: SfxKind[];
+  winner: UnitTeam | null;
+} {
+  const units: BattleUnit[] = prevUnits.map((u) => ({
+    ...u,
+    isHitFlash: false,
+  }));
+  const popups: FloatingCombatPopup[] = [];
+  const effects: CombatVisualEffect[] = [];
+  const sfxEvents: SfxKind[] = [];
+
+  const applyDamage = (target: BattleUnit, rawDmg: number, isCrit: boolean, isSkill: boolean) => {
+    if (target.currentHp <= 0) return 0;
+    if (!isSkill && Math.random() < target.dodgeChance) {
+      popups.push({
+        id: `pop_${tickNum}_${createUnitUid('d')}`,
+        row: target.row,
+        col: target.col,
+        text: language === 'en' ? 'MISS' : 'HINDAR',
+        tone: 'dodge',
+      });
+      return 0;
+    }
+
+    let dmg = Math.max(8, Math.round(rawDmg * (1 - target.dmgReduction)));
+    if (target.shield > 0) {
+      const absorbed = Math.min(target.shield, dmg);
+      target.shield -= absorbed;
+      dmg -= absorbed;
+    }
+    target.currentHp = Math.max(0, target.currentHp - dmg);
+    target.isHitFlash = true;
+
+    popups.push({
+      id: `pop_${tickNum}_${createUnitUid('h')}`,
+      row: target.row,
+      col: target.col,
+      text: isCrit ? `${Math.round(rawDmg)}!` : `-${Math.max(1, Math.round(rawDmg * (1 - target.dmgReduction)))}`,
+      tone: isCrit ? 'crit' : isSkill ? 'arcane' : 'damage',
+    });
+    return Math.round(rawDmg * (1 - target.dmgReduction));
+  };
+
+  for (const unit of units) {
+    if (unit.currentHp <= 0) continue;
+
+    // Gentle Rimba regen every 3 ticks
+    if (
+      tickNum % 3 === 0 &&
+      unit.customFactions?.includes('rim_rimba') &&
+      unit.currentHp < unit.maxHp
+    ) {
+      const heal = 18;
+      unit.currentHp = Math.min(unit.maxHp, unit.currentHp + heal);
+      popups.push({
+        id: `pop_${tickNum}_${createUnitUid('r')}`,
+        row: unit.row,
+        col: unit.col,
+        text: `+${heal}`,
+        tone: 'heal',
+      });
+    }
+
+    if (unit.cooldownLeft > 0) {
+      unit.cooldownLeft -= 1;
+      continue;
+    }
+
+    const enemies = units.filter((e) => e.team !== unit.team && e.currentHp > 0);
+    if (enemies.length === 0) break;
+
+    let target: BattleUnit;
+    if (unit.targetPriority === 'lowest_hp') {
+      target = [...enemies].sort((a, b) => a.currentHp - b.currentHp)[0];
+    } else {
+      target = [...enemies].sort((a, b) => manhattan(unit, a) - manhattan(unit, b))[0];
+    }
+
+    const dist = manhattan(unit, target);
+    if (dist > unit.range && unit.specialKind !== 'archer_tower') {
+      // Step closer
+      const occupied = new Set(
+        units.filter((o) => o.currentHp > 0 && o.uid !== unit.uid).map((o) => `${o.row},${o.col}`)
+      );
+      const stepR = Math.sign(target.row - unit.row);
+      const stepC = Math.sign(target.col - unit.col);
+      const candidates = [
+        [unit.row + stepR, unit.col],
+        [unit.row, unit.col + stepC],
+        [unit.row + stepR, unit.col + stepC],
+      ];
+      for (const [nr, nc] of candidates) {
+        if (
+          nr >= 0 &&
+          nr < BOARD_SIZE &&
+          nc >= 0 &&
+          nc < BOARD_SIZE &&
+          !occupied.has(`${nr},${nc}`)
+        ) {
+          unit.row = nr;
+          unit.col = nc;
+          break;
+        }
+      }
+      unit.cooldownLeft = 1;
+      continue;
+    }
+
+    const def = HERO_BY_ID[unit.heroId];
+    const castSkill =
+      !unit.isSummonedMinion &&
+      unit.specialKind !== 'archer_tower' &&
+      !unit.specialKind?.startsWith('creep_') &&
+      unit.mana >= unit.manaMax;
+
+    if (castSkill && def) {
+      unit.mana = 0;
+      const kit = def.combatKit;
+      const skillDmg = unit.atk * kit.skillMultiplier;
+      sfxEvents.push('skill');
+
+      if (kit.effectKind === 'shield_self') {
+        const gain = Math.round(145 * (unit.star === 3 ? 1.8 : unit.star === 2 ? 1.35 : 1));
+        unit.shield += gain;
+        popups.push({
+          id: `pop_${tickNum}_${createUnitUid('s')}`,
+          row: unit.row,
+          col: unit.col,
+          text: `+${gain}`,
+          tone: 'shield',
+        });
+      } else if (kit.effectKind === 'heal_self') {
+        const heal = Math.round(130 * (unit.star === 3 ? 1.7 : unit.star === 2 ? 1.3 : 1));
+        unit.currentHp = Math.min(unit.maxHp, unit.currentHp + heal);
+        popups.push({
+          id: `pop_${tickNum}_${createUnitUid('hl')}`,
+          row: unit.row,
+          col: unit.col,
+          text: `+${heal}`,
+          tone: 'heal',
+        });
+      } else if (kit.effectKind === 'summon' && kit.summonKind && !unit.hasSummoned) {
+        const spot = findEmptyAdjacentCell(units, unit);
+        if (spot) {
+          unit.hasSummoned = true;
+          units.push({
+            uid: createUnitUid('sum'),
+            heroId: unit.heroId,
+            team: unit.team,
+            star: unit.star >= 2 ? 2 : 1,
+            row: spot.row,
+            col: spot.col,
+            maxHp: Math.round(unit.maxHp * 0.45),
+            currentHp: Math.round(unit.maxHp * 0.45),
+            shield: 0,
+            atk: Math.round(unit.atk * 0.65),
+            range: kit.summonKind === 'summon_tadpole' ? 2 : 1,
+            attackCooldownTicks: 2,
+            cooldownLeft: 1,
+            mana: 0,
+            manaMax: 999,
+            dodgeChance: 0.05,
+            dmgReduction: 0,
+            critChance: 0.08,
+            lifesteal: 0,
+            specialKind: kit.summonKind,
+            isSummonedMinion: true,
+          });
+        }
+      }
+
+      const isAoe = Boolean(kit.isAoe || kit.effectKind === 'aoe');
+      if (isAoe) {
+        effects.push({
+          id: `fx_${tickNum}_${createUnitUid('aoe')}`,
+          kind: 'aoe_splash',
+          fromRow: unit.row,
+          fromCol: unit.col,
+          toRow: target.row,
+          toCol: target.col,
+          accentHex: def.accentHex,
+        });
+        applyDamage(target, skillDmg, false, true);
+        for (const other of enemies) {
+          if (other.uid !== target.uid && manhattan(other, target) <= 1) {
+            applyDamage(other, skillDmg * 0.55, false, true);
+          }
+        }
+      } else {
+        const isCritSkill = kit.effectKind === 'crit_strike';
+        effects.push({
+          id: `fx_${tickNum}_${createUnitUid('sk')}`,
+          kind: 'skill',
+          fromRow: unit.row,
+          fromCol: unit.col,
+          toRow: target.row,
+          toCol: target.col,
+          accentHex: def.accentHex,
+        });
+        applyDamage(target, skillDmg, isCritSkill, true);
+      }
+    } else {
+      const isCrit = Math.random() < unit.critChance;
+      const dmg = unit.atk * (isCrit ? 1.55 : 1);
+      const dealt = applyDamage(target, dmg, isCrit, false);
+      sfxEvents.push('hit');
+
+      if (dealt > 0 && unit.lifesteal > 0 && unit.currentHp < unit.maxHp) {
+        unit.currentHp = Math.min(unit.maxHp, unit.currentHp + Math.round(dealt * unit.lifesteal));
+      }
+
+      unit.mana = Math.min(unit.manaMax, unit.mana + 18);
+      effects.push({
+        id: `fx_${tickNum}_${createUnitUid('ba')}`,
+        kind: 'basic',
+        fromRow: unit.row,
+        fromCol: unit.col,
+        toRow: target.row,
+        toCol: target.col,
+        accentHex:
+          unit.specialKind === 'archer_tower'
+            ? '#F59E0B'
+            : unit.team === 'player'
+              ? '#10B981'
+              : '#EF4444',
+      });
+    }
+
+    unit.cooldownLeft = unit.attackCooldownTicks;
+  }
+
+  const playerAlive = units.some((u) => u.team === 'player' && u.currentHp > 0);
+  const botAlive = units.some((u) => u.team === 'bot' && u.currentHp > 0);
+  const winner: UnitTeam | null = !botAlive
+    ? 'player'
+    : !playerAlive
+      ? 'bot'
+      : null;
+
+  return { units, popups, effects, sfxEvents, winner };
+}
+
+export function resolveBotMirrorPairing(
+  participants: ParticipantState[],
+  round: number,
+  playerOpponentId: string,
+  language: Language
+): string[] {
+  const others = participants.filter(
+    (p) => !p.isPlayer && !p.eliminated && p.hp > 0 && p.id !== playerOpponentId
+  );
+  const updates: string[] = [];
+  if (others.length < 2) return updates;
+
+  const a = others[0];
+  const b = others[1];
+  const aWins = (round + a.name.length) % 2 === 0;
+  const dmg = Math.min(18, 4 + Math.floor(round * 0.9));
+
+  if (aWins) {
+    a.wins += 1;
+    b.losses += 1;
+    b.hp = Math.max(0, b.hp - dmg);
+    if (b.hp === 0) {
+      b.eliminated = true;
+      b.eliminatedRound = round;
+    }
+    updates.push(
+      language === 'en' ? `${a.name} beat ${b.name}` : `${a.name} mengalahkan ${b.name}`
+    );
+  } else {
+    b.wins += 1;
+    a.losses += 1;
+    a.hp = Math.max(0, a.hp - dmg);
+    if (a.hp === 0) {
+      a.eliminated = true;
+      a.eliminatedRound = round;
+    }
+    updates.push(
+      language === 'en' ? `${b.name} beat ${a.name}` : `${b.name} mengalahkan ${a.name}`
+    );
+  }
+
+  return updates;
+}
+
+/* ==========================================
+   Web Audio Synthesizer (SFX + Cozy Tabletop BGM)
+   ========================================== */
+let audioCtx: AudioContext | null = null;
+let bgmInterval: number | null = null;
+let bgmStep = 0;
+
+function ensureAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const AudioCtor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtor) return null;
+    if (!audioCtx) {
+      audioCtx = new AudioCtor();
+    }
+    return audioCtx;
+  } catch {
+    return null;
+  }
+}
+
+export function unlockMiniChessAudio() {
+  const ctx = ensureAudioContext();
+  if (ctx && ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+}
+
+function playTone(
+  freq: number,
+  duration: number,
+  type: OscillatorType = 'triangle',
+  gainValue = 0.06,
+  slideTo?: number
+) {
+  const ctx = ensureAudioContext();
+  if (!ctx || ctx.state !== 'running') return;
+  try {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    }
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(gainValue, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+export function playMiniChessSfx(kind: SfxKind, enabled: boolean) {
+  if (!enabled) return;
+  switch (kind) {
+    case 'buy':
+      playTone(520, 0.09, 'triangle', 0.06, 740);
+      break;
+    case 'sell':
+      playTone(680, 0.09, 'sine', 0.05, 880);
+      break;
+    case 'place':
+      playTone(280, 0.07, 'triangle', 0.05, 360);
+      break;
+    case 'merge':
+      playTone(523, 0.12, 'triangle', 0.07, 659);
+      window.setTimeout(() => playTone(784, 0.18, 'sine', 0.07, 1046), 70);
+      break;
+    case 'hit':
+      playTone(190, 0.06, 'square', 0.025, 95);
+      break;
+    case 'skill':
+      playTone(440, 0.14, 'sawtooth', 0.035, 820);
+      break;
+    case 'cardPick':
+      playTone(587, 0.14, 'triangle', 0.065, 880);
+      break;
+    case 'roundWin':
+    case 'victory':
+      playTone(523, 0.14, 'triangle', 0.07);
+      window.setTimeout(() => playTone(659, 0.14, 'triangle', 0.07), 100);
+      window.setTimeout(() => playTone(784, 0.24, 'triangle', 0.08), 210);
+      break;
+    case 'roundLose':
+    case 'defeat':
+      playTone(349, 0.16, 'sawtooth', 0.04, 240);
+      window.setTimeout(() => playTone(261, 0.24, 'sawtooth', 0.04, 180), 140);
+      break;
+  }
+}
+
+export function startMiniChessBgm(enabled: boolean, isBattle: boolean) {
+  stopMiniChessBgm();
+  if (!enabled || typeof window === 'undefined') return;
+  const calmNotes = [261.63, 329.63, 392.0, 329.63, 293.66, 349.23, 440.0, 392.0];
+  const battleNotes = [220.0, 261.63, 329.63, 261.63, 196.0, 246.94, 329.63, 293.66];
+  const tempoMs = isBattle ? 420 : 680;
+  bgmInterval = window.setInterval(() => {
+    const seq = isBattle ? battleNotes : calmNotes;
+    const freq = seq[bgmStep % seq.length];
+    bgmStep += 1;
+    playTone(freq, isBattle ? 0.22 : 0.34, 'sine', isBattle ? 0.018 : 0.013);
+  }, tempoMs);
+}
+
+export function stopMiniChessBgm() {
+  if (bgmInterval !== null) {
+    window.clearInterval(bgmInterval);
+    bgmInterval = null;
+  }
+}
