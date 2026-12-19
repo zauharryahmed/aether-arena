@@ -144,27 +144,27 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
   if (screenMode === 'commander_select') {
     const selectedCmd = COMMANDER_BY_ID[selectedCommanderId];
     return (
-      <div className="painted-world-bg safe-pad-page fixed inset-0 h-dvh w-screen overflow-y-auto ssm-scroll flex flex-col">
-        <div className="relative z-10 w-full max-w-4xl mx-auto my-auto flex flex-col gap-3">
+      <div className="painted-world-bg fixed inset-0 h-dvh w-screen overflow-hidden flex flex-col px-3 sm:px-5 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))]">
+        <div className="relative z-10 w-full max-w-4xl mx-auto flex-1 min-h-0 flex flex-col justify-between sm:justify-center gap-2 sm:gap-3 [@media(max-height:520px)]:justify-between [@media(max-height:520px)]:gap-1.5">
           {/* Top Bar */}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 shrink-0 pt-0.5">
             <button
               type="button"
               onClick={() => {
                 clearTimers();
                 setScreenMode('mode_select');
               }}
-              className="painted-btn-secondary h-9 px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer whitespace-nowrap"
+              className="painted-btn-secondary h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg sm:rounded-xl inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-bold cursor-pointer whitespace-nowrap"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>{mc.commanderBackBtn}</span>
             </button>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={onToggleLanguage}
-                className="painted-btn-secondary h-9 px-2.5 rounded-xl inline-flex items-center gap-1 text-xs font-bold cursor-pointer"
+                className="painted-btn-secondary h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg sm:rounded-xl inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold cursor-pointer"
                 aria-label="Ganti bahasa"
               >
                 <Globe className="w-3.5 h-3.5" />
@@ -176,41 +176,43 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                   unlockMiniChessAudio();
                   setIsSoundEnabled((v) => !v);
                 }}
-                className="painted-btn-secondary h-9 w-9 rounded-xl inline-flex items-center justify-center cursor-pointer"
+                className="painted-btn-secondary h-8 w-8 sm:h-9 sm:w-9 rounded-lg sm:rounded-xl inline-flex items-center justify-center cursor-pointer"
                 aria-label={isSoundEnabled ? mc.muteAria : mc.unmuteAria}
               >
                 {isSoundEnabled ? (
-                  <Volume2 className="w-4 h-4" />
+                  <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 ) : (
-                  <VolumeX className="w-4 h-4" />
+                  <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 )}
               </button>
             </div>
           </div>
 
           {/* Header Card */}
-          <div className="painted-card rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <CommanderVectorIcon commanderId={selectedCommanderId} size={44} />
+          <div className="painted-card rounded-2xl p-2.5 sm:p-4 [@media(max-height:520px)]:py-2 [@media(max-height:520px)]:px-3 shrink-0 flex items-center justify-between gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="shrink-0 w-9 h-9 sm:w-11 sm:h-11 [@media(max-height:520px)]:w-8 [@media(max-height:520px)]:h-8 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full">
+                <CommanderVectorIcon commanderId={selectedCommanderId} size={44} />
+              </div>
               <div className="min-w-0">
-                <h2 className="font-display text-lg sm:text-xl font-black text-[#211b16] leading-tight">
+                <h2 className="font-display text-base sm:text-xl [@media(max-height:520px)]:text-base font-black text-[#211b16] leading-tight truncate">
                   {mc.commanderSelectTitle}
                 </h2>
-                <p className="text-xs text-[#5a4e42] leading-snug">
+                <p className="text-[11px] sm:text-xs text-[#5a4e42] leading-snug line-clamp-1">
                   {mc.commanderSelectSub}
                 </p>
               </div>
             </div>
             <div className="hidden sm:block text-right text-xs text-[#5a4e42] shrink-0">
-              <p className="font-extrabold text-[#211b16]">{selectedCmd.name}</p>
-              <p className={selectedCmd.textAccentClass}>
+              <p className="font-extrabold text-[#211b16] leading-tight">{selectedCmd.name}</p>
+              <p className={`${selectedCmd.textAccentClass} text-[11px] [@media(max-height:520px)]:text-[10.5px] leading-tight`}>
                 {language === 'en' ? selectedCmd.shortDescEn : selectedCmd.shortDesc}
               </p>
             </div>
           </div>
 
-          {/* 4 Commanders Grid */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3">
+          {/* 4 Commanders Grid (2x2 Portrait, 4-col Landscape & Desktop) */}
+          <div className="grid grid-cols-2 landscape:grid-cols-4 md:grid-cols-4 gap-2 sm:gap-3 [@media(max-height:520px)]:gap-2 min-h-0 flex-1 max-h-[430px] sm:max-h-[420px] [@media(max-height:520px)]:max-h-none">
             {COMMANDERS.map((cmd) => {
               const isSelected = cmd.id === selectedCommanderId;
               return (
@@ -221,15 +223,17 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                     unlockMiniChessAudio();
                     setSelectedCommanderId(cmd.id);
                   }}
-                  className={`rounded-2xl border-2 p-3 text-left flex flex-col gap-2 transition-all cursor-pointer ${
+                  className={`rounded-2xl border-2 p-2.5 sm:p-3 [@media(max-height:520px)]:p-2 text-left flex flex-col gap-1 sm:gap-2 [@media(max-height:520px)]:gap-1 min-h-0 min-w-0 overflow-hidden transition-all cursor-pointer ${
                     isSelected
-                      ? `${cmd.bgTintClass} border-[#211b16] ring-2 ring-amber-400 shadow-lg -translate-y-0.5`
+                      ? `${cmd.bgTintClass} border-[#211b16] ring-2 ring-amber-400 shadow-lg`
                       : 'painted-panel hover:border-[#211b16]'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-1.5">
-                    <CommanderVectorIcon commanderId={cmd.id} size={40} />
-                    <span className="text-[10.5px] font-bold text-[#5a4e42]">
+                  <div className="flex items-start justify-between gap-1 shrink-0">
+                    <div className="shrink-0 w-9 h-9 sm:w-10 sm:h-10 [@media(max-height:520px)]:w-8 [@media(max-height:520px)]:h-8 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full">
+                      <CommanderVectorIcon commanderId={cmd.id} size={40} />
+                    </div>
+                    <span className="text-[9.5px] sm:text-[10.5px] font-bold text-[#5a4e42] truncate text-right max-w-[65%]">
                       {isSelected
                         ? mc.commanderSelectedTag
                         : language === 'en'
@@ -238,27 +242,27 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                     </span>
                   </div>
 
-                  <div>
+                  <div className="min-w-0 shrink-0">
                     <div className="flex items-center justify-between gap-1">
-                      <p className="font-display text-sm sm:text-base font-black text-[#211b16]">
+                      <p className="font-display text-sm sm:text-base [@media(max-height:520px)]:text-sm font-black text-[#211b16] leading-tight truncate">
                         {cmd.name}
                       </p>
                       {isSelected && (
                         <Check
-                          className="w-4 h-4 shrink-0"
+                          className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
                           style={{ color: cmd.accentHex }}
                         />
                       )}
                     </div>
-                    <p className={`text-xs font-bold ${cmd.textAccentClass}`}>
+                    <p className={`text-[10.5px] sm:text-xs font-bold leading-tight truncate ${cmd.textAccentClass}`}>
                       {language === 'en' ? cmd.skillNameEn : cmd.skillName}
                     </p>
                   </div>
 
-                  <p className="text-[11px] font-bold text-[#211b16] leading-snug">
+                  <p className="text-[10.5px] sm:text-[11px] font-bold text-[#211b16] leading-snug line-clamp-2 sm:line-clamp-3 [@media(max-height:520px)]:line-clamp-2">
                     {language === 'en' ? cmd.shortDescEn : cmd.shortDesc}
                   </p>
-                  <p className="hidden sm:block text-[11px] text-[#5a4e42] leading-snug mt-auto">
+                  <p className="hidden sm:block [@media(max-height:520px)]:hidden text-[11px] text-[#5a4e42] leading-snug mt-auto line-clamp-3">
                     {language === 'en' ? cmd.detailDescEn : cmd.detailDesc}
                   </p>
                 </button>
@@ -267,18 +271,18 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
           </div>
 
           {/* Action Row */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setScreenMode('mode_select')}
-              className="painted-btn-secondary h-11 px-5 rounded-xl text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap"
+              className="hidden sm:inline-flex [@media(max-height:520px)]:hidden painted-btn-secondary h-11 px-5 rounded-xl text-sm font-bold items-center justify-center cursor-pointer whitespace-nowrap"
             >
               {mc.commanderBackBtn}
             </button>
             <button
               type="button"
               onClick={handleConfirmCommander}
-              className="painted-btn-primary flex-1 h-11 px-5 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer whitespace-nowrap"
+              className="painted-btn-primary flex-1 h-10 sm:h-11 [@media(max-height:520px)]:h-9 px-4 sm:px-5 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer whitespace-nowrap truncate"
             >
               {mc.commanderConfirmBtn} ({selectedCmd.name})
             </button>

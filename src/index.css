@@ -38,12 +38,32 @@
       linear-gradient(160deg, #1d2c29 0%, #24211b 52%, #192421 100%);
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    user-select: none;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    -webkit-touch-callout: none;
   }
 
   input,
-  textarea {
+  textarea,
+  [contenteditable="true"],
+  [contenteditable=""] {
     user-select: text;
     -webkit-user-select: text;
+    -moz-user-select: text;
+    -ms-user-select: text;
+    -webkit-touch-callout: default;
   }
 }
 
