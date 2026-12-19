@@ -336,6 +336,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const pendingRewardsRef = useRef(pendingRewards);
   pendingRewardsRef.current = pendingRewards;
   const [isRewardModalOpen, setIsRewardModalOpen] = useState(false);
+  const [isGoldTooltipOpen, setIsGoldTooltipOpen] = useState(false);
   const activePendingReward = pendingRewards[0] ?? null;
 
   const [participants, setParticipants] = useState<ParticipantState[]>(() =>
@@ -2904,7 +2905,11 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               {isShopCollapsed ? (
                 <div className="flex items-center gap-1">
                   <div
-                    className="inline-flex items-center gap-1 px-1.5 h-6 rounded-lg bg-amber-500/90 border border-amber-200 text-[#1d160f] text-[10px] font-black tabular-nums"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsGoldTooltipOpen((p) => !p);
+                    }}
+                    className="inline-flex items-center gap-1 px-1.5 h-6 rounded-lg bg-amber-500/90 border border-amber-200 text-[#1d160f] text-[10px] font-black tabular-nums cursor-pointer hover:bg-amber-400 transition-colors"
                     title={mc.goldInterestTooltip.replace('{interest}', String(calculateGoldInterest(gold)))}
                   >
                     <CoinVectorIcon className="w-3 h-3" />
@@ -2939,7 +2944,11 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   {/* Compact Gold & Shop Actions Header */}
                   <div className="flex items-center gap-0.5">
                     <div
-                      className="inline-flex items-center gap-0.5 px-1.5 h-6 rounded-md bg-amber-500/92 border border-amber-200 text-[#1d160f] text-[10px] font-black tabular-nums shrink-0"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsGoldTooltipOpen((p) => !p);
+                      }}
+                      className="inline-flex items-center gap-0.5 px-1.5 h-6 rounded-md bg-amber-500/92 border border-amber-200 text-[#1d160f] text-[10px] font-black tabular-nums shrink-0 cursor-pointer hover:bg-amber-400 transition-colors"
                       title={mc.goldInterestTooltip.replace('{interest}', String(calculateGoldInterest(gold)))}
                     >
                       <CoinVectorIcon className="w-3 h-3" />
@@ -3575,6 +3584,56 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               >
                 {mc.backToLobby}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Gold Income Estimate Tooltip Overlay */}
+      {isGoldTooltipOpen && (
+        <div
+          className="fixed inset-0 z-[80] bg-transparent"
+          onClick={() => setIsGoldTooltipOpen(false)}
+        >
+          <div
+            className="absolute bottom-16 right-4 w-52 rounded-xl bg-[#1a1510]/88 border border-[#c8a97e]/50 p-2 text-[#f7f0e2] shadow-2xl space-y-1 text-[11px] font-medium backdrop-blur-sm"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#c8a97e]/25 pb-1 font-extrabold text-amber-300">
+              <span>{language === 'en' ? 'Next Round Gold Estimate' : 'Estimasi Gold Ronde Depan'}</span>
+              <button
+                type="button"
+                onClick={() => setIsGoldTooltipOpen(false)}
+                className="text-xs font-bold text-[#d8c7ad] hover:text-white cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+            <div className="space-y-0.5 text-[10px] text-[#e1d2ba]">
+              <div className="flex justify-between">
+                <span>{language === 'en' ? 'Base Round Income' : 'Pendapatan Dasar'}:</span>
+                <span className="font-bold text-amber-200">+5G</span>
+              </div>
+              <div className="flex justify-between">
+                <span>{language === 'en' ? 'Interest (10G = +1G)' : 'Bunga (10G = +1G)'}:</span>
+                <span className="font-bold text-emerald-300">+{calculateGoldInterest(gold)}G</span>
+              </div>
+              {(() => {
+                const cmdBonus = getCommanderEffects(commanderId, round).roundGoldBonus + teamCreepBuffs.commanderGoldPerRound;
+                if (cmdBonus > 0) {
+                  return (
+                    <div className="flex justify-between">
+                      <span>{language === 'en' ? 'Commander / Buff' : 'Commander / Buff'}:</span>
+                      <span className="font-bold text-sky-300">+{cmdBonus}G</span>
+                    </div>
+                  );
+                }
+                return null;
+              })()}
+              <div className="flex justify-between border-t border-[#c8a97e]/25 pt-1 font-black text-amber-300 text-[11px]">
+                <span>{language === 'en' ? 'Total Estimated' : 'Total Estimasi'}:</span>
+                <span>+{5 + calculateGoldInterest(gold) + getCommanderEffects(commanderId, round).roundGoldBonus + teamCreepBuffs.commanderGoldPerRound}G</span>
+              </div>
             </div>
           </div>
         </div>
