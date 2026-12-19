@@ -16,8 +16,8 @@ export function updateCamera(canvasWidth, canvasHeight) {
   gameState.camera.y += (targetY - gameState.camera.y) * 0.1;
 
   // Clamp camera to arena bounds
-  const maxX = gameState.arenaWidth - canvasWidth;
-  const maxY = gameState.arenaHeight - canvasHeight;
+  const maxX = Math.max(0, gameState.arenaWidth - canvasWidth);
+  const maxY = Math.max(0, gameState.arenaHeight - canvasHeight);
 
   gameState.camera.x = Math.max(0, Math.min(maxX, gameState.camera.x));
   gameState.camera.y = Math.max(0, Math.min(maxY, gameState.camera.y));

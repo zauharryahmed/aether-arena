@@ -26,10 +26,16 @@ let canvas = null;
 let ctx = null;
 let minimapCanvas = null;
 let minimapCtx = null;
+let arenaShell = null;
+let viewportWidth = 0;
+let viewportHeight = 0;
+let currentDpr = 1;
+let resizeObserver = null;
 let lastTime = performance.now();
 let animFrameCounter = 0;
 
 export function initGame() {
+  arenaShell = document.getElementById('arenaShell');
   canvas = document.getElementById('gameCanvas');
   if (canvas) ctx = canvas.getContext('2d');
 
@@ -38,6 +44,14 @@ export function initGame() {
 
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('orientationchange', resizeCanvas);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', resizeCanvas);
+  }
+  if (typeof ResizeObserver !== 'undefined' && (arenaShell || canvas)) {
+    resizeObserver = new ResizeObserver(() => resizeCanvas());
+    resizeObserver.observe(arenaShell || canvas);
+  }
 
   initInputHandlers();
   initLoginUI(() => {
@@ -64,9 +78,29 @@ export function initGame() {
 }
 
 function resizeCanvas() {
-  if (canvas) {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+  if (!canvas) return;
+  const host = arenaShell || canvas.parentElement || document.documentElement;
+  const rect = host.getBoundingClientRect();
+  const nextWidth = Math.max(1, Math.round(rect.width || canvas.clientWidth || document.documentElement.clientWidth));
+  const nextHeight = Math.max(1, Math.round(rect.height || canvas.clientHeight || document.documentElement.clientHeight));
+  const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  if (
+    nextWidth === viewportWidth &&
+    nextHeight === viewportHeight &&
+    nextDpr === currentDpr
+  ) {
+    return;
+  }
+
+  viewportWidth = nextWidth;
+  viewportHeight = nextHeight;
+  currentDpr = nextDpr;
+
+  canvas.width = Math.round(viewportWidth * currentDpr);
+  canvas.height = Math.round(viewportHeight * currentDpr);
+  if (ctx) {
+    ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
   }
 }
 
@@ -132,9 +166,9 @@ function gameLoop(timestamp) {
       }
     }
 
-    // Camera update
-    if (canvas) {
-      updateCamera(canvas.width, canvas.height);
+    // Camera update (logical CSS pixel dimensions)
+    if (canvas && viewportWidth > 0 && viewportHeight > 0) {
+      updateCamera(viewportWidth, viewportHeight);
     }
 
     updateHudDisplay();
@@ -142,7 +176,8 @@ function gameLoop(timestamp) {
 
   // Mandatory Render Order
   if (ctx && canvas) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+    ctx.clearRect(0, 0, viewportWidth, viewportHeight);
 
     ctx.save();
     // Apply camera translation

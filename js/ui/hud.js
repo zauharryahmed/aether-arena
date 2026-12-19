@@ -78,9 +78,13 @@ export function updateHudDisplay() {
   const matchTimerEl = document.getElementById('matchTimer');
   const hudGoldEl = document.getElementById('hudGold');
   const hudLevelEl = document.getElementById('hudLevel');
+  const hudModeBadgeEl = document.getElementById('hudModeBadge');
 
   if (blueKillsEl) blueKillsEl.textContent = gameState.blueKills;
   if (redKillsEl) redKillsEl.textContent = gameState.redKills;
+  if (hudModeBadgeEl) {
+    hudModeBadgeEl.textContent = gameState.mode === '1v1' ? '1V1 · 1 LANE' : '3V3 · 3 LANE';
+  }
 
   let mins = Math.floor(gameState.matchTime / 60);
   let secs = Math.floor(gameState.matchTime % 60);

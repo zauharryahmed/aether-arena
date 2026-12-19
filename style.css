@@ -25,6 +25,8 @@ input, textarea {
 }
 
 body, html {
+  position: fixed;
+  inset: 0;
   width: 100vw;
   height: 100vh;
   height: 100dvh;
@@ -33,25 +35,38 @@ body, html {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   color: #f8fafc;
   touch-action: none;
+  overscroll-behavior: none;
 }
 
-#gameCanvas {
-  position: absolute;
-  top: 0;
-  left: 0;
+#arenaShell {
+  position: fixed;
+  inset: 0;
   width: 100vw;
   height: 100vh;
   height: 100dvh;
-  display: block;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  touch-action: none;
   z-index: 1;
 }
 
-#uiContainer {
-  position: absolute;
-  inset: 0;
+#gameCanvas {
+  flex: 1 1 0%;
+  min-height: 0;
   width: 100%;
   height: 100%;
+  display: block;
+}
+
+#uiContainer {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
   z-index: 10;
+  overflow: hidden;
   pointer-events: none;
 }
 
@@ -649,64 +664,55 @@ body, html {
   font-size: 0.8rem;
 }
 
-/* HUD Screen Styling */
+/* HUD Screen Styling (locked 100dvh, floating safe-area overlays) */
 #hudScreen {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   flex-direction: column;
   justify-content: space-between;
-  padding: 12px;
   pointer-events: none;
+  touch-action: none;
 }
 
-#hudScreen > * {
+/* Floating top row — never pushes down canvas */
+.hud-top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding-top: max(8px, env(safe-area-inset-top));
+  padding-left: max(10px, env(safe-area-inset-left));
+  padding-right: max(10px, env(safe-area-inset-right));
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 25;
+}
+
+.hud-left-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  flex-shrink: 0;
   pointer-events: auto;
 }
 
-.hud-top {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  background: rgba(15, 23, 42, 0.85);
-  padding: 8px 16px;
-  border-radius: 9999px;
-  border: 1px solid var(--color-border);
-  backdrop-filter: blur(8px);
-}
-
-.team-score {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 900;
-  font-size: 1.1rem;
-}
-
-.blue-score { color: var(--color-blue-team); }
-.red-score { color: var(--color-red-team); }
-
-.match-timer-box {
-  background: rgba(0, 0, 0, 0.4);
-  padding: 4px 12px;
-  border-radius: 6px;
-  font-family: monospace;
-  font-size: 1.1rem;
-  letter-spacing: 1px;
-}
-
 .minimap-container {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  width: 160px;
-  height: 160px;
-  border-radius: 12px;
+  width: 84px;
+  height: 84px;
+  border-radius: 10px;
   overflow: hidden;
-  border: 2px solid var(--color-border);
-  background: rgba(15, 23, 42, 0.9);
-  box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.78);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
 }
 
 #minimapCanvas {
@@ -716,35 +722,191 @@ body, html {
 }
 
 .player-hud-info {
-  position: absolute;
-  top: 184px;
-  left: 12px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  background: rgba(15, 23, 42, 0.85);
-  padding: 8px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--color-border);
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.74);
+  padding: 3px 8px 3px 4px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
 }
 
 .hero-avatar-hud {
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
   background: #3b82f6;
-  border: 2px solid #60a5fa;
+  border: 1.5px solid #93c5fd;
+  flex-shrink: 0;
 }
 
 .hud-stats-bar {
   display: flex;
-  flex-direction: column;
-  font-size: 0.85rem;
-  font-weight: 700;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.7rem;
+  line-height: 1;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
-.hud-level { color: #94a3b8; }
+.hud-level { color: #cbd5e1; }
 .hud-gold { color: var(--color-gold); }
+
+/* Floating Score & Timer Pill */
+.hud-top {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.72);
+  padding: 4px 10px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.team-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 900;
+  font-size: 0.92rem;
+  line-height: 1;
+}
+
+.score-label {
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  opacity: 0.9;
+}
+
+.blue-score { color: var(--color-blue-team); }
+.red-score { color: var(--color-red-team); }
+
+.match-center-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.match-timer-box {
+  background: rgba(0, 0, 0, 0.42);
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-family: monospace;
+  font-size: 0.82rem;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.hud-mode-badge {
+  font-size: 0.54rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #cbd5e1;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.hud-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  pointer-events: auto;
+}
+
+.btn.btn-icon.hud-action-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 0.92rem;
+  background: rgba(15, 23, 42, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(6px);
+}
+
+/* On narrow portrait phones (< 460px), keep score pill cleanly centered below/beside without colliding with minimap */
+@media (max-width: 460px) {
+  .score-label {
+    display: none;
+  }
+
+  .hud-top {
+    gap: 6px;
+    padding: 4px 8px;
+  }
+
+  .team-score {
+    font-size: 0.88rem;
+  }
+
+  .match-timer-box {
+    font-size: 0.76rem;
+    padding: 2px 5px;
+  }
+
+  .hud-mode-badge {
+    font-size: 0.5rem;
+  }
+
+  .minimap-container {
+    width: 78px;
+    height: 78px;
+  }
+}
+
+/* Larger landscape phones / tablets / desktop */
+@media (min-width: 640px) {
+  .hud-top-bar {
+    padding-top: max(10px, env(safe-area-inset-top));
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+
+  .minimap-container {
+    width: 112px;
+    height: 112px;
+    border-radius: 12px;
+  }
+
+  .hud-top {
+    position: absolute;
+    left: 50%;
+    top: max(10px, env(safe-area-inset-top));
+    transform: translateX(-50%);
+    gap: 12px;
+    padding: 5px 14px;
+  }
+
+  .team-score {
+    font-size: 1rem;
+    gap: 5px;
+  }
+
+  .match-timer-box {
+    font-size: 0.94rem;
+    padding: 2px 10px;
+  }
+
+  .hud-mode-badge {
+    font-size: 0.58rem;
+  }
+
+  .btn.btn-icon.hud-action-btn {
+    width: 38px;
+    height: 38px;
+    font-size: 1rem;
+  }
+}
 
 /* Floating Text Layer */
 #floatingTextLayer {
@@ -758,13 +920,13 @@ body, html {
 .floating-text {
   position: absolute;
   font-weight: 900;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   animation: floatUp 0.8s ease-out forwards;
   text-shadow: 0 2px 4px rgba(0,0,0,0.8);
 }
 
 .floating-text.damage { color: #f87171; }
-.floating-text.crit { color: #fbbf24; font-size: 1.4rem; }
+.floating-text.crit { color: #fbbf24; font-size: 1.35rem; }
 .floating-text.heal { color: #34d399; }
 .floating-text.gold { color: #fbbf24; }
 
@@ -773,31 +935,39 @@ body, html {
   100% { transform: translateY(-50px) scale(1.2); opacity: 0; }
 }
 
-/* Virtual Controls */
+/* Virtual Controls (Safe-area bottom overlay, compact ergonomy) */
 .controls-layer {
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   pointer-events: none;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  padding: 24px;
+  gap: 10px;
+  padding-top: 8px;
+  padding-left: max(14px, env(safe-area-inset-left));
+  padding-right: max(14px, env(safe-area-inset-right));
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 25;
 }
 
 .joystick-zone {
   position: relative;
-  width: 140px;
-  height: 140px;
+  width: 112px;
+  height: 112px;
+  flex-shrink: 0;
   pointer-events: auto;
+  touch-action: none;
 }
 
 .joystick-base {
   position: absolute;
-  width: 140px;
-  height: 140px;
+  inset: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
-  border: 2px solid rgba(255, 255, 255, 0.15);
+  border: 2px solid rgba(255, 255, 255, 0.18);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -806,59 +976,69 @@ body, html {
 
 .joystick-stick {
   position: absolute;
-  width: 60px;
-  height: 60px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.3);
-  border: 2px solid rgba(255, 255, 255, 0.6);
-  box-shadow: 0 4px 10px rgba(0,0,0,0.3);
-  transition: transform 0.05s linear;
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+  transition: transform 0.04s linear;
 }
 
+/* Right combat cluster: tight arc, comfortable 48-56px skill buttons */
 .action-buttons-zone {
   display: flex;
+  flex-direction: column;
   align-items: flex-end;
-  gap: 16px;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
   pointer-events: auto;
+  touch-action: none;
 }
 
 .skill-btn-group {
   display: flex;
-  gap: 12px;
-  margin-bottom: 10px;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0;
 }
 
 .skill-btn {
   position: relative;
-  width: 56px;
-  height: 56px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
-  background: rgba(30, 41, 59, 0.9);
-  border: 2px solid var(--color-border);
+  background: rgba(30, 41, 59, 0.88);
+  border: 2px solid rgba(255, 255, 255, 0.2);
   color: white;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.2rem;
+  font-size: 1.05rem;
   cursor: pointer;
   overflow: hidden;
-  box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+  touch-action: none;
+  flex-shrink: 0;
 }
 
 .skill-btn.ultimate-btn {
-  width: 68px;
-  height: 68px;
+  width: 54px;
+  height: 54px;
   background: linear-gradient(135deg, #8b5cf6, #6d28d9);
   border-color: #a78bfa;
 }
 
 .skill-key {
   position: absolute;
-  top: 4px;
-  right: 6px;
-  font-size: 0.65rem;
+  top: 2px;
+  right: 5px;
+  font-size: 0.58rem;
   font-weight: 900;
-  color: #94a3b8;
+  color: #e2e8f0;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
 .cooldown-overlay {
@@ -871,51 +1051,153 @@ body, html {
 }
 
 .basic-attack-btn {
-  width: 90px;
-  height: 90px;
+  width: 68px;
+  height: 68px;
   border-radius: 50%;
   background: linear-gradient(135deg, #ef4444, #b91c1c);
-  border: 4px solid #fca5a5;
+  border: 3px solid #fca5a5;
   color: white;
   font-weight: 900;
-  font-size: 0.9rem;
-  letter-spacing: 1px;
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
   cursor: pointer;
-  box-shadow: 0 10px 25px rgba(239, 68, 68, 0.5);
+  box-shadow: 0 8px 20px rgba(239, 68, 68, 0.48);
   display: flex;
   align-items: center;
   justify-content: center;
   transition: transform 0.1s;
+  touch-action: none;
+  flex-shrink: 0;
 }
 
-.basic-attack-btn:active {
+.basic-attack-btn:active,
+.skill-btn:active {
   transform: scale(0.92);
+}
+
+/* On wider landscape phones/desktops, sit skills beside attack button for classic MOBA thumb reach */
+@media (min-width: 540px) {
+  .controls-layer {
+    padding-left: max(20px, env(safe-area-inset-left));
+    padding-right: max(20px, env(safe-area-inset-right));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  .joystick-zone {
+    width: 124px;
+    height: 124px;
+  }
+
+  .joystick-stick {
+    width: 52px;
+    height: 52px;
+  }
+
+  .action-buttons-zone {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 10px;
+  }
+
+  .skill-btn-group {
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .skill-btn {
+    width: 50px;
+    height: 50px;
+    font-size: 1.1rem;
+  }
+
+  .skill-btn.ultimate-btn {
+    width: 56px;
+    height: 56px;
+  }
+
+  .basic-attack-btn {
+    width: 74px;
+    height: 74px;
+    font-size: 0.85rem;
+  }
+}
+
+/* Compact short-height landscape (e.g., 360px-400px tall WebView) */
+@media (max-height: 430px) {
+  .minimap-container {
+    width: 76px;
+    height: 76px;
+  }
+
+  .controls-layer {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .joystick-zone {
+    width: 108px;
+    height: 108px;
+  }
+
+  .joystick-stick {
+    width: 46px;
+    height: 46px;
+  }
+
+  .skill-btn {
+    width: 48px;
+    height: 48px;
+  }
+
+  .skill-btn.ultimate-btn {
+    width: 52px;
+    height: 52px;
+  }
+
+  .basic-attack-btn {
+    width: 64px;
+    height: 64px;
+  }
 }
 
 /* Game Over Screen */
 #gameoverScreen {
+  position: fixed;
+  inset: 0;
   background: rgba(9, 13, 22, 0.85);
   backdrop-filter: blur(12px);
   justify-content: center;
   align-items: center;
+  padding-top: max(14px, env(safe-area-inset-top));
+  padding-right: max(16px, env(safe-area-inset-right));
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  padding-left: max(16px, env(safe-area-inset-left));
+  overflow-y: auto;
+  touch-action: pan-y;
+  z-index: 40;
 }
 
 .gameover-modal {
   background: var(--color-panel);
   border: 1px solid var(--color-border);
-  border-radius: 20px;
-  padding: 30px;
-  width: 90%;
-  max-width: 450px;
+  border-radius: 18px;
+  padding: 20px;
+  width: 100%;
+  max-width: 420px;
+  max-height: 85vh;
+  max-height: 85dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: auto;
   text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
   box-shadow: 0 25px 50px rgba(0,0,0,0.6);
 }
 
 .victory-title {
-  font-size: 2.5rem;
+  font-size: clamp(1.75rem, 6vw, 2.3rem);
+  line-height: 1.1;
   font-weight: 900;
   letter-spacing: 3px;
   color: #fbbf24;
@@ -924,22 +1206,22 @@ body, html {
 
 .gameover-sub {
   color: #94a3b8;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
 }
 
 .match-stats-summary {
   background: rgba(0, 0, 0, 0.3);
   border-radius: 12px;
-  padding: 16px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .stat-row {
   display: flex;
   justify-content: space-between;
-  font-size: 0.95rem;
+  font-size: 0.88rem;
   color: #cbd5e1;
 }
 
@@ -951,18 +1233,29 @@ body, html {
 .gameover-buttons {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+}
+
+.gameover-buttons .btn.btn-lg {
+  padding: 11px 18px;
+  font-size: 0.95rem;
 }
 
 /* Modal Overlay */
 .modal {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.7);
+  background: rgba(0,0,0,0.72);
   backdrop-filter: blur(8px);
   display: flex;
   justify-content: center;
   align-items: center;
+  padding-top: max(14px, env(safe-area-inset-top));
+  padding-right: max(16px, env(safe-area-inset-right));
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  padding-left: max(16px, env(safe-area-inset-left));
+  overflow-y: auto;
+  touch-action: pan-y;
   z-index: 50;
 }
 
@@ -974,12 +1267,17 @@ body, html {
   background: var(--color-panel);
   border: 1px solid var(--color-border);
   border-radius: 16px;
-  padding: 24px;
-  width: 90%;
-  max-width: 400px;
+  padding: 18px;
+  width: 100%;
+  max-width: 390px;
+  max-height: 85vh;
+  max-height: 85dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .profile-account-badge {

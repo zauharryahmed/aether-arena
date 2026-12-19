@@ -12,11 +12,14 @@
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <!-- Game Canvas -->
-    <canvas id="gameCanvas"></canvas>
+    <!-- Arena Viewport Shell (locked 100dvh x 100vw, no scroll) -->
+    <div id="arenaShell" class="fixed inset-0 h-dvh w-screen overflow-hidden select-none touch-none flex flex-col">
+      <!-- Game Canvas -->
+      <canvas id="gameCanvas" class="flex-1 min-h-0 w-full block"></canvas>
+    </div>
 
     <!-- UI Overlay Container -->
-    <div id="uiContainer">
+    <div id="uiContainer" class="fixed inset-0 h-dvh w-screen overflow-hidden select-none">
       <!-- Login & Sign Up Screen (Initial Screen) -->
       <div id="loginScreen" class="screen active min-h-dvh w-full flex items-center justify-center px-4 py-3 overflow-y-auto">
         <div class="menu-backdrop"></div>
@@ -222,42 +225,52 @@
       </div>
 
       <!-- HUD Screen (Playing) -->
-      <div id="hudScreen" class="screen">
-        <!-- Top Bar -->
-        <div class="hud-top">
-          <div class="team-score blue-score">
-            <span class="score-label">BLUE</span>
-            <span id="blueKills">0</span>
+      <div id="hudScreen" class="screen h-dvh w-screen overflow-hidden select-none touch-none">
+        <!-- Floating Top HUD Bar (Score / Timer / Mode / Actions) -->
+        <div class="hud-top-bar">
+          <!-- Top-Left: Compact Floating Minimap + Player Chip -->
+          <div class="hud-left-cluster">
+            <div class="minimap-container">
+              <canvas id="minimapCanvas" width="160" height="160"></canvas>
+            </div>
+            <div class="player-hud-info">
+              <div class="hero-avatar-hud" id="hudHeroAvatar"></div>
+              <div class="hud-stats-bar">
+                <div class="hud-level">LV <span id="hudLevel">1</span></div>
+                <div class="hud-gold">🪙 <span id="hudGold">300</span></div>
+              </div>
+            </div>
           </div>
-          <div class="match-timer-box">
-            <span id="matchTimer">03:00</span>
-          </div>
-          <div class="team-score red-score">
-            <span class="score-label">RED</span>
-            <span id="redKills">0</span>
-          </div>
-          <button id="profileBtn" class="btn btn-icon" title="Player Stats">👤</button>
-          <button id="pauseBtn" class="btn btn-icon" title="Pause / Menu">⏸</button>
-        </div>
 
-        <!-- Minimap Container (Top Left) -->
-        <div class="minimap-container">
-          <canvas id="minimapCanvas" width="160" height="160"></canvas>
-        </div>
+          <!-- Top-Center / Floating Score & Timer Pill -->
+          <div class="hud-top">
+            <div class="team-score blue-score">
+              <span class="score-label">BLUE</span>
+              <span id="blueKills">0</span>
+            </div>
+            <div class="match-center-meta">
+              <div class="match-timer-box">
+                <span id="matchTimer">03:00</span>
+              </div>
+              <span id="hudModeBadge" class="hud-mode-badge">3V3 · 3 LANE</span>
+            </div>
+            <div class="team-score red-score">
+              <span id="redKills">0</span>
+              <span class="score-label">RED</span>
+            </div>
+          </div>
 
-        <!-- Player Status / Gold / Level (Top Left below minimap) -->
-        <div class="player-hud-info">
-          <div class="hero-avatar-hud" id="hudHeroAvatar"></div>
-          <div class="hud-stats-bar">
-            <div class="hud-level">LVL <span id="hudLevel">1</span></div>
-            <div class="hud-gold">🪙 <span id="hudGold">300</span></div>
+          <!-- Top-Right: Compact Floating Profile & Pause Buttons -->
+          <div class="hud-right-actions">
+            <button id="profileBtn" type="button" class="btn btn-icon hud-action-btn" title="Player Stats" aria-label="Player Stats">👤</button>
+            <button id="pauseBtn" type="button" class="btn btn-icon hud-action-btn" title="Pause / Menu" aria-label="Pause / Menu">⏸</button>
           </div>
         </div>
 
         <!-- Floating Damage / Notifications -->
         <div id="floatingTextLayer"></div>
 
-        <!-- Virtual Controls (Mobile) -->
+        <!-- Virtual Controls (Mobile Safe Area) -->
         <div class="controls-layer">
           <!-- Left Joystick Area -->
           <div id="joystickZone" class="joystick-zone">
@@ -269,24 +282,24 @@
           <!-- Right Action Buttons -->
           <div class="action-buttons-zone">
             <div class="skill-btn-group">
-              <button id="skill1Btn" class="skill-btn" data-skill="1">
+              <button id="skill1Btn" type="button" class="skill-btn" data-skill="1" aria-label="Skill 1">
                 <span class="skill-icon">⚔️</span>
                 <span class="cooldown-overlay" id="cd1"></span>
-                <span class="skill-key">1</span>
+                <span class="skill-key">J</span>
               </button>
-              <button id="skill2Btn" class="skill-btn" data-skill="2">
+              <button id="skill2Btn" type="button" class="skill-btn" data-skill="2" aria-label="Skill 2">
                 <span class="skill-icon">🌀</span>
                 <span class="cooldown-overlay" id="cd2"></span>
-                <span class="skill-key">2</span>
+                <span class="skill-key">K</span>
               </button>
-              <button id="skill3Btn" class="skill-btn ultimate-btn" data-skill="3">
+              <button id="skill3Btn" type="button" class="skill-btn ultimate-btn" data-skill="3" aria-label="Skill 3 Ultimate">
                 <span class="skill-icon">⚡</span>
                 <span class="cooldown-overlay" id="cd3"></span>
-                <span class="skill-key">3</span>
+                <span class="skill-key">L</span>
               </button>
             </div>
-            <button id="basicAttackBtn" class="basic-attack-btn">
-              <span>ATTACK</span>
+            <button id="basicAttackBtn" type="button" class="basic-attack-btn" aria-label="Basic Attack">
+              <span>ATK</span>
             </button>
           </div>
         </div>
@@ -294,7 +307,7 @@
 
       <!-- Game Over / Victory Screen -->
       <div id="gameoverScreen" class="screen">
-        <div class="gameover-modal">
+        <div class="gameover-modal max-h-[85dvh] overflow-y-auto">
           <h1 id="gameoverTitle" class="victory-title">VICTORY</h1>
           <p id="gameoverSubtitle" class="gameover-sub">Enemy Base Destroyed!</p>
           
@@ -314,15 +327,15 @@
           </div>
 
           <div class="gameover-buttons">
-            <button id="playAgainBtn" class="btn btn-primary btn-lg">PLAY AGAIN</button>
-            <button id="mainMenuBtn" class="btn btn-secondary">MAIN MENU</button>
+            <button id="playAgainBtn" type="button" class="btn btn-primary btn-lg">PLAY AGAIN</button>
+            <button id="mainMenuBtn" type="button" class="btn btn-secondary">MAIN MENU</button>
           </div>
         </div>
       </div>
 
       <!-- Player Profile Modal -->
       <div id="profileModal" class="modal hidden">
-        <div class="modal-content">
+        <div class="modal-content max-h-[85dvh] overflow-y-auto">
           <h2>PLAYER PROFILE & STATS</h2>
           <div id="profileAccountEmail" class="profile-account-badge">Guest (Offline)</div>
           <div id="profileDetailsContent">
