@@ -89,6 +89,7 @@ export function gridToWorld(row: number, col: number, yOffset = 0): WorldPoint3D
  * Returns null if outside the 6x6 playable board.
  */
 export function worldToGrid(x: number, z: number): GridCoord | null {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
   const col = Math.floor((x + BOARD_HALF_SPAN) / TILE_SIZE);
   const row = Math.floor((z + BOARD_HALF_SPAN) / TILE_SIZE);
   if (row < 0 || row >= BOARD_SIZE || col < 0 || col >= BOARD_SIZE) {
@@ -98,7 +99,7 @@ export function worldToGrid(x: number, z: number): GridCoord | null {
 }
 
 export function isPlayerZoneRow(row: number): boolean {
-  return row >= BOARD_SIZE / 2;
+  return Number.isInteger(row) && row >= BOARD_SIZE / 2 && row < BOARD_SIZE;
 }
 
 /**

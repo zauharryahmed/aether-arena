@@ -21,6 +21,9 @@ export interface Arena3DStageProps extends UseArena3DSyncParams {
   className?: string;
   fallback?: React.ReactNode;
   modelOverrides?: UnitModelOverrideMap;
+  hitTestClientPointRef?: React.MutableRefObject<
+    ((clientX: number, clientY: number) => { row: number; col: number } | null) | null
+  >;
   onTileClick?: (row: number, col: number) => void;
   onTileMoveOrDeploy?: (unitUid: string, row: number, col: number) => void;
   onQualityDrop?: (reason: 'low_fps' | 'context_lost') => void;
@@ -49,6 +52,7 @@ const Arena3DStage: React.FC<Arena3DStageProps> = ({
   className,
   fallback,
   modelOverrides,
+  hitTestClientPointRef,
   onTileClick,
   onTileMoveOrDeploy,
   onQualityDrop,
@@ -132,6 +136,7 @@ const Arena3DStage: React.FC<Arena3DStageProps> = ({
       modelOverrides={mergedOverrides}
       getTileDropState={getTileDropState}
       getDraggableUnitAtTile={getDraggableUnitAtTile}
+      hitTestClientPointRef={hitTestClientPointRef}
       onTileClick={onTileClick}
       onTileMoveOrDeploy={onTileMoveOrDeploy}
       onQualityDrop={onQualityDrop}

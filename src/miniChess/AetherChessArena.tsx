@@ -278,6 +278,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const [summonedTowers, setSummonedTowers] = useState<SummonedTower[]>([]);
   const summonedTowersRef = useRef(summonedTowers);
   summonedTowersRef.current = summonedTowers;
+  const placedTowersRef = useRef<
+    Array<{ tower: SummonedTower; row: number; col: number }>
+  >([]);
 
   const [pendingRewards, setPendingRewards] = useState<PendingRewardItem[]>([]);
   const pendingRewardsRef = useRef(pendingRewards);
@@ -295,6 +298,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const selectedUidRef = useRef<string | null>(null);
   selectedUidRef.current = selectedUid;
+  const board3DHitTestRef = useRef<
+    ((clientX: number, clientY: number) => { row: number; col: number } | null) | null
+  >(null);
   const webglSupport = useMemo(() => detectWebGLSupport(), []);
   const [renderMode, setRenderMode] = useState<'3d' | '2d'>(() => {
     try {
@@ -496,6 +502,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     () => getTowerPositions(summonedTowers, boardUnits),
     [summonedTowers, boardUnits]
   );
+  placedTowersRef.current = placedTowers;
   const synergies = useMemo(
     () => computeSynergies(boardUnits, language, summonedTowers, bonusFactions),
     [boardUnits, language, summonedTowers, bonusFactions]
@@ -720,44 +727,45 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     if (isLocked || !selectedUnit) return;
     unlockMiniChessAudio();
     if (selectedUnit.location === 'board') {
-      const freeBench = findFreeBenchIndex(ownedUnits);
+      const freeBench = findFreeBenchIndex(ownedUnitsRef.current);
       if (freeBench < 0) {
         showNotice(mc.noticeBenchFullShort);
         return;
       }
-      setOwnedUnits((prev) =>
-        prev.map((u) =>
-          u.uid === selectedUnit.uid
-            ? { ...u, location: 'bench', row: -1, col: -1, benchIndex: freeBench }
-            : u
-        )
+      const next = ownedUnitsRef.current.map((u) =>
+        u.uid === selectedUnit.uid
+          ? { ...u, location: 'bench' as const, row: -1, col: -1, benchIndex: freeBench }
+          : u
       );
+      ownedUnitsRef.current = next;
+      setOwnedUnits(next);
       playMiniChessSfx('place', isSoundEnabled);
       setSelectedUid(null);
       return;
     }
 
-    if (boardUnits.length >= deployCap) {
+    const curBoard = ownedUnitsRef.current.filter((u) => u.location === 'board');
+    if (curBoard.length >= deployCapRef.current) {
       showNotice(
         mc.noticeBoardFullShort
-          .replace('{cur}', String(boardUnits.length))
-          .replace('{max}', String(deployCap))
+          .replace('{cur}', String(curBoard.length))
+          .replace('{max}', String(deployCapRef.current))
       );
       return;
     }
     for (let r = 3; r < BOARD_SIZE; r++) {
       for (let c = 0; c < BOARD_SIZE; c++) {
         if (
-          !boardUnits.some((u) => u.row === r && u.col === c) &&
-          !placedTowers.some((t) => t.row === r && t.col === c)
+          !curBoard.some((u) => u.row === r && u.col === c) &&
+          !placedTowersRef.current.some((t) => t.row === r && t.col === c)
         ) {
-          setOwnedUnits((prev) =>
-            prev.map((u) =>
-              u.uid === selectedUnit.uid
-                ? { ...u, location: 'board', row: r, col: c, benchIndex: -1 }
-                : u
-            )
+          const next = ownedUnitsRef.current.map((u) =>
+            u.uid === selectedUnit.uid
+              ? { ...u, location: 'board' as const, row: r, col: c, benchIndex: -1 }
+              : u
           );
+          ownedUnitsRef.current = next;
+          setOwnedUnits(next);
           playMiniChessSfx('place', isSoundEnabled);
           setSelectedUid(null);
           return;
@@ -779,23 +787,23 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       currentOwned.find((u) => u.location === 'bench' && u.benchIndex === benchIdx) ?? null;
     if (unitInSlot?.uid === dragged.uid) return;
 
-    setOwnedUnits((prev) =>
-      prev.map((u) => {
-        if (u.uid === dragged.uid) {
-          return { ...u, location: 'bench', row: -1, col: -1, benchIndex: benchIdx };
-        }
-        if (unitInSlot && u.uid === unitInSlot.uid) {
-          return {
-            ...u,
-            location: dragged.location,
-            row: dragged.row,
-            col: dragged.col,
-            benchIndex: dragged.benchIndex,
-          };
-        }
-        return u;
-      })
-    );
+    const next = currentOwned.map((u) => {
+      if (u.uid === dragged.uid) {
+        return { ...u, location: 'bench' as const, row: -1, col: -1, benchIndex: benchIdx };
+      }
+      if (unitInSlot && u.uid === unitInSlot.uid) {
+        return {
+          ...u,
+          location: dragged.location,
+          row: dragged.row,
+          col: dragged.col,
+          benchIndex: dragged.benchIndex,
+        };
+      }
+      return u;
+    });
+    ownedUnitsRef.current = next;
+    setOwnedUnits(next);
     playMiniChessSfx('place', soundEnabledRef.current);
     setSelectedUid(dragged.uid);
   }, []);
@@ -803,13 +811,28 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const moveOrSwapUnitToBoard = useCallback(
     (unitUid: string, row: number, col: number) => {
       if (phaseRef.current !== 'PREP') return;
-      if (row < 3 || row >= BOARD_SIZE || col < 0 || col >= BOARD_SIZE) {
+      if (!isPlayerZoneRow(row) || !Number.isInteger(col) || col < 0 || col >= BOARD_SIZE) {
         showNotice(mc.noticePlayerZoneOnly);
         return;
       }
       const currentOwned = ownedUnitsRef.current;
       const dragged = currentOwned.find((u) => u.uid === unitUid);
-      if (!dragged) return;
+      if (!dragged) {
+        setSelectedUid(null);
+        showNotice(
+          language === 'en'
+            ? 'Selected unit is no longer available. Please select a unit again.'
+            : 'Unit terpilih sudah berubah/tidak ditemukan. Pilih ulang unit.'
+        );
+        return;
+      }
+      const towerCollision =
+        placedTowersRef.current.some((t) => t.row === row && t.col === col) ||
+        summonedTowersRef.current.some((tw) => tw.row === row && tw.col === col);
+      if (towerCollision) {
+        showNotice(mc.towerEmptyTileOnly);
+        return;
+      }
       const curBoard = currentOwned.filter((u) => u.location === 'board');
       const occupant = curBoard.find((u) => u.row === row && u.col === col) ?? null;
       if (occupant?.uid === dragged.uid) return;
@@ -823,33 +846,33 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         return;
       }
 
-      setOwnedUnits((prev) =>
-        prev.map((u) => {
-          if (u.uid === dragged.uid) {
-            return { ...u, location: 'board', row, col, benchIndex: -1 };
-          }
-          if (occupant && u.uid === occupant.uid) {
-            return {
-              ...u,
-              location: dragged.location,
-              row: dragged.row,
-              col: dragged.col,
-              benchIndex: dragged.benchIndex,
-            };
-          }
-          return u;
-        })
-      );
+      const next = currentOwned.map((u) => {
+        if (u.uid === dragged.uid) {
+          return { ...u, location: 'board' as const, row, col, benchIndex: -1 };
+        }
+        if (occupant && u.uid === occupant.uid) {
+          return {
+            ...u,
+            location: dragged.location,
+            row: dragged.row,
+            col: dragged.col,
+            benchIndex: dragged.benchIndex,
+          };
+        }
+        return u;
+      });
+      ownedUnitsRef.current = next;
+      setOwnedUnits(next);
       playMiniChessSfx('place', soundEnabledRef.current);
       setSelectedUid(dragged.uid);
     },
-    [mc.noticeBoardFull, mc.noticePlayerZoneOnly, showNotice]
+    [language, mc.noticeBoardFull, mc.noticePlayerZoneOnly, mc.towerEmptyTileOnly, showNotice]
   );
 
   const moveTowerToBoard = useCallback(
     (towerId: string, row: number, col: number) => {
       if (phaseRef.current !== 'PREP') return;
-      if (row < 3 || row >= BOARD_SIZE || col < 0 || col >= BOARD_SIZE) {
+      if (!isPlayerZoneRow(row) || !Number.isInteger(col) || col < 0 || col >= BOARD_SIZE) {
         showNotice(mc.towerEmptyTileOnly);
         return;
       }
@@ -857,9 +880,11 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         showNotice(mc.towerEmptyTileOnly);
         return;
       }
-      setSummonedTowers((prev) =>
-        prev.map((tw) => (tw.id === towerId ? { ...tw, row, col } : tw))
+      const next = summonedTowersRef.current.map((tw) =>
+        tw.id === towerId ? { ...tw, row, col } : tw
       );
+      summonedTowersRef.current = next;
+      setSummonedTowers(next);
       playMiniChessSfx('place', soundEnabledRef.current);
       setSelectedUid(null);
     },
@@ -868,7 +893,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
   const handle3DTileClick = useCallback(
     (row: number, col: number) => {
-      if (phaseRef.current !== 'PREP' || !isPlayerZoneRow(row)) return;
+      if (phaseRef.current !== 'PREP') return;
+      const curSelected = selectedUidRef.current;
+      if (!isPlayerZoneRow(row) || !Number.isInteger(col) || col < 0 || col >= BOARD_SIZE) {
+        if (curSelected) {
+          showNotice(mc.noticePlayerZoneOnly);
+        }
+        return;
+      }
       const occupant = ownedUnitsRef.current.find(
         (u) => u.location === 'board' && u.row === row && u.col === col
       );
@@ -877,21 +909,20 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         playMiniChessSfx('place', soundEnabledRef.current);
         return;
       }
-      const towerOcc = summonedTowersRef.current.some(
-        (tw) => tw.row === row && tw.col === col
-      );
+      const towerOcc =
+        placedTowersRef.current.some((t) => t.row === row && t.col === col) ||
+        summonedTowersRef.current.some((tw) => tw.row === row && tw.col === col);
       if (towerOcc) {
-        setSelectedUid(null);
+        showNotice(mc.towerEmptyTileOnly);
         return;
       }
-      const curSelected = selectedUidRef.current;
       if (curSelected) {
         moveOrSwapUnitToBoard(curSelected, row, col);
       } else {
         setSelectedUid(null);
       }
     },
-    [moveOrSwapUnitToBoard]
+    [mc.noticePlayerZoneOnly, mc.towerEmptyTileOnly, moveOrSwapUnitToBoard, showNotice]
   );
 
   const handle3DContextLost = useCallback(() => {
@@ -931,6 +962,10 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
           return { kind: 'board' as const, row, col };
         }
         return null;
+      }
+      const cell3D = board3DHitTestRef.current?.(clientX, clientY);
+      if (cell3D) {
+        return { kind: 'board' as const, row: cell3D.row, col: cell3D.col };
       }
     }
     const benchCell = el.closest<HTMLElement>('[data-mc-drop-bench]');
@@ -2365,6 +2400,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                               qualityMode={arena3dQuality}
                               className="w-full h-full"
                               fallback={board2DFallback}
+                              hitTestClientPointRef={board3DHitTestRef}
                               onTileClick={handle3DTileClick}
                               onTileMoveOrDeploy={moveOrSwapUnitToBoard}
                               onQualityDrop={handle3DQualityDrop}

@@ -35,6 +35,9 @@ export interface ChessBoard3DProps {
   modelOverrides?: UnitModelOverrideMap;
   getTileDropState?: (row: number, col: number, draggingUid: string | null) => TileDropState;
   getDraggableUnitAtTile?: (row: number, col: number) => string | null;
+  hitTestClientPointRef?: React.MutableRefObject<
+    ((clientX: number, clientY: number) => { row: number; col: number } | null) | null
+  >;
   onTileClick?: (row: number, col: number) => void;
   onTileMoveOrDeploy?: (unitUid: string, row: number, col: number) => void;
   onQualityDrop?: (reason: 'low_fps' | 'context_lost') => void;
@@ -156,6 +159,7 @@ const ChessBoard3DInner: React.FC<
   modelOverrides,
   getTileDropState,
   getDraggableUnitAtTile,
+  hitTestClientPointRef,
   onTileClick,
   onTileMoveOrDeploy,
   onQualityDrop,
@@ -188,6 +192,8 @@ const ChessBoard3DInner: React.FC<
   getTileDropStateRef.current = getTileDropState;
   const getDraggableUnitAtTileRef = useRef(getDraggableUnitAtTile);
   getDraggableUnitAtTileRef.current = getDraggableUnitAtTile;
+  const hitTestRefHolder = useRef(hitTestClientPointRef);
+  hitTestRefHolder.current = hitTestClientPointRef;
   const onTileClickRef = useRef(onTileClick);
   onTileClickRef.current = onTileClick;
   const onTileMoveOrDeployRef = useRef(onTileMoveOrDeploy);
@@ -225,6 +231,9 @@ const ChessBoard3DInner: React.FC<
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !initialLow;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
     renderer.domElement.style.touchAction = 'none';
     mount.appendChild(renderer.domElement);
 
@@ -339,6 +348,9 @@ const ChessBoard3DInner: React.FC<
       if (!isSoftwareGl) {
         const curW = Math.max(1, mount.clientWidth || width);
         const curH = Math.max(1, mount.clientHeight || height);
+        width = curW;
+        height = curH;
+        fitCamera(curW, curH);
         renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
         renderer.setSize(curW, curH);
         renderer.shadowMap.enabled = !low;
@@ -361,12 +373,20 @@ const ChessBoard3DInner: React.FC<
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
 
     // Pointer tap/drag raycasting to grid coords
-    const getCellAtEvent = (e: PointerEvent) => {
+    const getCellAtClientPoint = (clientX: number, clientY: number) => {
       const rect = renderer.domElement.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return null;
+      if (
+        clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom
+      ) {
+        return null;
+      }
       _ndc.set(
-        ((e.clientX - rect.left) / rect.width) * 2 - 1,
-        -((e.clientY - rect.top) / rect.height) * 2 + 1
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
       );
       _raycaster.setFromCamera(_ndc, camera);
       if (_raycaster.ray.intersectPlane(_groundPlane, _hitPoint)) {
@@ -374,6 +394,13 @@ const ChessBoard3DInner: React.FC<
       }
       return null;
     };
+
+    const getCellAtEvent = (e: PointerEvent) =>
+      getCellAtClientPoint(e.clientX, e.clientY);
+
+    if (hitTestRefHolder.current) {
+      hitTestRefHolder.current.current = getCellAtClientPoint;
+    }
 
     const updateHoverIndicator = (cell: { row: number; col: number } | null, dragUid: string | null) => {
       if (!cell || phaseRef.current !== 'PREP') {
@@ -421,6 +448,7 @@ const ChessBoard3DInner: React.FC<
     };
 
     const handlePointerDown = (e: PointerEvent) => {
+      if (e.isPrimary === false) return;
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       const cell = getCellAtEvent(e);
       if (!cell) return;
@@ -481,16 +509,8 @@ const ChessBoard3DInner: React.FC<
       if (drag.moved && drag.dragUnitUid && cell) {
         const changedTile =
           cell.row !== drag.startCell.row || cell.col !== drag.startCell.col;
-        const dropState = getTileDropStateRef.current?.(
-          cell.row,
-          cell.col,
-          drag.dragUnitUid
-        );
-        if (
-          changedTile &&
-          isPlayerZoneRow(cell.row) &&
-          (dropState === 'valid' || dropState === 'swap' || !dropState)
-        ) {
+        if (changedTile) {
+          // Route through parent so validation & user notices share one source of truth
           onTileMoveOrDeployRef.current?.(drag.dragUnitUid, cell.row, cell.col);
         }
         hoverRing.visible = false;
@@ -535,7 +555,8 @@ const ChessBoard3DInner: React.FC<
     resizeObserver.observe(mount);
 
     const clock = new THREE.Clock();
-    let frameId = 0;
+    let rafId = 0;
+    let timeoutId = 0;
     let disposed = false;
 
     const projectHudOverlays = () => {
@@ -583,7 +604,7 @@ const ChessBoard3DInner: React.FC<
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
       if (typeof gl.fenceSync !== 'function') {
-        frameId = window.setTimeout(cb, 80);
+        timeoutId = window.setTimeout(cb, 80);
         return;
       }
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -595,13 +616,13 @@ const ChessBoard3DInner: React.FC<
         }
         const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
         if (state === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 5);
+          timeoutId = window.setTimeout(poll, 5);
         } else {
           if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 80);
+          timeoutId = window.setTimeout(cb, 80);
         }
       };
-      frameId = window.setTimeout(poll, 5);
+      timeoutId = window.setTimeout(poll, 5);
     };
 
     // Adaptive FPS sampler (skips software WebGL & hidden tabs)
@@ -666,16 +687,19 @@ const ChessBoard3DInner: React.FC<
       if (isSoftwareGl) {
         afterDraw(tick);
       } else {
-        frameId = window.requestAnimationFrame(tick);
+        rafId = window.requestAnimationFrame(tick);
       }
     };
 
-    frameId = window.requestAnimationFrame(tick);
+    rafId = window.requestAnimationFrame(tick);
 
     return () => {
       disposed = true;
-      window.cancelAnimationFrame(frameId);
-      window.clearTimeout(frameId);
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timeoutId);
+      if (hitTestRefHolder.current) {
+        hitTestRefHolder.current.current = null;
+      }
       clearPointerDrag();
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);

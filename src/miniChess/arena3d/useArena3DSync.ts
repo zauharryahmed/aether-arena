@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
+import { BOARD_SIZE } from '../constants';
 import {
   getStarVisualScale,
   getUnitFacingYaw,
@@ -104,8 +105,18 @@ export function useArena3DSync({
     }
 
     const prepUnits: Arena3DSyncUnit[] = [];
+    const seenPrepUids = new Set<string>();
+    const isValidCell = (row: number, col: number) =>
+      Number.isInteger(row) &&
+      Number.isInteger(col) &&
+      row >= 0 &&
+      row < BOARD_SIZE &&
+      col >= 0 &&
+      col < BOARD_SIZE;
 
     for (const u of boardUnits) {
+      if (!isValidCell(u.row, u.col) || seenPrepUids.has(u.uid)) continue;
+      seenPrepUids.add(u.uid);
       prepUnits.push({
         uid: u.uid,
         heroId: u.heroId,
@@ -124,6 +135,8 @@ export function useArena3DSync({
     }
 
     for (const pt of placedTowers) {
+      if (!isValidCell(pt.row, pt.col) || seenPrepUids.has(pt.tower.id)) continue;
+      seenPrepUids.add(pt.tower.id);
       prepUnits.push({
         uid: pt.tower.id,
         heroId: 'falcon',
@@ -144,6 +157,8 @@ export function useArena3DSync({
 
     if (previewCreepUnits.length > 0) {
       for (const c of previewCreepUnits) {
+        if (!isValidCell(c.row, c.col) || seenPrepUids.has(c.uid)) continue;
+        seenPrepUids.add(c.uid);
         prepUnits.push({
           uid: c.uid,
           heroId: c.heroId,
@@ -165,6 +180,8 @@ export function useArena3DSync({
       }
     } else {
       for (const b of previewBotUnits) {
+        if (!isValidCell(b.row, b.col) || seenPrepUids.has(b.uid)) continue;
+        seenPrepUids.add(b.uid);
         prepUnits.push({
           uid: b.uid,
           heroId: b.heroId,
@@ -182,6 +199,8 @@ export function useArena3DSync({
         });
       }
       for (const bt of placedBotTowers) {
+        if (!isValidCell(bt.row, bt.col) || seenPrepUids.has(bt.tower.id)) continue;
+        seenPrepUids.add(bt.tower.id);
         prepUnits.push({
           uid: bt.tower.id,
           heroId: 'falcon',
