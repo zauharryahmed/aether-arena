@@ -24,12 +24,15 @@ import {
   MINI_CHESS_UI,
 } from './constants';
 import {
+  setMiniChessBgmVolume,
+  setMiniChessSfxVolume,
   startMiniChessBgmScene,
   stopMiniChessBgm,
   unlockMiniChessAudio,
   type MiniChessBgmScene,
 } from './engine';
 import { AetherChessArena } from './AetherChessArena';
+import { AudioSettingsControl } from './AudioSettingsControl';
 import { CommanderCardScene } from './CommanderCardScene';
 import { ModeArenaBackdrop } from './ModeArenaBackdrop';
 import type { CommanderId, Language, MiniChessScreenMode } from './types';
@@ -69,10 +72,48 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
       return true;
     }
   });
+  const [bgmVolume, setBgmVolume] = useState<number>(() => {
+    try {
+      const saved = Number(window.sessionStorage.getItem('aether_chess_bgm_volume'));
+      return Number.isFinite(saved) && saved >= 0 && saved <= 100
+        ? Math.round(saved)
+        : 85;
+    } catch {
+      return 85;
+    }
+  });
+  const [sfxVolume, setSfxVolume] = useState<number>(() => {
+    try {
+      const saved = Number(window.sessionStorage.getItem('aether_chess_sfx_volume'));
+      return Number.isFinite(saved) && saved >= 0 && saved <= 100
+        ? Math.round(saved)
+        : 85;
+    } catch {
+      return 85;
+    }
+  });
   const [enterCountdownSec, setEnterCountdownSec] = useState<number | null>(null);
   const [waitingSecLeft, setWaitingSecLeft] = useState<number>(12);
 
   const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setMiniChessBgmVolume(bgmVolume / 100);
+    try {
+      window.sessionStorage.setItem('aether_chess_bgm_volume', String(bgmVolume));
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [bgmVolume]);
+
+  useEffect(() => {
+    setMiniChessSfxVolume(sfxVolume / 100);
+    try {
+      window.sessionStorage.setItem('aether_chess_sfx_volume', String(sfxVolume));
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [sfxVolume]);
 
   const handleToggleBgm = () => {
     unlockMiniChessAudio();
@@ -193,8 +234,12 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
         language={language}
         isSoundEnabled={isSoundEnabled}
         isBgmEnabled={isBgmEnabled}
+        bgmVolume={bgmVolume}
+        sfxVolume={sfxVolume}
         onToggleBgm={handleToggleBgm}
         onToggleSound={() => setIsSoundEnabled((v) => !v)}
+        onChangeBgmVolume={setBgmVolume}
+        onChangeSfxVolume={setSfxVolume}
         onExitToModes={() => {
           clearTimers();
           setScreenMode('mode_select');
@@ -261,6 +306,19 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                   <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 )}
               </button>
+              <AudioSettingsControl
+                language={language}
+                isBgmEnabled={isBgmEnabled}
+                isSoundEnabled={isSoundEnabled}
+                bgmVolume={bgmVolume}
+                sfxVolume={sfxVolume}
+                onToggleBgm={handleToggleBgm}
+                onToggleSound={() => setIsSoundEnabled((v) => !v)}
+                onChangeBgmVolume={setBgmVolume}
+                onChangeSfxVolume={setSfxVolume}
+                variant="light"
+                buttonSize="md"
+              />
             </div>
           </div>
 
@@ -611,6 +669,19 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                 <VolumeX className="w-3.5 h-3.5" />
               )}
             </button>
+            <AudioSettingsControl
+              language={language}
+              isBgmEnabled={isBgmEnabled}
+              isSoundEnabled={isSoundEnabled}
+              bgmVolume={bgmVolume}
+              sfxVolume={sfxVolume}
+              onToggleBgm={handleToggleBgm}
+              onToggleSound={() => setIsSoundEnabled((v) => !v)}
+              onChangeBgmVolume={setBgmVolume}
+              onChangeSfxVolume={setSfxVolume}
+              variant="light"
+              buttonSize="sm"
+            />
             <button
               type="button"
               onClick={() => {

@@ -1729,6 +1729,28 @@ export function resolveBotMirrorPairing(
    Web Audio Synthesizer (SFX + Cozy Tabletop BGM)
    ========================================== */
 let audioCtx: AudioContext | null = null;
+let sfxVolume = 0.85;
+
+function clampUnitVolume(vol: number): number {
+  if (!Number.isFinite(vol)) return 0.85;
+  return Math.max(0, Math.min(1, vol));
+}
+
+export function setMiniChessBgmVolume(vol: number) {
+  getMiniChessBgmSequencer(ensureAudioContext).setVolume(clampUnitVolume(vol));
+}
+
+export function getMiniChessBgmVolume(): number {
+  return getMiniChessBgmSequencer(ensureAudioContext).getVolume();
+}
+
+export function setMiniChessSfxVolume(vol: number) {
+  sfxVolume = clampUnitVolume(vol);
+}
+
+export function getMiniChessSfxVolume(): number {
+  return sfxVolume;
+}
 
 function ensureAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -1768,6 +1790,8 @@ function playTone(
   gainValue = 0.06,
   slideTo?: number
 ) {
+  const scaledGain = gainValue * sfxVolume;
+  if (scaledGain <= 0.001) return;
   const ctx = ensureAudioContext();
   if (!ctx || ctx.state !== 'running') return;
   try {
@@ -1779,9 +1803,9 @@ function playTone(
     if (slideTo) {
       osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
     }
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(gainValue, now + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    gain.gain.setValueAtTime(0.0005, now);
+    gain.gain.linearRampToValueAtTime(Math.max(0.001, scaledGain), now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + duration);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
@@ -1792,7 +1816,7 @@ function playTone(
 }
 
 export function playMiniChessSfx(kind: SfxKind, enabled: boolean) {
-  if (!enabled) return;
+  if (!enabled || sfxVolume <= 0.001) return;
   switch (kind) {
     case 'buy':
       playTone(520, 0.09, 'triangle', 0.06, 740);

@@ -581,6 +581,12 @@ export class Arena3DUnitAnimator {
     return this.entries.get(uid)?.group;
   }
 
+  getUnitCell(uid: string): { row: number; col: number } | null {
+    const entry = this.entries.get(uid);
+    if (!entry || entry.isKo) return null;
+    return { row: entry.spec.row, col: entry.spec.col };
+  }
+
   forEachActive(cb: (entry: UnitAnimEntry) => void): void {
     this.entries.forEach((entry) => {
       if (!entry.isKo) cb(entry);

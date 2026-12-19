@@ -89,6 +89,8 @@ import {
   rollGoGoCardOptions,
   rollTwoCostHeroRewardChoices,
   rollShopSlots,
+  setMiniChessBgmVolume,
+  setMiniChessSfxVolume,
   startMiniChessBgmScene,
   stepBattleTick,
   stopMiniChessBgm,
@@ -98,6 +100,7 @@ import {
   type MiniChessBgmScene,
   type TeamPermanentBuffs,
 } from './engine';
+import { AudioSettingsControl } from './AudioSettingsControl';
 import {
   unlockMiniChessOrientation,
   useMiniChessLandscapeLock,
@@ -126,6 +129,7 @@ import type {
   TargetPriorityMode,
   TeamCreepBuffs,
 } from './types';
+import type { Board3DDragState } from './arena3d/Arena3DStage';
 import { isPlayerZoneRow } from './arena3d/BoardAdapter';
 import { detectWebGLSupport } from './arena3d/WebGLGuard';
 
@@ -137,8 +141,12 @@ interface AetherChessArenaProps {
   language: Language;
   isSoundEnabled: boolean;
   isBgmEnabled?: boolean;
+  bgmVolume?: number;
+  sfxVolume?: number;
   onToggleBgm?: () => void;
   onToggleSound: () => void;
+  onChangeBgmVolume?: (vol: number) => void;
+  onChangeSfxVolume?: (vol: number) => void;
   onExitToModes: () => void;
   onMatchFinished?: (rank: number, awardedPoints: number) => void;
 }
@@ -218,8 +226,12 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   language,
   isSoundEnabled,
   isBgmEnabled: isBgmEnabledProp,
+  bgmVolume: bgmVolumeProp,
+  sfxVolume: sfxVolumeProp,
   onToggleBgm,
   onToggleSound,
+  onChangeBgmVolume,
+  onChangeSfxVolume,
   onExitToModes,
   onMatchFinished,
 }) => {
@@ -249,6 +261,27 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
   const [localBgmEnabled, setLocalBgmEnabled] = useState<boolean>(isSoundEnabled);
   const bgmEnabled = isBgmEnabledProp ?? localBgmEnabled;
+  const [localBgmVolume, setLocalBgmVolume] = useState<number>(85);
+  const [localSfxVolume, setLocalSfxVolume] = useState<number>(85);
+  const bgmVolume = bgmVolumeProp ?? localBgmVolume;
+  const sfxVolume = sfxVolumeProp ?? localSfxVolume;
+  const handleChangeBgmVolume = (vol: number) => {
+    if (onChangeBgmVolume) onChangeBgmVolume(vol);
+    else setLocalBgmVolume(vol);
+  };
+  const handleChangeSfxVolume = (vol: number) => {
+    if (onChangeSfxVolume) onChangeSfxVolume(vol);
+    else setLocalSfxVolume(vol);
+  };
+
+  useEffect(() => {
+    setMiniChessBgmVolume(bgmVolume / 100);
+  }, [bgmVolume]);
+
+  useEffect(() => {
+    setMiniChessSfxVolume(sfxVolume / 100);
+  }, [sfxVolume]);
+
   const handleToggleBgm = () => {
     unlockMiniChessAudio();
     if (onToggleBgm) {
@@ -368,7 +401,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   } | null>(null);
   const dragStateRef = useRef(dragState);
   dragStateRef.current = dragState;
+  const [board3DDrag, setBoard3DDrag] = useState<Board3DDragState | null>(null);
   const suppressClickRef = useRef(false);
+
+  useEffect(() => {
+    if (phase !== 'PREP' || !use3DView) {
+      setBoard3DDrag(null);
+    }
+  }, [phase, use3DView]);
 
   const [prepSecondsLeft, setPrepSecondsLeft] = useState(25);
   const [showForfeitConfirm, setShowForfeitConfirm] = useState(false);
@@ -814,38 +854,58 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   };
 
   // Drag-and-drop helpers
-  const moveOrSwapUnitToBench = useCallback((unitUid: string, benchIdx: number) => {
-    const curPhase = phaseRef.current;
-    if (curPhase !== 'PREP' && curPhase !== 'BATTLE') return;
-    const currentOwned = ownedUnitsRef.current;
-    const dragged = currentOwned.find((u) => u.uid === unitUid);
-    if (!dragged) return;
-    if (curPhase === 'BATTLE' && dragged.location !== 'bench') return;
+  const moveOrSwapUnitToBench = useCallback(
+    (unitUid: string, benchIdx: number) => {
+      const curPhase = phaseRef.current;
+      if (curPhase !== 'PREP' && curPhase !== 'BATTLE') return;
+      const currentOwned = ownedUnitsRef.current;
+      const dragged = currentOwned.find((u) => u.uid === unitUid);
+      if (!dragged) return;
+      if (curPhase === 'BATTLE' && dragged.location !== 'bench') return;
 
-    const unitInSlot =
-      currentOwned.find((u) => u.location === 'bench' && u.benchIndex === benchIdx) ?? null;
-    if (unitInSlot?.uid === dragged.uid) return;
+      const targetBenchIdx =
+        Number.isInteger(benchIdx) && benchIdx >= 0 && benchIdx < BENCH_CAPACITY
+          ? benchIdx
+          : findFreeBenchIndex(currentOwned);
+      if (targetBenchIdx < 0) {
+        showNotice(mc.noticeBenchFullShort);
+        return;
+      }
 
-    const next = currentOwned.map((u) => {
-      if (u.uid === dragged.uid) {
-        return { ...u, location: 'bench' as const, row: -1, col: -1, benchIndex: benchIdx };
-      }
-      if (unitInSlot && u.uid === unitInSlot.uid) {
-        return {
-          ...u,
-          location: dragged.location,
-          row: dragged.row,
-          col: dragged.col,
-          benchIndex: dragged.benchIndex,
-        };
-      }
-      return u;
-    });
-    ownedUnitsRef.current = next;
-    setOwnedUnits(next);
-    playMiniChessSfx('place', soundEnabledRef.current);
-    setSelectedUid(dragged.uid);
-  }, []);
+      const unitInSlot =
+        currentOwned.find(
+          (u) => u.location === 'bench' && u.benchIndex === targetBenchIdx
+        ) ?? null;
+      if (unitInSlot?.uid === dragged.uid) return;
+
+      const next = currentOwned.map((u) => {
+        if (u.uid === dragged.uid) {
+          return {
+            ...u,
+            location: 'bench' as const,
+            row: -1,
+            col: -1,
+            benchIndex: targetBenchIdx,
+          };
+        }
+        if (unitInSlot && u.uid === unitInSlot.uid) {
+          return {
+            ...u,
+            location: dragged.location,
+            row: dragged.row,
+            col: dragged.col,
+            benchIndex: dragged.benchIndex,
+          };
+        }
+        return u;
+      });
+      ownedUnitsRef.current = next;
+      setOwnedUnits(next);
+      playMiniChessSfx('place', soundEnabledRef.current);
+      setSelectedUid(dragged.uid);
+    },
+    [mc.noticeBenchFullShort, showNotice]
+  );
 
   const moveOrSwapUnitToBoard = useCallback(
     (unitUid: string, row: number, col: number) => {
@@ -992,6 +1052,18 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const detectDropTargetAtPoint = useCallback((clientX: number, clientY: number) => {
     const el = document.elementFromPoint(clientX, clientY);
     if (!el) return null;
+    // Check bench overlay BEFORE full-bleed 3D board raycast so floating bench always receives drops
+    const benchCell = el.closest<HTMLElement>('[data-mc-drop-bench]');
+    if (benchCell) {
+      const index = Number(benchCell.dataset.benchIndex);
+      if (Number.isInteger(index) && index >= 0 && index < BENCH_CAPACITY) {
+        return { kind: 'bench' as const, index };
+      }
+    }
+    const benchBar = el.closest<HTMLElement>('[data-mc-drop-bench-bar]');
+    if (benchBar) {
+      return { kind: 'bench' as const, index: -1 };
+    }
     if (phaseRef.current === 'PREP') {
       const boardCell = el.closest<HTMLElement>('[data-mc-drop-board]');
       if (boardCell) {
@@ -1005,13 +1077,6 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       const cell3D = board3DHitTestRef.current?.(clientX, clientY);
       if (cell3D) {
         return { kind: 'board' as const, row: cell3D.row, col: cell3D.col };
-      }
-    }
-    const benchCell = el.closest<HTMLElement>('[data-mc-drop-bench]');
-    if (benchCell) {
-      const index = Number(benchCell.dataset.benchIndex);
-      if (Number.isInteger(index) && index >= 0 && index < BENCH_CAPACITY) {
-        return { kind: 'bench' as const, index };
       }
     }
     return null;
@@ -2111,6 +2176,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                               hitTestClientPointRef={board3DHitTestRef}
                               onTileClick={handle3DTileClick}
                               onTileMoveOrDeploy={moveOrSwapUnitToBoard}
+                              onTileDropToBench={moveOrSwapUnitToBench}
+                              onBoardDragStateChange={setBoard3DDrag}
                               onQualityDrop={handle3DQualityDrop}
                               onContextLost={handle3DContextLost}
                             />
@@ -2354,6 +2421,20 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               >
                 {isSoundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
               </button>
+
+              <AudioSettingsControl
+                language={language}
+                isBgmEnabled={bgmEnabled}
+                isSoundEnabled={isSoundEnabled}
+                bgmVolume={bgmVolume}
+                sfxVolume={sfxVolume}
+                onToggleBgm={handleToggleBgm}
+                onToggleSound={onToggleSound}
+                onChangeBgmVolume={handleChangeBgmVolume}
+                onChangeSfxVolume={handleChangeSfxVolume}
+                variant="dark"
+                buttonSize="sm"
+              />
             </div>
           </div>
 
@@ -2692,7 +2773,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             <div className="hidden xl:block w-[162px] shrink-0" />
 
             {/* Floating 6-Slot Bench */}
-            <div className="pointer-events-auto flex-1 max-w-[380px] sm:max-w-[430px] lg:max-w-[480px] grid grid-cols-6 gap-1 rounded-xl bg-[#1a1510]/74 border border-[#c8a97e]/40 p-1 shadow-xl">
+            <div
+              data-mc-drop-bench-bar="1"
+              className={`pointer-events-auto flex-1 max-w-[380px] sm:max-w-[430px] lg:max-w-[480px] grid grid-cols-6 gap-1 rounded-xl border p-1 shadow-xl transition-colors ${
+                board3DDrag?.benchIndex !== null && board3DDrag !== null
+                  ? 'bg-emerald-950/88 border-emerald-400 ring-2 ring-emerald-400/75'
+                  : 'bg-[#1a1510]/74 border-[#c8a97e]/40'
+              }`}
+            >
               {Array.from({ length: BENCH_CAPACITY }).map((_, bIdx) => {
                 const unit = benchUnits.find((u) => u.benchIndex === bIdx) ?? null;
                 const isSelected = Boolean(unit && unit.uid === selectedUid);
@@ -2701,10 +2789,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   dragState?.active && dragState.kind === 'hero' && unit?.uid === dragState.unitUid
                 );
                 const isBenchHover = Boolean(
-                  dragState?.active &&
+                  (dragState?.active &&
                     dragState.kind === 'hero' &&
                     dragState.hoverTarget?.kind === 'bench' &&
-                    dragState.hoverTarget.index === bIdx
+                    dragState.hoverTarget.index === bIdx) ||
+                    (board3DDrag && board3DDrag.benchIndex === bIdx)
+                );
+                const canAcceptSelectedBoardHero = Boolean(
+                  phase === 'PREP' && !unit && selectedUnit && selectedUnit.location === 'board'
                 );
                 const def = unit ? HERO_BY_ID[unit.heroId] : null;
                 return (
@@ -2725,6 +2817,12 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       if (unit) {
                         setSelectedUid((p) => (p === unit.uid ? null : unit.uid));
                         playMiniChessSfx('place', isSoundEnabled);
+                      } else if (
+                        phase === 'PREP' &&
+                        selectedUnit &&
+                        selectedUnit.location === 'board'
+                      ) {
+                        moveOrSwapUnitToBench(selectedUnit.uid, bIdx);
                       } else {
                         setSelectedUid(null);
                       }
@@ -2734,9 +2832,11 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                         ? 'bg-emerald-900/95 border-amber-300 ring-2 ring-amber-400'
                         : isSelected
                           ? 'bg-emerald-950/95 border-emerald-400 ring-1 ring-emerald-300'
-                          : unit
-                            ? 'bg-[#2c231a]/92 border-[#c8a97e]/75 text-[#f7f0e2]'
-                            : 'bg-black/28 border-dashed border-[#c8a97e]/35 text-[#bfa989]'
+                          : canAcceptSelectedBoardHero
+                            ? 'bg-emerald-950/55 border-dashed border-emerald-400/80 text-emerald-200 hover:bg-emerald-900/70'
+                            : unit
+                              ? 'bg-[#2c231a]/92 border-[#c8a97e]/75 text-[#f7f0e2]'
+                              : 'bg-black/28 border-dashed border-[#c8a97e]/35 text-[#bfa989]'
                     } ${isDragSource ? 'opacity-35' : ''} ${isMergedPop ? 'ssm-mc-merge-pop' : ''}`}
                   >
                     {unit && def ? (
@@ -2750,7 +2850,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                         </span>
                       </>
                     ) : (
-                      <span className="text-[8.5px] font-bold opacity-65">{bIdx + 1}</span>
+                      <span className="text-[8.5px] font-bold opacity-65">
+                        {canAcceptSelectedBoardHero ? '↓' : bIdx + 1}
+                      </span>
                     )}
                   </button>
                 );
@@ -2941,9 +3043,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         </div>
       </div>
 
-      {/* Drag Ghost */}
-      {dragState?.active && (() => {
-        if (dragState.kind === 'tower') {
+      {/* Drag Ghost (covers both DOM drags and 3D board-to-bench drags) */}
+      {(dragState?.active || board3DDrag) && (() => {
+        if (dragState?.active && dragState.kind === 'tower') {
           const tw = summonedTowers.find((t) => t.id === dragState.unitUid);
           if (!tw) return null;
           return (
@@ -2957,18 +3059,33 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             </div>
           );
         }
-        const unit = ownedUnits.find((u) => u.uid === dragState.unitUid);
+        const activeUid = dragState?.active ? dragState.unitUid : board3DDrag?.unitUid;
+        const posX = dragState?.active ? dragState.currentX : board3DDrag?.clientX ?? 0;
+        const posY = dragState?.active ? dragState.currentY : board3DDrag?.clientY ?? 0;
+        if (!activeUid) return null;
+        const unit = ownedUnits.find((u) => u.uid === activeUid);
         if (!unit) return null;
+        const hoveringBench = Boolean(
+          (dragState?.active && dragState.hoverTarget?.kind === 'bench') ||
+            (board3DDrag && board3DDrag.benchIndex !== null)
+        );
         return (
           <div
             aria-hidden="true"
-            className="fixed z-[95] pointer-events-none -translate-x-1/2 -translate-y-1/2 painted-card rounded-xl px-2 py-1 flex flex-col items-center"
-            style={{ left: dragState.currentX, top: dragState.currentY }}
+            className={`fixed z-[95] pointer-events-none -translate-x-1/2 -translate-y-1/2 painted-card rounded-xl px-2 py-1 flex flex-col items-center ${
+              hoveringBench ? 'ring-2 ring-emerald-400' : ''
+            }`}
+            style={{ left: posX, top: posY }}
           >
             <MiniChessHeroVector heroId={unit.heroId} team="player" size={38} />
             <span className="text-[9.5px] font-black">
               {HERO_BY_ID[unit.heroId].name} {renderStarsText(unit.star)}
             </span>
+            {hoveringBench && (
+              <span className="text-[8.5px] font-extrabold text-[#0f766e]">
+                → {mc.toBench}
+              </span>
+            )}
           </div>
         );
       })()}

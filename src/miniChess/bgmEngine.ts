@@ -58,8 +58,8 @@ const SCENE_PATTERNS: Record<MiniChessBgmScene, BgmScenePattern> = {
   lobby_sanctuary: {
     bpm: 84,
     steps: 32,
-    filterCutoff: 2400,
-    masterGain: 0.34,
+    filterCutoff: 2500,
+    masterGain: 0.68,
     pads: {
       0: [N.D4, N.Fs4, N.A4],
       8: [N.G3, N.B3, N.D4],
@@ -100,8 +100,8 @@ const SCENE_PATTERNS: Record<MiniChessBgmScene, BgmScenePattern> = {
   lobby_commander: {
     bpm: 98,
     steps: 32,
-    filterCutoff: 2700,
-    masterGain: 0.34,
+    filterCutoff: 2800,
+    masterGain: 0.68,
     pads: {
       0: [N.A3, N.E4, N.A4],
       8: [N.G3, N.D4, N.G4],
@@ -143,7 +143,7 @@ const SCENE_PATTERNS: Record<MiniChessBgmScene, BgmScenePattern> = {
     bpm: 114,
     steps: 16,
     filterCutoff: 3000,
-    masterGain: 0.34,
+    masterGain: 0.7,
     pads: {
       0: [N.E3, N.B3, N.G4],
       8: [N.C4, N.G4, N.B4],
@@ -176,8 +176,8 @@ const SCENE_PATTERNS: Record<MiniChessBgmScene, BgmScenePattern> = {
   arena_prep: {
     bpm: 100,
     steps: 32,
-    filterCutoff: 2550,
-    masterGain: 0.32,
+    filterCutoff: 2650,
+    masterGain: 0.66,
     pads: {
       0: [N.C4, N.E4, N.G4],
       8: [N.A3, N.C4, N.E4],
@@ -218,8 +218,8 @@ const SCENE_PATTERNS: Record<MiniChessBgmScene, BgmScenePattern> = {
   arena_prep_tense: {
     bpm: 108,
     steps: 32,
-    filterCutoff: 2300,
-    masterGain: 0.34,
+    filterCutoff: 2400,
+    masterGain: 0.7,
     pads: {
       0: [N.D3, N.A3, N.F4],
       8: [N.Bb3, N.D4, N.F4],
@@ -261,7 +261,7 @@ const SCENE_PATTERNS: Record<MiniChessBgmScene, BgmScenePattern> = {
     bpm: 88,
     steps: 16,
     filterCutoff: 3200,
-    masterGain: 0.34,
+    masterGain: 0.68,
     pads: {
       0: [N.F3, N.C4, N.A4],
       8: [N.G3, N.D4, N.B4],
@@ -295,7 +295,7 @@ const SCENE_PATTERNS: Record<MiniChessBgmScene, BgmScenePattern> = {
     bpm: 132,
     steps: 32,
     filterCutoff: 3800,
-    masterGain: 0.36,
+    masterGain: 0.74,
     pads: {
       0: [N.A3, N.C4, N.E4],
       8: [N.F3, N.A3, N.C4],
@@ -336,7 +336,7 @@ const SCENE_PATTERNS: Record<MiniChessBgmScene, BgmScenePattern> = {
     bpm: 144,
     steps: 32,
     filterCutoff: 4200,
-    masterGain: 0.38,
+    masterGain: 0.78,
     pads: {
       0: [N.E3, N.G3, N.B3],
       8: [N.C4, N.E4, N.G4],
@@ -377,7 +377,7 @@ const SCENE_PATTERNS: Record<MiniChessBgmScene, BgmScenePattern> = {
     bpm: 86,
     steps: 16,
     filterCutoff: 2800,
-    masterGain: 0.3,
+    masterGain: 0.64,
     pads: {
       0: [N.G3, N.B3, N.D4],
       8: [N.D4, N.Fs4, N.A4],
@@ -404,8 +404,8 @@ const SCENE_PATTERNS: Record<MiniChessBgmScene, BgmScenePattern> = {
   arena_result_loss: {
     bpm: 80,
     steps: 16,
-    filterCutoff: 2000,
-    masterGain: 0.28,
+    filterCutoff: 2100,
+    masterGain: 0.6,
     pads: {
       0: [N.D3, N.F3, N.A3],
       8: [N.A3, N.C4, N.E4],
@@ -430,7 +430,7 @@ const SCENE_PATTERNS: Record<MiniChessBgmScene, BgmScenePattern> = {
     bpm: 96,
     steps: 16,
     filterCutoff: 3400,
-    masterGain: 0.34,
+    masterGain: 0.7,
     pads: {
       0: [N.C4, N.E4, N.G4],
       8: [N.G3, N.B3, N.D4],
@@ -457,8 +457,8 @@ const SCENE_PATTERNS: Record<MiniChessBgmScene, BgmScenePattern> = {
   arena_defeat: {
     bpm: 76,
     steps: 16,
-    filterCutoff: 1900,
-    masterGain: 0.28,
+    filterCutoff: 2000,
+    masterGain: 0.6,
     pads: {
       0: [N.A3, N.C4, N.E4],
       8: [N.F3, N.A3, N.C4],
@@ -491,10 +491,15 @@ class MiniChessBgmSequencer {
   private desiredEnabled = false;
   private desiredScene: MiniChessBgmScene = 'lobby_sanctuary';
   private activeScene: MiniChessBgmScene | null = null;
+  private userVolume = 0.85;
   private visibilityBound = false;
 
   constructor(getCtx: () => AudioContext | null) {
     this.getCtx = getCtx;
+  }
+
+  private getEffectiveGain(pattern: BgmScenePattern): number {
+    return Math.max(0.0001, pattern.masterGain * this.userVolume * 1.65);
   }
 
   private ensureBus(ctx: AudioContext): { gain: GainNode; filter: BiquadFilterNode } | null {
@@ -508,8 +513,16 @@ class MiniChessBgmSequencer {
         this.busGain = ctx.createGain();
         this.busGain.gain.setValueAtTime(0.0001, ctx.currentTime);
 
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.setValueAtTime(-10, ctx.currentTime);
+        compressor.knee.setValueAtTime(12, ctx.currentTime);
+        compressor.ratio.setValueAtTime(4, ctx.currentTime);
+        compressor.attack.setValueAtTime(0.005, ctx.currentTime);
+        compressor.release.setValueAtTime(0.12, ctx.currentTime);
+
         this.busFilter.connect(this.busGain);
-        this.busGain.connect(ctx.destination);
+        this.busGain.connect(compressor);
+        compressor.connect(ctx.destination);
         this.busCtx = ctx;
         this.noiseBuffer = null;
       }
@@ -754,6 +767,7 @@ class MiniChessBgmSequencer {
     this.step = 0;
 
     const ctx = this.getCtx();
+    const targetGain = this.getEffectiveGain(pattern);
     if (ctx && ctx.state === 'running') {
       const bus = this.ensureBus(ctx);
       if (bus) {
@@ -762,7 +776,7 @@ class MiniChessBgmSequencer {
         bus.filter.frequency.setTargetAtTime(pattern.filterCutoff, now, 0.12);
         bus.gain.gain.cancelScheduledValues(now);
         bus.gain.gain.setValueAtTime(0.0001, now);
-        bus.gain.gain.linearRampToValueAtTime(pattern.masterGain, now + 0.35);
+        bus.gain.gain.linearRampToValueAtTime(targetGain, now + 0.35);
       }
       this.scheduleStep(pattern);
     }
@@ -771,15 +785,36 @@ class MiniChessBgmSequencer {
     this.intervalId = window.setInterval(() => {
       const curCtx = this.getCtx();
       if (!curCtx || curCtx.state !== 'running') return;
+      const desiredGain = this.getEffectiveGain(pattern);
       const bus = this.ensureBus(curCtx);
-      if (bus && bus.gain.gain.value < pattern.masterGain * 0.5) {
+      if (bus && Math.abs(bus.gain.gain.value - desiredGain) > 0.04) {
         const now = curCtx.currentTime;
         bus.filter.frequency.setTargetAtTime(pattern.filterCutoff, now, 0.12);
         bus.gain.gain.cancelScheduledValues(now);
-        bus.gain.gain.linearRampToValueAtTime(pattern.masterGain, now + 0.3);
+        bus.gain.gain.linearRampToValueAtTime(desiredGain, now + 0.25);
       }
       this.scheduleStep(pattern);
     }, stepMs);
+  }
+
+  public setVolume(vol: number) {
+    this.userVolume = Math.max(0, Math.min(1, vol));
+    if (!this.desiredEnabled) return;
+    const ctx = this.getCtx();
+    const pattern = SCENE_PATTERNS[this.activeScene ?? this.desiredScene];
+    if (ctx && ctx.state === 'running' && this.busGain && this.busCtx === ctx) {
+      try {
+        const now = ctx.currentTime;
+        this.busGain.gain.cancelScheduledValues(now);
+        this.busGain.gain.setTargetAtTime(this.getEffectiveGain(pattern), now, 0.05);
+      } catch {
+        // Ignore ramp errors
+      }
+    }
+  }
+
+  public getVolume(): number {
+    return this.userVolume;
   }
 
   public setScene(enabled: boolean, scene: MiniChessBgmScene) {
@@ -814,7 +849,7 @@ class MiniChessBgmSequencer {
           const now = ctx.currentTime;
           bus.filter.frequency.setTargetAtTime(pattern.filterCutoff, now, 0.1);
           bus.gain.gain.cancelScheduledValues(now);
-          bus.gain.gain.linearRampToValueAtTime(pattern.masterGain, now + 0.3);
+          bus.gain.gain.linearRampToValueAtTime(this.getEffectiveGain(pattern), now + 0.3);
         }
       }
     }

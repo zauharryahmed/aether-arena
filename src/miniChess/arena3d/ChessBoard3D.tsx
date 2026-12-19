@@ -23,6 +23,13 @@ import type { CombatVisualEffect, FloatingCombatPopup, GamePhase } from '../type
 export type TileDropState = 'valid' | 'swap' | 'invalid' | 'none';
 export type Arena3DQualityMode = 'auto' | 'high' | 'low';
 
+export interface Board3DDragState {
+  unitUid: string;
+  clientX: number;
+  clientY: number;
+  benchIndex: number | null;
+}
+
 export interface ChessBoard3DProps {
   syncUnits: Arena3DSyncUnit[];
   popups?: FloatingCombatPopup[];
@@ -41,6 +48,8 @@ export interface ChessBoard3DProps {
   >;
   onTileClick?: (row: number, col: number) => void;
   onTileMoveOrDeploy?: (unitUid: string, row: number, col: number) => void;
+  onTileDropToBench?: (unitUid: string, benchIndex: number) => void;
+  onBoardDragStateChange?: (state: Board3DDragState | null) => void;
   onQualityDrop?: (reason: 'low_fps' | 'context_lost') => void;
   onContextLost?: () => void;
 }
@@ -241,6 +250,8 @@ const ChessBoard3DInner: React.FC<
   hitTestClientPointRef,
   onTileClick,
   onTileMoveOrDeploy,
+  onTileDropToBench,
+  onBoardDragStateChange,
   onQualityDrop,
   onContextLost,
   isSoftwareGl,
@@ -277,6 +288,10 @@ const ChessBoard3DInner: React.FC<
   onTileClickRef.current = onTileClick;
   const onTileMoveOrDeployRef = useRef(onTileMoveOrDeploy);
   onTileMoveOrDeployRef.current = onTileMoveOrDeploy;
+  const onTileDropToBenchRef = useRef(onTileDropToBench);
+  onTileDropToBenchRef.current = onTileDropToBench;
+  const onBoardDragStateChangeRef = useRef(onBoardDragStateChange);
+  onBoardDragStateChangeRef.current = onBoardDragStateChange;
   const onQualityDropRef = useRef(onQualityDrop);
   onQualityDropRef.current = onQualityDrop;
   const onContextLostRef = useRef(onContextLost);
@@ -487,6 +502,65 @@ const ChessBoard3DInner: React.FC<
       return null;
     };
 
+    const getPlayerUnitHitAtClientPoint = (
+      clientX: number,
+      clientY: number
+    ): { uid: string; cell: { row: number; col: number } } | null => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      if (
+        clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom
+      ) {
+        return null;
+      }
+      _ndc.set(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      );
+      _raycaster.setFromCamera(_ndc, camera);
+      const hits = _raycaster.intersectObjects(unitsGroup.children, true);
+      for (let i = 0; i < hits.length; i++) {
+        let obj: THREE.Object3D | null = hits[i].object;
+        while (obj && obj !== unitsGroup) {
+          const ud = obj.userData as {
+            uid?: string;
+            team?: string;
+            specialKind?: string;
+          };
+          if (ud?.uid && ud.team === 'player' && !ud.specialKind) {
+            const cell = animator.getUnitCell(ud.uid);
+            if (cell && isPlayerZoneRow(cell.row)) {
+              return { uid: ud.uid, cell };
+            }
+          }
+          obj = obj.parent;
+        }
+      }
+      return null;
+    };
+
+    const getBenchTargetAtClientPoint = (
+      clientX: number,
+      clientY: number
+    ): number | null => {
+      if (typeof document === 'undefined') return null;
+      const el = document.elementFromPoint(clientX, clientY);
+      if (!el) return null;
+      const benchSlot = el.closest<HTMLElement>('[data-mc-drop-bench]');
+      if (benchSlot) {
+        const idx = Number(benchSlot.dataset.benchIndex);
+        if (Number.isInteger(idx) && idx >= 0) return idx;
+      }
+      const benchBar = el.closest<HTMLElement>('[data-mc-drop-bench-bar]');
+      if (benchBar) {
+        return -1;
+      }
+      return null;
+    };
+
     const getCellAtEvent = (e: PointerEvent) =>
       getCellAtClientPoint(e.clientX, e.clientY);
 
@@ -535,6 +609,9 @@ const ChessBoard3DInner: React.FC<
         } catch {
           // Ignore unsupported pointer capture errors
         }
+        if (activeDrag.moved) {
+          onBoardDragStateChangeRef.current?.(null);
+        }
         activeDrag = null;
       }
     };
@@ -542,13 +619,18 @@ const ChessBoard3DInner: React.FC<
     const handlePointerDown = (e: PointerEvent) => {
       if (e.isPrimary === false) return;
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      const cell = getCellAtEvent(e);
-      if (!cell) return;
       if (phaseRef.current !== 'PREP') return;
 
-      const draggableUid = isPlayerZoneRow(cell.row)
-        ? getDraggableUnitAtTileRef.current?.(cell.row, cell.col) ?? null
-        : null;
+      // Prefer exact 3D player hero mesh raycast so tall heads in row 3 don't hit row 2 behind them
+      const heroHit = getPlayerUnitHitAtClientPoint(e.clientX, e.clientY);
+      const cell = heroHit ? heroHit.cell : getCellAtEvent(e);
+      if (!cell) return;
+
+      const draggableUid = heroHit
+        ? heroHit.uid
+        : isPlayerZoneRow(cell.row)
+          ? getDraggableUnitAtTileRef.current?.(cell.row, cell.col) ?? null
+          : null;
 
       activeDrag = {
         pointerId: e.pointerId,
@@ -580,6 +662,19 @@ const ChessBoard3DInner: React.FC<
             // Safe fallback if browser declines capture
           }
         }
+        if (activeDrag.moved && activeDrag.dragUnitUid) {
+          const benchIdx = getBenchTargetAtClientPoint(e.clientX, e.clientY);
+          onBoardDragStateChangeRef.current?.({
+            unitUid: activeDrag.dragUnitUid,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            benchIndex: benchIdx,
+          });
+          if (benchIdx !== null) {
+            hoverRing.visible = false;
+            return;
+          }
+        }
         const cell = getCellAtEvent(e);
         updateHoverIndicator(cell, activeDrag.moved ? activeDrag.dragUnitUid : null);
         return;
@@ -596,20 +691,30 @@ const ChessBoard3DInner: React.FC<
       if (!activeDrag || activeDrag.pointerId !== e.pointerId) return;
       const drag = activeDrag;
       clearPointerDrag(e.pointerId);
-      const cell = getCellAtEvent(e);
 
-      if (drag.moved && drag.dragUnitUid && cell) {
-        const changedTile =
-          cell.row !== drag.startCell.row || cell.col !== drag.startCell.col;
-        if (changedTile) {
-          // Route through parent so validation & user notices share one source of truth
-          onTileMoveOrDeployRef.current?.(drag.dragUnitUid, cell.row, cell.col);
+      if (drag.moved && drag.dragUnitUid) {
+        const benchIdx = getBenchTargetAtClientPoint(e.clientX, e.clientY);
+        if (benchIdx !== null) {
+          onTileDropToBenchRef.current?.(drag.dragUnitUid, benchIdx);
+          hoverRing.visible = false;
+          return;
+        }
+        const cell = getCellAtEvent(e);
+        if (cell) {
+          const changedTile =
+            cell.row !== drag.startCell.row || cell.col !== drag.startCell.col;
+          if (changedTile) {
+            // Route through parent so validation & user notices share one source of truth
+            onTileMoveOrDeployRef.current?.(drag.dragUnitUid, cell.row, cell.col);
+          }
         }
         hoverRing.visible = false;
         return;
       }
 
-      // Safe fallback to tap-to-select / tap-to-deploy
+      // Safe fallback to tap-to-select / tap-to-deploy (preferring 3D player unit hit)
+      const heroHit = getPlayerUnitHitAtClientPoint(e.clientX, e.clientY);
+      const cell = heroHit ? heroHit.cell : getCellAtEvent(e);
       const tapCell = cell ?? drag.startCell;
       if (tapCell && onTileClickRef.current) {
         onTileClickRef.current(tapCell.row, tapCell.col);

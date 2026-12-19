@@ -3,12 +3,15 @@ import { isPlayerZoneRow } from './BoardAdapter';
 import {
   ChessBoard3D,
   type Arena3DQualityMode,
+  type Board3DDragState,
   type TileDropState,
 } from './ChessBoard3D';
 import { useMiniChessGlbOverrides } from './glbLoader';
 import { useArena3DSync, type UseArena3DSyncParams } from './useArena3DSync';
 import type { CombatVisualEffect, FloatingCombatPopup } from '../types';
 import type { UnitModelOverrideMap } from './UnitMesh3D';
+
+export type { Board3DDragState };
 
 export interface Arena3DStageProps extends UseArena3DSyncParams {
   popups?: FloatingCombatPopup[];
@@ -26,6 +29,8 @@ export interface Arena3DStageProps extends UseArena3DSyncParams {
   >;
   onTileClick?: (row: number, col: number) => void;
   onTileMoveOrDeploy?: (unitUid: string, row: number, col: number) => void;
+  onTileDropToBench?: (unitUid: string, benchIndex: number) => void;
+  onBoardDragStateChange?: (state: Board3DDragState | null) => void;
   onQualityDrop?: (reason: 'low_fps' | 'context_lost') => void;
   onContextLost?: () => void;
 }
@@ -55,6 +60,8 @@ const Arena3DStage: React.FC<Arena3DStageProps> = ({
   hitTestClientPointRef,
   onTileClick,
   onTileMoveOrDeploy,
+  onTileDropToBench,
+  onBoardDragStateChange,
   onQualityDrop,
   onContextLost,
 }) => {
@@ -139,6 +146,8 @@ const Arena3DStage: React.FC<Arena3DStageProps> = ({
       hitTestClientPointRef={hitTestClientPointRef}
       onTileClick={onTileClick}
       onTileMoveOrDeploy={onTileMoveOrDeploy}
+      onTileDropToBench={onTileDropToBench}
+      onBoardDragStateChange={onBoardDragStateChange}
       onQualityDrop={onQualityDrop}
       onContextLost={onContextLost}
     />
