@@ -46,7 +46,10 @@ export function showScreen(screenName) {
     const profileModal = document.getElementById('profileModal');
     const shopModal = document.getElementById('shopModal');
     if (profileModal) profileModal.classList.add('hidden');
-    if (shopModal) shopModal.classList.add('hidden');
+    if (shopModal) {
+      shopModal.classList.add('hidden');
+      shopModal.setAttribute('aria-hidden', 'true');
+    }
   }
 }
 

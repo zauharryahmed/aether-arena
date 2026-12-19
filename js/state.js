@@ -36,8 +36,11 @@ export const gameState = {
     timer: 0
   },
 
-  // Player Data
+  // Player Data (single source of truth untuk gold di playerStats.gold & player.gold)
   player: null,
+  playerStats: {
+    gold: 300
+  },
   auth: {
     user: null,
     isGuest: false,
@@ -83,6 +86,24 @@ export const gameState = {
   lastMinionSpawnTime: 0
 };
 
+export function getPlayerGold() {
+  if (gameState.player && Number.isFinite(gameState.player.gold)) {
+    const synced = Math.max(0, Math.floor(gameState.player.gold));
+    gameState.playerStats.gold = synced;
+    return synced;
+  }
+  return Math.max(0, Math.floor(gameState.playerStats.gold || 0));
+}
+
+export function setPlayerGold(value) {
+  const safe = Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
+  gameState.playerStats.gold = safe;
+  if (gameState.player) {
+    gameState.player.gold = safe;
+  }
+  return safe;
+}
+
 /**
  * Reset seluruh state match secara bersih tanpa NaN atau referensi basi.
  */
@@ -104,6 +125,7 @@ export function resetMatchState(mode = ARENA_MODES.MODE_3V3) {
   gameState.banner = { text: '', type: 'info', timer: 0 };
 
   gameState.player = null;
+  gameState.playerStats.gold = 300;
   gameState.heroes = [];
   gameState.minions = [];
   gameState.turrets = [];

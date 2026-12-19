@@ -4,6 +4,9 @@
  * kalkulasi stat real-time (yang tetap menempel saat respawn), quick-buy rekomendasi,
  * serta ikon SVG vektor inline murni (tanpa aset gambar eksternal).
  *
+ * Imports:
+ * - getPlayerGold, setPlayerGold from ./state.js
+ *
  * Named exports:
  * - ITEM_ORDER
  * - ITEM_CATALOG
@@ -12,9 +15,13 @@
  * - getNextItemOffer
  * - getQuickBuyOffers
  * - recalcHeroStats
+ * - recalculateHeroStats
+ * - applyItemsToHero
  * - purchaseItem
  * - createVectorIconSvg
  */
+
+import { getPlayerGold, setPlayerGold } from './state.js';
 
 export const ITEM_ORDER = ['blade', 'plate', 'boots', 'codex'];
 
@@ -124,31 +131,37 @@ export function getItemStatSummary(itemId, tier) {
 export function getNextItemOffer(hero, itemId) {
   const def = ITEM_CATALOG[itemId];
   if (!def || !hero) return null;
+  const maxTier = def.tiers.length;
   const items = hero.items || createEmptyItems();
-  const currentTier = Math.max(0, Math.min(3, items[itemId] || 0));
-  if (currentTier >= 3) {
+  const currentTier = Math.max(0, Math.min(maxTier, Math.floor(items[itemId] || 0)));
+  if (currentTier >= maxTier) {
     return {
-      itemId,
+      itemId: def.id,
       name: def.name,
+      categoryName: def.name,
       shortName: def.shortName,
       accent: def.accent,
       currentTier,
-      nextTier: 3,
+      maxTier,
+      nextTier: maxTier,
       maxed: true,
       cost: 0,
-      shortStat: def.tiers[2].shortStat,
+      shortStat: def.tiers[maxTier - 1].shortStat,
       affordable: false
     };
   }
   const next = def.tiers[currentTier];
-  const gold = Number.isFinite(hero.gold) ? hero.gold : 0;
+  const gold = hero.isPlayer
+    ? Math.max(0, Math.floor(Number.isFinite(hero.gold) ? hero.gold : getPlayerGold()))
+    : Math.max(0, Math.floor(Number.isFinite(hero.gold) ? hero.gold : 0));
   return {
-    itemId,
+    itemId: def.id,
     name: next.name,
     categoryName: def.name,
     shortName: def.shortName,
     accent: def.accent,
     currentTier,
+    maxTier,
     nextTier: next.tier,
     maxed: false,
     cost: next.cost,
@@ -170,7 +183,7 @@ export function getQuickBuyOffers(hero, max = 2) {
     .map((id) => getNextItemOffer(hero, id))
     .filter((offer) => offer && !offer.maxed);
 
-  // Prioritaskan item yang sudah mampu dibeli, lalu urutan role
+  // Prioritaskan item yang sudah mampu dibeli, lalu urutan harga terendah
   offers.sort((a, b) => {
     if (a.affordable !== b.affordable) return a.affordable ? -1 : 1;
     return a.cost - b.cost;
@@ -195,9 +208,10 @@ export function recalcHeroStats(hero) {
   let bonusCdr = 0;
 
   ITEM_ORDER.forEach((id) => {
-    const tier = Math.max(0, Math.min(3, items[id] || 0));
+    const def = ITEM_CATALOG[id];
+    const tier = Math.max(0, Math.min(def.tiers.length, Math.floor(items[id] || 0)));
     if (tier <= 0) return;
-    const stats = ITEM_CATALOG[id].tiers[tier - 1];
+    const stats = def.tiers[tier - 1];
     bonusHp += stats.hp;
     bonusAtk += stats.atk;
     bonusSpd += stats.speed;
@@ -217,19 +231,37 @@ export function recalcHeroStats(hero) {
   hero.cdr = Math.min(0.45, Number(bonusCdr.toFixed(2)));
 }
 
+export const recalculateHeroStats = recalcHeroStats;
+export const applyItemsToHero = recalcHeroStats;
+
 export function purchaseItem(hero, itemId) {
   if (!hero) return { ok: false, reason: 'Hero tidak ditemukan.' };
+  if (!ITEM_CATALOG[itemId]) return { ok: false, reason: 'Item tidak valid.' };
+
   const offer = getNextItemOffer(hero, itemId);
   if (!offer) return { ok: false, reason: 'Item tidak valid.' };
-  if (offer.maxed) return { ok: false, reason: `${offer.shortName} sudah Tier Maks.` };
-  if ((hero.gold || 0) < offer.cost) {
-    return { ok: false, reason: `Gold kurang (butuh ${offer.cost}).` };
+  if (offer.maxed || offer.currentTier >= offer.maxTier) {
+    return { ok: false, reason: `${offer.shortName} sudah Tier Maks.` };
   }
 
-  hero.gold = Math.max(0, (hero.gold || 0) - offer.cost);
-  if (!hero.items) hero.items = createEmptyItems();
-  hero.items[itemId] = offer.nextTier;
-  recalcHeroStats(hero);
+  const currentGold = hero.isPlayer
+    ? Math.max(0, Math.floor(Number.isFinite(hero.gold) ? hero.gold : getPlayerGold()))
+    : Math.max(0, Math.floor(Number.isFinite(hero.gold) ? hero.gold : 0));
 
-  return { ok: true, offer };
+  if (currentGold < offer.cost) {
+    return { ok: false, reason: `Gold kurang (butuh ${offer.cost}G).` };
+  }
+
+  const remainingGold = Math.max(0, currentGold - offer.cost);
+  if (hero.isPlayer) {
+    setPlayerGold(remainingGold);
+  } else {
+    hero.gold = remainingGold;
+  }
+
+  if (!hero.items) hero.items = createEmptyItems();
+  hero.items[offer.itemId] = offer.nextTier;
+  recalculateHeroStats(hero);
+
+  return { ok: true, offer, gold: remainingGold };
 }

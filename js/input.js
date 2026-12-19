@@ -55,6 +55,17 @@ export function initInputHandlers() {
 
   window.addEventListener('keydown', (e) => {
     if (isTypingInInput(e.target) || gameState.currentScreen !== 'playing') return;
+    if (e.key === 'Escape' && gameState.shopOpen) {
+      gameState.shopOpen = false;
+      const modal = document.getElementById('shopModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.setAttribute('aria-hidden', 'true');
+      }
+      return;
+    }
+    if (gameState.shopOpen) return;
+
     const key = e.key.toLowerCase();
     gameState.input.keys[key] = true;
 

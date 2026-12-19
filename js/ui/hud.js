@@ -2,28 +2,31 @@
  * @file js/ui/hud.js
  * Kontroler HUD MOBA klasik: minimap, Shop + Quick-Buy (maks 2 item), daftar badge tim biru,
  * top bar tipis (skor, timer, K/D/A, LV/XP, Akun, Menu), banner notifikasi mengambang,
- * utilitas Recall & Heal/Restore, modal Shop (max-h-[82dvh] scroll internal),
- * serta sinkronisasi tombol skill dinamis per hero.
+ * utilitas Recall & Heal/Restore, helper tunggal setShopOpen(isOpen), update tombol Shop
+ * secara in-place (tanpa menghancurkan DOM saat tick gold), isolasi event multi-touch
+ * (stopPropagation), serta sinkronisasi tombol skill dinamis per hero.
  *
  * Imports:
- * - gameState from ../state.js
+ * - gameState, getPlayerGold from ../state.js
  * - loadPlayerStats from ../storage.js
  * - logoutUser from ../auth.js
- * - ITEM_ORDER, getNextItemOffer, getQuickBuyOffers, purchaseItem, createVectorIconSvg from ../items.js
+ * - ITEM_ORDER, ITEM_CATALOG, getNextItemOffer, getQuickBuyOffers, purchaseItem, createVectorIconSvg from ../items.js
  * - showMatchBanner from ../combat.js
  * - showScreen, clearLoginPasswordFields from ./login.js
  * - updateAccountUI from ./menu.js
  *
  * Named exports:
+ * - setShopOpen
  * - initHudUI
  * - updateHudDisplay
  */
 
-import { gameState } from '../state.js';
+import { gameState, getPlayerGold } from '../state.js';
 import { loadPlayerStats } from '../storage.js';
 import { logoutUser } from '../auth.js';
 import {
   ITEM_ORDER,
+  ITEM_CATALOG,
   getNextItemOffer,
   getQuickBuyOffers,
   purchaseItem,
@@ -35,7 +38,17 @@ import { updateAccountUI } from './menu.js';
 
 let lastQuickBuySignature = '';
 let lastTeamSignature = '';
-let lastShopSignature = '';
+let shopCardsMounted = false;
+const shopCardRefs = {};
+
+function stopEventLeak(el) {
+  if (!el) return;
+  ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart'].forEach((evtName) => {
+    el.addEventListener(evtName, (e) => {
+      e.stopPropagation();
+    }, { passive: evtName === 'touchstart' });
+  });
+}
 
 function mountStaticIcons() {
   const shopSlot = document.getElementById('shopIconSlot');
@@ -52,86 +65,76 @@ function mountStaticIcons() {
   }
 }
 
+export function setShopOpen(isOpen) {
+  const open = Boolean(isOpen);
+  gameState.shopOpen = open;
+
+  const shopModal = document.getElementById('shopModal');
+  const profileModal = document.getElementById('profileModal');
+
+  if (shopModal) {
+    shopModal.classList.toggle('hidden', !open);
+    shopModal.setAttribute('aria-hidden', open ? 'false' : 'true');
+  }
+
+  if (open) {
+    if (profileModal) profileModal.classList.add('hidden');
+    // Lepas status serangan/joystick agar tidak stuck saat membuka Shop
+    gameState.input.basicAttacking = false;
+    gameState.input.moveVector = { x: 0, y: 0 };
+    gameState.input.joystickActive = false;
+    gameState.input.joystickPointerId = null;
+    updateShopModalInPlace();
+  }
+}
+
 function handleBuyItem(itemId) {
   const player = gameState.player;
   if (!player) return;
+
   const result = purchaseItem(player, itemId);
   if (result.ok) {
     showMatchBanner(`Membeli ${result.offer.name} (${result.offer.shortStat})`, 'gold', 1.8);
     lastQuickBuySignature = '';
-    lastShopSignature = '';
-    renderShopModalContents(true);
+    updateShopModalInPlace();
     updateHudDisplay();
   } else {
     showMatchBanner(result.reason, 'danger', 1.6);
   }
 }
 
-function renderShopModalContents(force = false) {
+function mountShopCardsOnce() {
   const gridEl = document.getElementById('shopItemsGrid');
-  const goldEl = document.getElementById('shopGoldValue');
-  const stripEl = document.getElementById('shopStatsStrip');
-  const player = gameState.player;
-  if (!gridEl || !player) return;
-
-  const gold = Math.floor(player.gold || 0);
-  if (goldEl) goldEl.textContent = String(gold);
-
-  const itemsState = player.items || {};
-  const sig = `${gold}_${itemsState.blade || 0}_${itemsState.plate || 0}_${itemsState.boots || 0}_${itemsState.codex || 0}_${player.attackPower}_${player.maxHp}_${player.speed}_${player.cdr || 0}`;
-  if (!force && sig === lastShopSignature) return;
-  lastShopSignature = sig;
-
-  if (stripEl) {
-    stripEl.textContent = '';
-    const stats = [
-      ['ATK', player.attackPower || 0],
-      ['HP', `${Math.ceil(player.hp || 0)}/${player.maxHp || 0}`],
-      ['SPD', player.speed || 0],
-      ['CDR', `${Math.round((player.cdr || 0) * 100)}%`]
-    ];
-    stats.forEach(([k, v]) => {
-      const chip = document.createElement('span');
-      chip.className = 'shop-stat-chip';
-      const lbl = document.createElement('small');
-      lbl.textContent = k;
-      const val = document.createElement('strong');
-      val.textContent = String(v);
-      chip.appendChild(lbl);
-      chip.appendChild(val);
-      stripEl.appendChild(chip);
-    });
-  }
+  if (!gridEl || shopCardsMounted) return;
 
   gridEl.textContent = '';
   ITEM_ORDER.forEach((itemId) => {
-    const offer = getNextItemOffer(player, itemId);
-    if (!offer) return;
-
+    const def = ITEM_CATALOG[itemId];
     const card = document.createElement('div');
-    card.className = `shop-item-card ${offer.maxed ? 'maxed' : offer.affordable ? 'affordable' : ''}`;
-    card.style.borderColor = offer.maxed ? 'rgba(52, 211, 153, 0.5)' : offer.affordable ? offer.accent : 'rgba(255,255,255,0.14)';
+    card.className = 'shop-item-card';
+    card.dataset.itemId = itemId;
 
     const topRow = document.createElement('div');
     topRow.className = 'shop-item-top';
 
     const iconWrap = document.createElement('div');
     iconWrap.className = 'shop-item-icon';
-    iconWrap.style.background = `${offer.accent}22`;
-    iconWrap.style.borderColor = `${offer.accent}66`;
-    iconWrap.appendChild(createVectorIconSvg(itemId, 20, offer.accent));
+    iconWrap.style.background = `${def.accent}22`;
+    iconWrap.style.borderColor = `${def.accent}66`;
+    iconWrap.appendChild(createVectorIconSvg(itemId, 20, def.accent));
 
     const titleWrap = document.createElement('div');
     titleWrap.className = 'shop-item-titles';
     const nameEl = document.createElement('strong');
-    nameEl.textContent = offer.name;
+    nameEl.textContent = def.name;
     const tierRow = document.createElement('div');
     tierRow.className = 'shop-tier-pips';
-    for (let t = 1; t <= 3; t++) {
+    const pips = [];
+    for (let t = 1; t <= def.tiers.length; t++) {
       const pip = document.createElement('span');
-      pip.className = `tier-pip ${t <= offer.currentTier ? 'filled' : ''}`;
-      if (t <= offer.currentTier) pip.style.background = offer.accent;
+      pip.className = 'tier-pip';
       tierRow.appendChild(pip);
+      pips.push(pip);
     }
     titleWrap.appendChild(nameEl);
     titleWrap.appendChild(tierRow);
@@ -141,19 +144,98 @@ function renderShopModalContents(force = false) {
 
     const statLine = document.createElement('div');
     statLine.className = 'shop-item-stat';
-    statLine.textContent = offer.maxed ? `Tier Maks (${offer.shortStat})` : `Next T${offer.nextTier}: ${offer.shortStat}`;
 
     const buyBtn = document.createElement('button');
     buyBtn.type = 'button';
-    buyBtn.className = `shop-buy-btn ${offer.maxed ? 'is-max' : offer.affordable ? 'can-buy' : ''}`;
-    buyBtn.disabled = offer.maxed || !offer.affordable;
-    buyBtn.textContent = offer.maxed ? 'MAX' : `Beli · ${offer.cost}G`;
-    buyBtn.addEventListener('click', () => handleBuyItem(itemId));
+    buyBtn.className = 'shop-buy-btn';
+    buyBtn.dataset.itemId = itemId;
+    buyBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      handleBuyItem(itemId);
+    });
+    stopEventLeak(buyBtn);
 
     card.appendChild(topRow);
     card.appendChild(statLine);
     card.appendChild(buyBtn);
     gridEl.appendChild(card);
+
+    shopCardRefs[itemId] = { card, nameEl, pips, statLine, buyBtn, accent: def.accent };
+  });
+
+  shopCardsMounted = true;
+}
+
+let lastShopStripSignature = '';
+
+function updateShopModalInPlace() {
+  const player = gameState.player;
+  if (!player) return;
+
+  mountShopCardsOnce();
+
+  const gold = getPlayerGold();
+  const goldEl = document.getElementById('shopGoldValue');
+  if (goldEl) goldEl.textContent = String(gold);
+
+  const stripEl = document.getElementById('shopStatsStrip');
+  if (stripEl) {
+    const hpCur = Math.ceil(player.hp || 0);
+    const hpMax = player.maxHp || 0;
+    const cdrPct = Math.round((player.cdr || 0) * 100);
+    const stripSig = `${player.attackPower || 0}|${hpCur}|${hpMax}|${player.speed || 0}|${cdrPct}`;
+    if (stripSig !== lastShopStripSignature) {
+      lastShopStripSignature = stripSig;
+      stripEl.textContent = '';
+      const stats = [
+        ['ATK', player.attackPower || 0],
+        ['HP', `${hpCur}/${hpMax}`],
+        ['SPD', player.speed || 0],
+        ['CDR', `${cdrPct}%`]
+      ];
+      stats.forEach(([k, v]) => {
+        const chip = document.createElement('span');
+        chip.className = 'shop-stat-chip';
+        const lbl = document.createElement('small');
+        lbl.textContent = k;
+        const val = document.createElement('strong');
+        val.textContent = String(v);
+        chip.appendChild(lbl);
+        chip.appendChild(val);
+        stripEl.appendChild(chip);
+      });
+    }
+  }
+
+  ITEM_ORDER.forEach((itemId) => {
+    const ref = shopCardRefs[itemId];
+    const offer = getNextItemOffer(player, itemId);
+    if (!ref || !offer) return;
+
+    ref.card.classList.toggle('maxed', offer.maxed);
+    ref.card.classList.toggle('affordable', !offer.maxed && offer.affordable);
+    ref.card.style.borderColor = offer.maxed
+      ? 'rgba(52, 211, 153, 0.5)'
+      : offer.affordable
+        ? ref.accent
+        : 'rgba(255, 255, 255, 0.14)';
+
+    ref.nameEl.textContent = offer.name;
+    ref.pips.forEach((pip, idx) => {
+      const filled = idx < offer.currentTier;
+      pip.classList.toggle('filled', filled);
+      pip.style.background = filled ? ref.accent : 'rgba(255, 255, 255, 0.16)';
+    });
+
+    ref.statLine.textContent = offer.maxed
+      ? `Tier Maks (${offer.shortStat})`
+      : `Next T${offer.nextTier}: ${offer.shortStat}`;
+
+    ref.buyBtn.disabled = offer.maxed || !offer.affordable;
+    ref.buyBtn.classList.toggle('is-max', offer.maxed);
+    ref.buyBtn.classList.toggle('can-buy', !offer.maxed && offer.affordable);
+    ref.buyBtn.textContent = offer.maxed ? 'MAX' : `Beli · ${offer.cost}G`;
   });
 }
 
@@ -161,8 +243,9 @@ function renderQuickBuy(player) {
   const container = document.getElementById('quickBuyContainer');
   if (!container || !player) return;
 
+  const gold = getPlayerGold();
   const offers = getQuickBuyOffers(player, 2);
-  const sig = offers.map((o) => `${o.itemId}:${o.nextTier}:${o.affordable ? 1 : 0}`).join('|');
+  const sig = `${gold}|` + offers.map((o) => `${o.itemId}:${o.nextTier}:${o.affordable ? 1 : 0}`).join('|');
   if (sig === lastQuickBuySignature) return;
   lastQuickBuySignature = sig;
 
@@ -195,6 +278,7 @@ function renderQuickBuy(player) {
       e.stopPropagation();
       handleBuyItem(offer.itemId);
     });
+    stopEventLeak(btn);
     container.appendChild(btn);
   });
 }
@@ -287,9 +371,11 @@ function updateUtilityCooldowns(player) {
 
 export function initHudUI() {
   mountStaticIcons();
+  mountShopCardsOnce();
 
   const shopToggleBtn = document.getElementById('shopToggleBtn');
   const shopModal = document.getElementById('shopModal');
+  const shopPanel = shopModal ? shopModal.querySelector('.shop-modal-content') : null;
   const closeShopBtn = document.getElementById('closeShopBtn');
   const profileBtn = document.getElementById('profileBtn');
   const profileModal = document.getElementById('profileModal');
@@ -298,24 +384,47 @@ export function initHudUI() {
   const profileDetails = document.getElementById('profileDetailsContent');
   const pauseBtn = document.getElementById('pauseBtn');
 
-  const setShopOpen = (open) => {
-    gameState.shopOpen = Boolean(open);
-    if (shopModal) shopModal.classList.toggle('hidden', !gameState.shopOpen);
-    if (gameState.shopOpen) {
-      if (profileModal) profileModal.classList.add('hidden');
-      renderShopModalContents(true);
-    }
-  };
+  // Isolasi interaksi Shop agar tidak bocor ke joystick / canvas / input.js
+  stopEventLeak(shopToggleBtn);
+  stopEventLeak(shopModal);
+  stopEventLeak(shopPanel);
+  stopEventLeak(closeShopBtn);
+  stopEventLeak(document.getElementById('quickBuyContainer'));
 
   if (shopToggleBtn) {
-    shopToggleBtn.addEventListener('click', () => setShopOpen(!gameState.shopOpen));
+    shopToggleBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setShopOpen(!gameState.shopOpen);
+    });
   }
+
   if (closeShopBtn) {
-    closeShopBtn.addEventListener('click', () => setShopOpen(false));
+    closeShopBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setShopOpen(false);
+    });
+  }
+
+  if (shopModal) {
+    shopModal.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (e.target === shopModal) {
+        setShopOpen(false);
+      }
+    });
+  }
+
+  if (shopPanel) {
+    shopPanel.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
   }
 
   if (profileBtn) {
-    profileBtn.addEventListener('click', async () => {
+    profileBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
       setShopOpen(false);
       updateAccountUI();
       if (profileModal) profileModal.classList.remove('hidden');
@@ -327,7 +436,7 @@ export function initHudUI() {
           ['Total Menang', stats.wins],
           ['Total Kalah', stats.losses],
           ['Total Kill', stats.kills],
-          ['Total Death', stats.deaths],
+          ['Total Deaths', stats.deaths],
           ['Total Gold', stats.gold]
         ];
         rows.forEach(([label, val]) => {
@@ -344,8 +453,19 @@ export function initHudUI() {
     });
   }
 
+  if (profileModal) {
+    stopEventLeak(profileModal);
+    profileModal.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (e.target === profileModal) {
+        profileModal.classList.add('hidden');
+      }
+    });
+  }
+
   if (hudLogoutBtn) {
-    hudLogoutBtn.addEventListener('click', async () => {
+    hudLogoutBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
       setShopOpen(false);
       if (profileModal) profileModal.classList.add('hidden');
       await logoutUser();
@@ -356,13 +476,15 @@ export function initHudUI() {
   }
 
   if (closeProfileBtn) {
-    closeProfileBtn.addEventListener('click', () => {
+    closeProfileBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       if (profileModal) profileModal.classList.add('hidden');
     });
   }
 
   if (pauseBtn) {
-    pauseBtn.addEventListener('click', () => {
+    pauseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       setShopOpen(false);
       if (profileModal) profileModal.classList.add('hidden');
       updateAccountUI();
@@ -407,7 +529,8 @@ export function updateHudDisplay() {
   const player = gameState.player;
   if (!player) return;
 
-  if (hudGoldEl) hudGoldEl.textContent = String(Math.floor(player.gold || 0));
+  const gold = getPlayerGold();
+  if (hudGoldEl) hudGoldEl.textContent = String(gold);
   if (hudLevelEl) hudLevelEl.textContent = String(player.level || 1);
   if (hudKdaEl) {
     hudKdaEl.textContent = `${player.kills || 0}/${player.deaths || 0}/${player.assists || 0}`;
@@ -421,8 +544,9 @@ export function updateHudDisplay() {
   renderBlueTeamBadges();
   updateUtilityCooldowns(player);
 
+  // Perbarui isi toko secara in-place HANYA jika shop sedang terbuka (tidak pernah mengubah status tutup/buka!)
   if (gameState.shopOpen) {
-    renderShopModalContents(false);
+    updateShopModalInPlace();
   }
 
   // Sinkronisasi overlay cooldown, disabled & status aktif tombol skill dinamis per hero

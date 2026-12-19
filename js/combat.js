@@ -23,7 +23,7 @@
  * - applyDamage
  */
 
-import { gameState } from './state.js';
+import { gameState, getPlayerGold, setPlayerGold } from './state.js';
 import {
   addFloatingText,
   addVFXParticle,
@@ -350,9 +350,14 @@ export function executeHeroSkill(hero, skillIdx, dirX, dirY) {
 
 function awardGold(killer, amount) {
   if (!killer || killer.gold === undefined) return;
-  killer.gold += amount;
-  if (killer.isPlayer && amount >= 20) {
-    addFloatingText(killer.x, killer.y - 28, `+${amount} G`, 'gold');
+  const safeAmt = Math.max(0, Math.floor(Number.isFinite(amount) ? amount : 0));
+  if (killer.isPlayer) {
+    setPlayerGold(getPlayerGold() + safeAmt);
+    if (safeAmt >= 20) {
+      addFloatingText(killer.x, killer.y - 28, `+${safeAmt} G`, 'gold');
+    }
+  } else {
+    killer.gold = Math.max(0, Math.floor((killer.gold || 0) + safeAmt));
   }
 }
 
@@ -574,7 +579,11 @@ export function updateCombat(dt) {
     for (let i = 0; i < gameState.heroes.length; i++) {
       const h = gameState.heroes[i];
       if (!h) continue;
-      h.gold = (h.gold || 0) + 4;
+      if (h.isPlayer) {
+        setPlayerGold(getPlayerGold() + 4);
+      } else {
+        h.gold = Math.max(0, Math.floor((h.gold || 0) + 4));
+      }
       awardXp(h, 6, false);
     }
   }
@@ -637,6 +646,11 @@ function formatDuration(seconds) {
 function triggerGameOver(playerWon, subtitle) {
   gameState.winner = playerWon ? 'blue' : 'red';
   gameState.shopOpen = false;
+  const shopModal = document.getElementById('shopModal');
+  if (shopModal) {
+    shopModal.classList.add('hidden');
+    shopModal.setAttribute('aria-hidden', 'true');
+  }
 
   const titleEl = document.getElementById('gameoverTitle');
   const subEl = document.getElementById('gameoverSubtitle');
@@ -653,7 +667,7 @@ function triggerGameOver(playerWon, subtitle) {
   const kills = gameState.player ? (gameState.player.kills || 0) : 0;
   const deaths = gameState.player ? (gameState.player.deaths || 0) : 0;
   const assists = gameState.player ? (gameState.player.assists || 0) : 0;
-  const gold = gameState.player ? (gameState.player.gold || 0) : 0;
+  const gold = getPlayerGold();
 
   if (statsKDAEl) statsKDAEl.textContent = `${kills} / ${deaths} / ${assists}`;
   if (statsGoldEl) statsGoldEl.textContent = String(gold);

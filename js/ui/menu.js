@@ -27,7 +27,7 @@ import {
   getHeroDefinition,
   createHeroInstance
 } from '../heroes/index.js';
-import { gameState, resetMatchState } from '../state.js';
+import { gameState, resetMatchState, setPlayerGold } from '../state.js';
 import { logoutUser } from '../auth.js';
 import { ARENA_MODES } from '../config.js';
 import { setupArena, spawnMinionWave } from '../arena.js';
@@ -137,6 +137,7 @@ export function startMatch(mode = gameState.mode || ARENA_MODES.MODE_3V3) {
     waypointIndex: 1
   });
   gameState.player = playerHero;
+  setPlayerGold(300);
   gameState.heroes.push(playerHero);
 
   const pool = pickBotRoster(playerHero.id);
