@@ -31,6 +31,12 @@ import type {
   TeamCreepBuffs,
   UnitTeam,
 } from './types';
+import {
+  getMiniChessBgmSequencer,
+  type MiniChessBgmScene,
+} from './bgmEngine';
+
+export type { MiniChessBgmScene };
 
 export interface TeamPermanentBuffs {
   hpPct: number;
@@ -1723,8 +1729,6 @@ export function resolveBotMirrorPairing(
    Web Audio Synthesizer (SFX + Cozy Tabletop BGM)
    ========================================== */
 let audioCtx: AudioContext | null = null;
-let bgmInterval: number | null = null;
-let bgmStep = 0;
 
 function ensureAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -1744,8 +1748,16 @@ function ensureAudioContext(): AudioContext | null {
 
 export function unlockMiniChessAudio() {
   const ctx = ensureAudioContext();
-  if (ctx && ctx.state === 'suspended') {
-    ctx.resume().catch(() => {});
+  if (!ctx) return;
+  if (ctx.state === 'suspended') {
+    ctx
+      .resume()
+      .then(() => {
+        getMiniChessBgmSequencer(ensureAudioContext).notifyUnlocked();
+      })
+      .catch(() => {});
+  } else if (ctx.state === 'running') {
+    getMiniChessBgmSequencer(ensureAudioContext).notifyUnlocked();
   }
 }
 
@@ -1818,23 +1830,14 @@ export function playMiniChessSfx(kind: SfxKind, enabled: boolean) {
   }
 }
 
+export function startMiniChessBgmScene(enabled: boolean, scene: MiniChessBgmScene) {
+  getMiniChessBgmSequencer(ensureAudioContext).setScene(enabled, scene);
+}
+
 export function startMiniChessBgm(enabled: boolean, isBattle: boolean) {
-  stopMiniChessBgm();
-  if (!enabled || typeof window === 'undefined') return;
-  const calmNotes = [261.63, 329.63, 392.0, 329.63, 293.66, 349.23, 440.0, 392.0];
-  const battleNotes = [220.0, 261.63, 329.63, 261.63, 196.0, 246.94, 329.63, 293.66];
-  const tempoMs = isBattle ? 420 : 680;
-  bgmInterval = window.setInterval(() => {
-    const seq = isBattle ? battleNotes : calmNotes;
-    const freq = seq[bgmStep % seq.length];
-    bgmStep += 1;
-    playTone(freq, isBattle ? 0.22 : 0.34, 'sine', isBattle ? 0.018 : 0.013);
-  }, tempoMs);
+  startMiniChessBgmScene(enabled, isBattle ? 'arena_battle' : 'arena_prep');
 }
 
 export function stopMiniChessBgm() {
-  if (bgmInterval !== null) {
-    window.clearInterval(bgmInterval);
-    bgmInterval = null;
-  }
+  getMiniChessBgmSequencer(ensureAudioContext).stop();
 }

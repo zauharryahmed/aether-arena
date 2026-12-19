@@ -6,6 +6,7 @@ import {
   Clock,
   Globe,
   LogOut,
+  Music,
   Users,
   Volume2,
   VolumeX,
@@ -22,7 +23,12 @@ import {
   MINI_CHESS_MAX_PLAYERS,
   MINI_CHESS_UI,
 } from './constants';
-import { unlockMiniChessAudio } from './engine';
+import {
+  startMiniChessBgmScene,
+  stopMiniChessBgm,
+  unlockMiniChessAudio,
+  type MiniChessBgmScene,
+} from './engine';
 import { AetherChessArena } from './AetherChessArena';
 import { CommanderCardScene } from './CommanderCardScene';
 import { ModeArenaBackdrop } from './ModeArenaBackdrop';
@@ -55,10 +61,31 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
     null
   );
   const [isSoundEnabled, setIsSoundEnabled] = useState(true);
+  const [isBgmEnabled, setIsBgmEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.sessionStorage.getItem('aether_chess_bgm_enabled');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
   const [enterCountdownSec, setEnterCountdownSec] = useState<number | null>(null);
   const [waitingSecLeft, setWaitingSecLeft] = useState<number>(12);
 
   const timerRef = useRef<number | null>(null);
+
+  const handleToggleBgm = () => {
+    unlockMiniChessAudio();
+    setIsBgmEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.sessionStorage.setItem('aether_chess_bgm_enabled', String(next));
+      } catch {
+        // Ignore storage access errors
+      }
+      return next;
+    });
+  };
 
   const clearTimers = () => {
     if (timerRef.current !== null) {
@@ -67,8 +94,40 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
     }
   };
 
+  // Unlock Web Audio on first user interaction anywhere in lobby/flow
   useEffect(() => {
-    return () => clearTimers();
+    const handleFirstGesture = () => {
+      unlockMiniChessAudio();
+    };
+    window.addEventListener('pointerdown', handleFirstGesture, { passive: true });
+    window.addEventListener('keydown', handleFirstGesture, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('keydown', handleFirstGesture);
+    };
+  }, []);
+
+  // Situational Lobby BGM (mode_select -> sanctuary, commander_select -> commander draft, waiting/entering -> ready)
+  useEffect(() => {
+    if (screenMode === 'arena') return;
+    if (!isBgmEnabled) {
+      stopMiniChessBgm();
+      return;
+    }
+    const lobbyScene: MiniChessBgmScene =
+      screenMode === 'commander_select'
+        ? 'lobby_commander'
+        : screenMode === 'waiting_room' || screenMode === 'entering'
+          ? 'lobby_ready'
+          : 'lobby_sanctuary';
+    startMiniChessBgmScene(true, lobbyScene);
+  }, [screenMode, isBgmEnabled]);
+
+  useEffect(() => {
+    return () => {
+      clearTimers();
+      stopMiniChessBgm();
+    };
   }, []);
 
   const handleOpenVsBot = () => {
@@ -133,6 +192,8 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
         commanderId={selectedCommanderId}
         language={language}
         isSoundEnabled={isSoundEnabled}
+        isBgmEnabled={isBgmEnabled}
+        onToggleBgm={handleToggleBgm}
         onToggleSound={() => setIsSoundEnabled((v) => !v)}
         onExitToModes={() => {
           clearTimers();
@@ -171,6 +232,19 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
               >
                 <Globe className="w-3.5 h-3.5" />
                 <span>{language.toUpperCase()}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleBgm}
+                className={`h-8 w-8 sm:h-9 sm:w-9 rounded-lg sm:rounded-xl border inline-flex items-center justify-center cursor-pointer ${
+                  isBgmEnabled
+                    ? 'bg-emerald-100 border-emerald-600 text-[#0f766e]'
+                    : 'painted-btn-secondary text-stone-500'
+                }`}
+                aria-label={isBgmEnabled ? mc.bgmMuteAria : mc.bgmUnmuteAria}
+                title={isBgmEnabled ? mc.bgmMuteAria : mc.bgmUnmuteAria}
+              >
+                <Music className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
               <button
                 type="button"
@@ -511,6 +585,19 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
             </button>
             <button
               type="button"
+              onClick={handleToggleBgm}
+              className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center cursor-pointer ${
+                isBgmEnabled
+                  ? 'bg-emerald-100 border-emerald-600 text-[#0f766e]'
+                  : 'painted-btn-secondary text-stone-500'
+              }`}
+              aria-label={isBgmEnabled ? mc.bgmMuteAria : mc.bgmUnmuteAria}
+              title={isBgmEnabled ? mc.bgmMuteAria : mc.bgmUnmuteAria}
+            >
+              <Music className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 unlockMiniChessAudio();
                 setIsSoundEnabled((v) => !v);
@@ -526,7 +613,10 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
             </button>
             <button
               type="button"
-              onClick={onLogout}
+              onClick={() => {
+                stopMiniChessBgm();
+                onLogout();
+              }}
               className="painted-btn-secondary h-8 px-2 sm:px-2.5 rounded-lg inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-red-800 cursor-pointer whitespace-nowrap"
               aria-label="Logout"
             >

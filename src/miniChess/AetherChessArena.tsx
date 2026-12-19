@@ -89,12 +89,13 @@ import {
   rollGoGoCardOptions,
   rollTwoCostHeroRewardChoices,
   rollShopSlots,
-  startMiniChessBgm,
+  startMiniChessBgmScene,
   stepBattleTick,
   stopMiniChessBgm,
   trimExcessBoardUnitsForBattle,
   tryBuyHeroFromShop,
   unlockMiniChessAudio,
+  type MiniChessBgmScene,
   type TeamPermanentBuffs,
 } from './engine';
 import {
@@ -135,6 +136,8 @@ interface AetherChessArenaProps {
   commanderId: CommanderId;
   language: Language;
   isSoundEnabled: boolean;
+  isBgmEnabled?: boolean;
+  onToggleBgm?: () => void;
   onToggleSound: () => void;
   onExitToModes: () => void;
   onMatchFinished?: (rank: number, awardedPoints: number) => void;
@@ -214,6 +217,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   commanderId,
   language,
   isSoundEnabled,
+  isBgmEnabled: isBgmEnabledProp,
+  onToggleBgm,
   onToggleSound,
   onExitToModes,
   onMatchFinished,
@@ -242,7 +247,16 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const targetPriorityRef = useRef(targetPriority);
   targetPriorityRef.current = targetPriority;
 
-  const [bgmEnabled, setBgmEnabled] = useState<boolean>(isSoundEnabled);
+  const [localBgmEnabled, setLocalBgmEnabled] = useState<boolean>(isSoundEnabled);
+  const bgmEnabled = isBgmEnabledProp ?? localBgmEnabled;
+  const handleToggleBgm = () => {
+    unlockMiniChessAudio();
+    if (onToggleBgm) {
+      onToggleBgm();
+    } else {
+      setLocalBgmEnabled((v) => !v);
+    }
+  };
   const soundEnabledRef = useRef(isSoundEnabled);
   soundEnabledRef.current = isSoundEnabled;
 
@@ -438,16 +452,6 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     }
   }, [clearBattleTimer, clearPrepCountdownTimer]);
 
-  // Sync BGM
-  useEffect(() => {
-    if (phase === 'GAME_OVER' || !bgmEnabled) {
-      stopMiniChessBgm();
-      return;
-    }
-    startMiniChessBgm(true, phase === 'BATTLE');
-    return () => stopMiniChessBgm();
-  }, [bgmEnabled, phase]);
-
   useEffect(() => {
     return () => {
       clearAllTimers();
@@ -608,6 +612,37 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const aliveParticipantsCount = participants.filter(
     (p) => !p.eliminated && p.hp > 0
   ).length;
+  const playerHp = participants.find((p) => p.isPlayer)?.hp ?? TACTICIAN_MAX_HP;
+
+  const arenaBgmScene = useMemo<MiniChessBgmScene>(() => {
+    if (phase === 'GAME_OVER') {
+      return playerPlacement <= 2 ? 'arena_victory' : 'arena_defeat';
+    }
+    if (phase === 'GO_GO_CARD') {
+      return 'arena_aether';
+    }
+    if (phase === 'ROUND_RESULT') {
+      return roundSummary?.won ? 'arena_result_win' : 'arena_result_loss';
+    }
+    if (phase === 'BATTLE') {
+      if (creepKind === 'boss' || aliveParticipantsCount <= 2 || round >= 9) {
+        return 'arena_boss';
+      }
+      return 'arena_battle';
+    }
+    if (creepKind === 'boss' || aliveParticipantsCount <= 2 || playerHp <= 30) {
+      return 'arena_prep_tense';
+    }
+    return 'arena_prep';
+  }, [phase, playerPlacement, roundSummary?.won, creepKind, aliveParticipantsCount, round, playerHp]);
+
+  useEffect(() => {
+    if (!bgmEnabled) {
+      stopMiniChessBgm();
+      return;
+    }
+    startMiniChessBgmScene(true, arenaBgmScene);
+  }, [bgmEnabled, arenaBgmScene]);
 
   const activeOpponentName = creepKind
     ? creepKind === 'boss'
@@ -2297,10 +2332,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  unlockMiniChessAudio();
-                  setBgmEnabled((v) => !v);
-                }}
+                onClick={handleToggleBgm}
                 className={`h-7 w-7 rounded-lg border flex items-center justify-center cursor-pointer ${
                   bgmEnabled
                     ? 'bg-emerald-900/85 border-emerald-400/80 text-emerald-200'
