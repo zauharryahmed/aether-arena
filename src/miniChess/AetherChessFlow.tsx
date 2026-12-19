@@ -296,8 +296,9 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
   if (screenMode === 'entering') {
     const selectedCmd = COMMANDER_BY_ID[selectedCommanderId];
     return (
-      <div className="painted-world-bg fixed inset-0 h-dvh w-screen flex items-center justify-center overflow-hidden px-3 sm:px-5 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))]">
-        <div className="relative z-10 painted-card w-full max-w-md rounded-2xl p-4 sm:p-6 [@media(max-height:520px)]:p-3 text-center space-y-3 sm:space-y-4 [@media(max-height:520px)]:space-y-2">
+      <div className="fixed inset-0 h-dvh w-screen flex items-center justify-center overflow-hidden bg-[#162220] px-3 sm:px-5 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))]">
+        <ModeArenaBackdrop />
+        <div className="relative z-10 painted-card opacity-[0.95] backdrop-blur-[2px] w-full max-w-md rounded-2xl p-4 sm:p-6 [@media(max-height:520px)]:p-3 text-center space-y-3 sm:space-y-4 [@media(max-height:520px)]:space-y-2">
           <p className="text-[11px] sm:text-xs font-bold tracking-wider uppercase text-[#0f766e]">
             {mc.commanderEnteringTitle}
           </p>
@@ -376,8 +377,9 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
     ];
 
     return (
-      <div className="painted-world-bg fixed inset-0 h-dvh w-screen overflow-hidden flex items-center justify-center px-3 sm:px-5 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))]">
-        <div className="relative z-10 painted-card w-full max-w-2xl rounded-2xl p-3 sm:p-5 [@media(max-height:520px)]:p-3 space-y-2 sm:space-y-3.5 [@media(max-height:520px)]:space-y-2">
+      <div className="fixed inset-0 h-dvh w-screen overflow-hidden flex items-center justify-center bg-[#162220] px-3 sm:px-5 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))]">
+        <ModeArenaBackdrop />
+        <div className="relative z-10 painted-card opacity-[0.95] backdrop-blur-[2px] w-full max-w-2xl rounded-2xl p-3 sm:p-5 [@media(max-height:520px)]:p-3 space-y-2 sm:space-y-3.5 [@media(max-height:520px)]:space-y-2">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
