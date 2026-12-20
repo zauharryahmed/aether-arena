@@ -605,6 +605,7 @@ export function createUnitMesh3D(
     team: spec.team,
     star: spec.star,
     specialKind: spec.specialKind,
+    isSummonedMinion: Boolean(spec.isSummonedMinion),
     bobSeed: (spec.uid.charCodeAt(spec.uid.length - 1) || 1) * 0.7,
   };
 
@@ -680,6 +681,7 @@ export function updateUnitMesh3D(group: THREE.Group, spec: UnitMesh3DSpec): void
   const world = gridToWorld(spec.row, spec.col);
   group.position.set(world.x, world.y, world.z);
   group.rotation.y = getUnitFacingYaw(spec.team);
+  group.userData.isSummonedMinion = Boolean(spec.isSummonedMinion);
 
   if (group.userData.star !== spec.star) {
     const oldCrest = group.getObjectByName('star_crest');

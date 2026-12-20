@@ -362,8 +362,8 @@ const ChessBoard3DInner: React.FC<
       const zoom = portraitZoom * shortLandZoom * wideFit;
       camera.aspect = safeW / safeH;
       camera.position.set(0, 9.5 * zoom, 5.7 * zoom);
-      // Shift look target slightly toward player bench side so board clears the bottom bench
-      camera.lookAt(0, -0.1, isShortLandscape ? 0.46 : 0.34);
+      // Shift look target toward player side so row-5 units & badges clear the unified bottom dock
+      camera.lookAt(0, -0.1, isShortLandscape ? 0.48 : 0.38);
       camera.updateProjectionMatrix();
     };
     fitCamera(width, height);
@@ -537,8 +537,14 @@ const ChessBoard3DInner: React.FC<
             uid?: string;
             team?: string;
             specialKind?: string;
+            isSummonedMinion?: boolean;
           };
-          if (ud?.uid && ud.team === 'player' && !ud.specialKind) {
+          if (ud?.uid && ud.team === 'player' && !ud.specialKind && !ud.isSummonedMinion) {
+            const spec = syncUnitsRef.current.find((u) => u.uid === ud.uid);
+            if (spec?.isSummonedMinion) {
+              obj = obj.parent;
+              continue;
+            }
             const cell = animator.getUnitCell(ud.uid);
             if (cell && isPlayerZoneRow(cell.row)) {
               return { uid: ud.uid, cell };
@@ -569,8 +575,19 @@ const ChessBoard3DInner: React.FC<
       return null;
     };
 
-    const getCellAtEvent = (e: PointerEvent) =>
-      getCellAtClientPoint(e.clientX, e.clientY);
+    const isHudBlockingClientPoint = (
+      clientX: number,
+      clientY: number
+    ): boolean => {
+      if (typeof document === 'undefined') return false;
+      const el = document.elementFromPoint(clientX, clientY);
+      return Boolean(el?.closest('[data-mc-hud-block="1"]'));
+    };
+
+    const getCellAtEvent = (e: PointerEvent) => {
+      if (isHudBlockingClientPoint(e.clientX, e.clientY)) return null;
+      return getCellAtClientPoint(e.clientX, e.clientY);
+    };
 
     if (hitTestRefHolder.current) {
       hitTestRefHolder.current.current = getCellAtClientPoint;
@@ -767,7 +784,8 @@ const ChessBoard3DInner: React.FC<
     let timeoutId = 0;
 
     const projectHudOverlays = () => {
-      const safeMaxY = Math.max(44, height - 56);
+      const bottomDockGuard = width >= 1024 ? 70 : 62;
+      const safeMaxY = Math.max(44, height - bottomDockGuard);
       const popupMinX = 28;
       const popupMaxX = Math.max(popupMinX, width - 28);
       const popupMinY = Math.min(safeMaxY, 56);
@@ -865,10 +883,10 @@ const ChessBoard3DInner: React.FC<
       zonePlate.visible =
         isPrep && (Boolean(selectedUidRef.current) || Boolean(activeDrag?.moved));
 
-      // Keep selection ring glued to selected unit
+      // Keep selection ring glued to selected unit (never highlight summoned minions)
       const selId = selectedUidRef.current;
       const selGroup = selId ? animator.getUnitGroup(selId) : undefined;
-      if (selGroup) {
+      if (selGroup && !selGroup.userData.isSummonedMinion) {
         selRing.position.set(selGroup.position.x, 0.015, selGroup.position.z);
         selRing.visible = true;
       } else {

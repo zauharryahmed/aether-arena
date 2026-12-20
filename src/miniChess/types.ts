@@ -206,6 +206,7 @@ export interface BattleUnit {
   customRoles?: RoleId[];
   isBoss?: boolean;
   isSummonedMinion?: boolean;
+  parentUid?: string;
   targetPriority?: TargetPriorityMode;
   summonerTier?: number;
   basicAttackCounter?: number;

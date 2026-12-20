@@ -946,8 +946,13 @@ export function createBattleUnitsFromTeam(
     }
 
     const summonerCount = factions.summoner ?? 0;
-    const summonerTier =
-      heroHasFaction(def, 'summoner') && summonerCount >= 2 ? 2 : 0;
+    const summonerTier = heroHasFaction(def, 'summoner')
+      ? summonerCount >= 3
+        ? 3
+        : summonerCount >= 2
+          ? 2
+          : 0
+      : 0;
 
     const totalSpeedBonus = safeCreep.atkSpeedPct + cmdFx.atkSpeedPct;
     const adjustedCd = Math.max(1, Math.round(cd / (1 + totalSpeedBonus)));
@@ -1443,9 +1448,23 @@ export function stepBattleTick(
   for (const unit of units) {
     if (unit.currentHp <= 0) continue;
 
-    // Gentle Rimba regen every 3 ticks
+    // Summoned minions strictly depend on their parent unit; purge immediately if parent is KO
+    if (unit.isSummonedMinion) {
+      const parentAlive =
+        Boolean(unit.parentUid) &&
+        units.some(
+          (p) => p.uid === unit.parentUid && p.currentHp > 0 && !p.isSummonedMinion
+        );
+      if (!parentAlive) {
+        unit.currentHp = 0;
+        continue;
+      }
+    }
+
+    // Gentle Rimba regen every 3 ticks (never applies to summoned minions)
     if (
       tickNum % 3 === 0 &&
+      !unit.isSummonedMinion &&
       unit.customFactions?.includes('rim_rimba') &&
       unit.currentHp < unit.maxHp
     ) {
@@ -1599,9 +1618,9 @@ export function stepBattleTick(
               : '#EF4444',
       });
 
-      // Summoner trigger: every 4 basic attacks when >= 2 Summoner synergy is active.
-      // Every trigger summons a 1★ minion (20% of parent's maxHp & atk);
-      // if 2 identical 1★ minions are already alive in the arena, the 3rd auto-merges into 1× 2★ (double stats = 40%).
+      // Summoner trigger: every 4 basic attacks when 2/3 or 3/3 Summoner synergy is active.
+      // 2/3 = 20% parent stats (2★ = 40%); 3/3 = 25% parent stats (2★ = 50%).
+      // Summoned minions inherit strictly from their parent unit only (zero global/team/tower/creep modifiers).
       if (
         !unit.isSummonedMinion &&
         def?.combatKit.effectKind === 'summon' &&
@@ -1612,13 +1631,15 @@ export function stepBattleTick(
         if (nextHits >= 4) {
           unit.basicAttackCounter = 0;
           const summonKind = def.combatKit.summonKind;
-          const inheritedHp1 = Math.max(1, Math.round(unit.maxHp * 0.2));
-          const inheritedAtk1 = Math.max(1, Math.round(unit.atk * 0.2));
+          const inheritRatio = (unit.summonerTier ?? 0) >= 3 ? 0.25 : 0.2;
+          const inheritedHp1 = Math.max(1, Math.round(unit.maxHp * inheritRatio));
+          const inheritedAtk1 = Math.max(1, Math.round(unit.atk * inheritRatio));
 
           const sameOneStar = [...units, ...spawnedUnits].filter(
             (m) =>
               m.team === unit.team &&
               m.isSummonedMinion &&
+              m.parentUid === unit.uid &&
               m.specialKind === summonKind &&
               m.star === 1 &&
               m.currentHp > 0
@@ -1664,6 +1685,7 @@ export function stepBattleTick(
               spawnedUnits.push({
                 uid: createUnitUid('sum'),
                 heroId: unit.heroId,
+                parentUid: unit.uid,
                 team: unit.team,
                 star: 1,
                 row: spot.row,
@@ -1677,11 +1699,18 @@ export function stepBattleTick(
                 cooldownLeft: 0,
                 mana: 0,
                 manaMax: 999,
-                dodgeChance: 0.05,
+                dodgeChance: 0,
                 dmgReduction: 0,
-                critChance: 0.08,
+                critChance: 0,
                 lifesteal: 0,
+                bonusManaPerHit: 0,
+                healPowerPct: 0,
+                aoeSplashRatio: undefined,
+                skillDmgPct: 0,
+                summonerTier: 0,
                 specialKind: summonKind,
+                customFactions: [],
+                customRoles: [],
                 isSummonedMinion: true,
                 targetPriority: unit.targetPriority ?? 'nearest',
               });
@@ -1717,15 +1746,39 @@ export function stepBattleTick(
     units.push(...spawnedUnits);
   }
 
-  const playerAlive = units.some((u) => u.team === 'player' && u.currentHp > 0);
-  const botAlive = units.some((u) => u.team === 'bot' && u.currentHp > 0);
+  // Purge any summoned minion whose parent was KO'd this tick
+  for (const u of units) {
+    if (u.isSummonedMinion) {
+      const parentAlive =
+        Boolean(u.parentUid) &&
+        units.some(
+          (p) => p.uid === u.parentUid && p.currentHp > 0 && !p.isSummonedMinion
+        );
+      if (!parentAlive) {
+        u.currentHp = 0;
+      }
+    }
+  }
+
+  // Winner determination completely excludes summoned minions
+  const playerAlive = units.some(
+    (u) => u.team === 'player' && u.currentHp > 0 && !u.isSummonedMinion
+  );
+  const botAlive = units.some(
+    (u) => u.team === 'bot' && u.currentHp > 0 && !u.isSummonedMinion
+  );
   const winner: UnitTeam | null = !botAlive
     ? 'player'
     : !playerAlive
       ? 'bot'
       : null;
 
-  return { units, popups, effects, sfxEvents, winner };
+  // Strip dead minions during battle, and purge ALL minions once a winner is decided
+  const cleanedUnits = units.filter((u) =>
+    winner ? !u.isSummonedMinion : !u.isSummonedMinion || u.currentHp > 0
+  );
+
+  return { units: cleanedUnits, popups, effects, sfxEvents, winner };
 }
 
 export function resolveBotMirrorPairing(
