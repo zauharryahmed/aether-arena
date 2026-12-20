@@ -346,7 +346,7 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
           </div>
 
           {/* 4 Commanders Grid (2x2 Portrait, 4-col Landscape & Desktop) */}
-          <div className="grid grid-cols-2 landscape:grid-cols-4 md:grid-cols-4 gap-2 sm:gap-3 [@media(max-height:520px)]:gap-2 min-h-0 flex-1 max-h-[430px] sm:max-h-[420px] [@media(max-height:520px)]:max-h-none">
+          <div className="grid grid-cols-2 landscape:grid-cols-4 md:grid-cols-4 gap-2 sm:gap-3 [@media(max-height:520px)]:gap-2 min-h-0 flex-1 max-h-[450px] sm:max-h-[430px] [@media(max-height:520px)]:max-h-none">
             {COMMANDERS.map((cmd) => {
               const isSelected = cmd.id === selectedCommanderId;
               return (
@@ -357,7 +357,7 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                     unlockMiniChessAudio();
                     setSelectedCommanderId(cmd.id);
                   }}
-                  className={`group relative rounded-2xl border-2 p-2.5 sm:p-3 [@media(max-height:520px)]:p-2 text-left flex flex-col gap-1 sm:gap-2 [@media(max-height:520px)]:gap-1 min-h-0 min-w-0 overflow-hidden transition-all cursor-pointer ${
+                  className={`group relative rounded-2xl border-2 p-2 sm:p-3 [@media(max-height:520px)]:p-2 text-left flex flex-col gap-1 sm:gap-1.5 [@media(max-height:520px)]:gap-1 min-h-0 min-w-0 overflow-hidden transition-all cursor-pointer ${
                     isSelected
                       ? `${cmd.bgTintClass} border-[#211b16] ring-2 ring-amber-400 shadow-lg`
                       : 'painted-panel hover:border-[#211b16]'
@@ -366,10 +366,10 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                   <CommanderCardScene commanderId={cmd.id} isSelected={isSelected} />
 
                   <div className="relative z-10 flex items-start justify-between gap-1 shrink-0">
-                    <div className="shrink-0 w-9 h-9 sm:w-10 sm:h-10 [@media(max-height:520px)]:w-8 [@media(max-height:520px)]:h-8 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full drop-shadow-[0_2px_4px_rgba(0,0,0,0.2)]">
-                      <CommanderVectorIcon commanderId={cmd.id} size={40} />
+                    <div className="shrink-0 w-9 h-9 sm:w-11 sm:h-11 [@media(max-height:520px)]:w-8 [@media(max-height:520px)]:h-8 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full drop-shadow-[0_2px_4px_rgba(0,0,0,0.22)]">
+                      <CommanderVectorIcon commanderId={cmd.id} size={44} />
                     </div>
-                    <span className="text-[9.5px] sm:text-[10.5px] font-bold text-[#3f352c] truncate text-right max-w-[65%]">
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-white/88 border border-[#211b16]/20 text-[9px] sm:text-[10px] [@media(max-height:520px)]:text-[8.5px] font-extrabold text-[#211b16] whitespace-nowrap shrink-0 shadow-2xs">
                       {isSelected
                         ? mc.commanderSelectedTag
                         : language === 'en'
@@ -378,9 +378,9 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                     </span>
                   </div>
 
-                  <div className="relative z-10 min-w-0 shrink-0">
+                  <div className="relative z-10 min-w-0 shrink-0 max-w-[82%] sm:max-w-full [@media(max-height:520px)]:max-w-[86%]">
                     <div className="flex items-center justify-between gap-1">
-                      <p className="font-display text-sm sm:text-base [@media(max-height:520px)]:text-sm font-black text-[#211b16] leading-tight truncate">
+                      <p className="font-display text-sm sm:text-base [@media(max-height:520px)]:text-sm font-black text-[#211b16] leading-tight">
                         {cmd.name}
                       </p>
                       {isSelected && (
@@ -390,15 +390,17 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                         />
                       )}
                     </div>
-                    <p className={`text-[10.5px] sm:text-xs font-bold leading-tight truncate ${cmd.textAccentClass}`}>
+                    <p
+                      className={`text-[10px] sm:text-[11.5px] [@media(max-height:520px)]:text-[9.5px] font-extrabold leading-tight break-words ${cmd.textAccentClass}`}
+                    >
                       {language === 'en' ? cmd.skillNameEn : cmd.skillName}
                     </p>
                   </div>
 
-                  <p className="relative z-10 text-[10.5px] sm:text-[11px] font-bold text-[#211b16] leading-snug line-clamp-2 sm:line-clamp-3 [@media(max-height:520px)]:line-clamp-2 drop-shadow-[0_1px_1px_rgba(255,255,255,0.65)]">
+                  <p className="relative z-10 max-w-[78%] sm:max-w-[84%] [@media(max-height:520px)]:max-w-[82%] text-[10px] sm:text-[11px] [@media(max-height:520px)]:text-[9.5px] font-bold text-[#211b16] leading-snug line-clamp-3 drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)]">
                     {language === 'en' ? cmd.shortDescEn : cmd.shortDesc}
                   </p>
-                  <p className="relative z-10 hidden sm:block [@media(max-height:520px)]:hidden text-[11px] font-medium text-[#3b3229] leading-snug mt-auto line-clamp-3 drop-shadow-[0_1px_1px_rgba(255,255,255,0.75)]">
+                  <p className="relative z-10 hidden sm:block [@media(max-height:520px)]:hidden max-w-[82%] text-[10.5px] font-semibold text-[#2e261f] leading-snug mt-auto line-clamp-3 drop-shadow-[0_1px_2px_rgba(255,255,255,0.95)]">
                     {language === 'en' ? cmd.detailDescEn : cmd.detailDesc}
                   </p>
                 </button>

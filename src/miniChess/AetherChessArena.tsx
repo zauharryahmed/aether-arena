@@ -349,6 +349,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   selectedUidRef.current = selectedUid;
   const heroInspectorRef = useRef<HTMLDivElement | null>(null);
   const dismissedUidOnPointerDownRef = useRef<string | null>(null);
+  const synergyPopupRef = useRef<HTMLDivElement | null>(null);
+  const dismissedSynergyOnPointerDownRef = useRef(false);
   const board3DHitTestRef = useRef<
     ((clientX: number, clientY: number) => { row: number; col: number } | null) | null
   >(null);
@@ -649,6 +651,30 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       window.removeEventListener('pointerdown', handleOutsidePointerDown);
     };
   }, [isHeroInspectorVisible]);
+
+  useEffect(() => {
+    if (!inspectedSynergyId) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      const box = synergyPopupRef.current;
+      if (!box) return;
+      if (e.target instanceof Node && box.contains(e.target)) return;
+      if (
+        e.target instanceof Element &&
+        e.target.closest('[data-mc-synergy-item="1"]')
+      ) {
+        return;
+      }
+      dismissedSynergyOnPointerDownRef.current = true;
+      setInspectedSynergyId(null);
+      window.setTimeout(() => {
+        dismissedSynergyOnPointerDownRef.current = false;
+      }, 250);
+    };
+    window.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+    };
+  }, [inspectedSynergyId]);
 
   const nextOpponentBot = useMemo(() => {
     const aliveOthers = participants.filter(
@@ -1067,6 +1093,10 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const handle3DTileClick = useCallback(
     (row: number, col: number) => {
       if (phaseRef.current !== 'PREP') return;
+      if (dismissedSynergyOnPointerDownRef.current) {
+        dismissedSynergyOnPointerDownRef.current = false;
+        return;
+      }
       const curSelected = selectedUidRef.current;
       if (!isPlayerZoneRow(row) || !Number.isInteger(col) || col < 0 || col >= BOARD_SIZE) {
         if (curSelected) {
@@ -2077,6 +2107,10 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                           }}
                           onClick={() => {
                             if (phase !== 'PREP' || !isPlayerZone || suppressClickRef.current) return;
+                            if (dismissedSynergyOnPointerDownRef.current) {
+                              dismissedSynergyOnPointerDownRef.current = false;
+                              return;
+                            }
                             if (prepPlayerUnit) {
                               if (dismissedUidOnPointerDownRef.current === prepPlayerUnit.uid) {
                                 dismissedUidOnPointerDownRef.current = null;
@@ -2802,6 +2836,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   <button
                     key={syn.id}
                     type="button"
+                    data-mc-synergy-item="1"
+                    data-mc-hud-block="1"
                     onClick={() => setInspectedSynergyId((p) => (p === syn.id ? null : syn.id))}
                     className={`pointer-events-auto inline-flex items-center justify-between gap-1 px-1.5 py-[3px] rounded-lg border text-[8.5px] lg:text-[10px] font-bold cursor-pointer w-full shadow-sm transition-colors ${
                       syn.tier >= syn.maxCount
@@ -2829,7 +2865,11 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             </div>
 
             {inspectedSynergy && (
-              <div className="pointer-events-auto rounded-lg bg-[#fffbf4]/96 border border-[#b9a282] p-1.5 space-y-1 shadow-xl">
+              <div
+                ref={synergyPopupRef}
+                data-mc-hud-block="1"
+                className="pointer-events-auto rounded-lg bg-[#fffbf4]/96 border border-[#b9a282] p-1.5 space-y-1 shadow-xl"
+              >
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-[8.5px] font-extrabold text-[#211b16] truncate">
                     {inspectedSynergy.name} ({inspectedSynergy.count}/{inspectedSynergy.maxCount})
@@ -2837,7 +2877,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   <button
                     type="button"
                     onClick={() => setInspectedSynergyId(null)}
-                    className="text-xs font-bold text-[#5a4e42] cursor-pointer leading-none"
+                    aria-label={language === 'en' ? 'Close synergy info' : 'Tutup info sinergi'}
+                    className="text-xs font-bold text-[#5a4e42] cursor-pointer leading-none px-0.5"
                   >
                     ×
                   </button>

@@ -861,6 +861,8 @@ export const CommanderVectorIcon: React.FC<{
   className?: string;
 }> = ({ commanderId, size = 40, className = '' }) => {
   const ink = '#1E1813';
+  const skin = '#FFE4CC';
+  const skinShade = '#F3C6A5';
   return (
     <svg
       width={size}
@@ -870,63 +872,178 @@ export const CommanderVectorIcon: React.FC<{
       fill="none"
       aria-hidden="true"
     >
-      <circle cx="24" cy="25.5" r="20.5" fill={ink} fillOpacity="0.22" />
+      {/* Subtle drop shadow */}
+      <circle cx="24" cy="25.5" r="20.5" fill={ink} fillOpacity="0.24" />
+
       {commanderId === 'brave' && (
         <g>
           <circle cx="24" cy="23.5" r="20.5" fill="#FEE2E2" stroke={ink} strokeWidth="2.2" />
-          <path d="M13 32.5L33 12.5" stroke="#991B1B" strokeWidth="3" strokeLinecap="round" />
-          <path d="M35 32.5L15 12.5" stroke="#DC2626" strokeWidth="3" strokeLinecap="round" />
+          {/* Attack tempo aura arcs */}
+          <path d="M7.5 18L15 13M32 10L39.5 6.5" stroke="#EF4444" strokeWidth="1.8" strokeLinecap="round" opacity="0.7" />
+          <path d="M10 34Q24 41 38 33" stroke="#F97316" strokeWidth="1.6" strokeLinecap="round" opacity="0.45" />
+
+          {/* Compact chibi armor torso */}
           <path
-            d="M17 19.5C17 14 20.2 10.5 24 10.5C27.8 10.5 31 14 31 19.5V26.5L24 33.5L17 26.5V19.5Z"
-            fill="#EF4444"
+            d="M12.5 39.5C13.5 32.5 17.5 30 23 30C28.5 30 32.5 32.5 33.5 39.5C30.5 41.8 26.8 43 23 43C19.2 43 15.5 41.8 12.5 39.5Z"
+            fill="#DC2626"
             stroke={ink}
-            strokeWidth="2.1"
+            strokeWidth="1.9"
             strokeLinejoin="round"
           />
-          <path d="M24 13.5L26.2 19L31 20L26.8 23.3L27.8 28.5L24 25.7L20.2 28.5L21.2 23.3L17 20L21.8 19L24 13.5Z" fill="#FEF08A" />
+          <path d="M19 31.5L23 35.5L27 31.5" stroke="#FACC15" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+
+          {/* Chibi head & spiky crimson hair */}
+          <path
+            d="M12 20L10.5 14L15.5 15L18 9.5L22.5 13L27.5 9L29.5 14.5L34.5 13L33.5 19.5"
+            fill="#EF4444"
+            stroke={ink}
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <ellipse cx="22.8" cy="22.8" rx="10.2" ry="9.2" fill={skin} stroke={ink} strokeWidth="2" />
+          {/* Warrior headband */}
+          <path d="M13 18.2Q23 15.2 32.6 18.2L32 20.6Q23 18 13.5 20.6Z" fill="#991B1B" stroke={ink} strokeWidth="1.4" />
+          <circle cx="23" cy="18.2" r="1.7" fill="#FDE047" stroke={ink} strokeWidth="1" />
+          {/* Fierce brows, intense eyes, bold grin */}
+          <path d="M17.2 21.2L21 22.7M28.4 21.2L24.6 22.7" stroke={ink} strokeWidth="1.7" strokeLinecap="round" />
+          <circle cx="19" cy="24" r="1.8" fill={ink} />
+          <circle cx="26.6" cy="24" r="1.8" fill={ink} />
+          <circle cx="18.4" cy="23.4" r="0.7" fill="#FEF08A" />
+          <circle cx="26" cy="23.4" r="0.7" fill="#FEF08A" />
+          <path d="M19.8 27.6Q23 29.6 26.2 27.4" stroke={ink} strokeWidth="1.6" strokeLinecap="round" />
+
+          {/* Small gleaming war blade */}
+          <g transform="translate(36.5 23) rotate(18)">
+            <path d="M-2.2 6L-2 -11L0 -15.5L2 -11L2.2 6Z" fill="#F8FAFC" stroke={ink} strokeWidth="1.6" strokeLinejoin="round" />
+            <path d="M0 -13.5V5" stroke="#CBD5E1" strokeWidth="1" />
+            <rect x="-4.5" y="5.5" width="9" height="2.6" rx="1" fill="#F59E0B" stroke={ink} strokeWidth="1.3" />
+            <rect x="-1.4" y="8" width="2.8" height="4.5" rx="1" fill="#7C2D12" stroke={ink} strokeWidth="1.2" />
+          </g>
         </g>
       )}
+
       {commanderId === 'lovely' && (
         <g>
           <circle cx="24" cy="23.5" r="20.5" fill="#FCE7F3" stroke={ink} strokeWidth="2.2" />
+          {/* Golden star & economy shimmer */}
+          <path d="M10.5 14L11.5 11.5L12.5 14L15 15L12.5 16L11.5 18.5L10.5 16L8 15Z" fill="#F59E0B" />
+          <circle cx="38" cy="14" r="1.4" fill="#F472B6" />
+
+          {/* Chibi royal rose cloak */}
           <path
-            d="M16 14.5L19.5 18.5L24 12.5L28.5 18.5L32 14.5L30.5 21.5H17.5L16 14.5Z"
-            fill="#FBBF24"
-            stroke={ink}
-            strokeWidth="1.7"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M24 36C24 36 14 29.7 14 23C14 19.8 16.5 17.5 19.4 17.5C21.3 17.5 23 18.5 24 20C25 18.5 26.7 17.5 28.6 17.5C31.5 17.5 34 19.8 34 23C34 29.7 24 36 24 36Z"
+            d="M13 39.5C14 32.8 18 30 23.5 30C29 30 33 32.8 34 39.5C31 41.8 27.3 43 23.5 43C19.7 43 16 41.8 13 39.5Z"
             fill="#EC4899"
             stroke={ink}
             strokeWidth="1.9"
             strokeLinejoin="round"
           />
-          <circle cx="20" cy="23" r="1.6" fill="#FCE7F3" />
+          <path d="M18.5 30.8Q23.5 34.5 28.5 30.8" fill="#FDE68A" stroke={ink} strokeWidth="1.4" />
+
+          {/* Back hair */}
+          <path d="M12.5 24C11.5 29.5 14.5 32.5 17 32L30 32C32.5 32.5 35.5 29.5 34.5 24Z" fill="#DB2777" stroke={ink} strokeWidth="1.7" />
+          {/* Chibi head */}
+          <ellipse cx="23.5" cy="22.8" rx="10" ry="9.1" fill={skin} stroke={ink} strokeWidth="2" />
+          {/* Front bangs */}
+          <path d="M13.5 21.5C14.5 15 19.5 13 23.5 13C27.5 13 32.5 15 33.5 21.5C30.5 18.5 27 17.5 23.5 19C20 17.5 16.5 18.5 13.5 21.5Z" fill="#F472B6" stroke={ink} strokeWidth="1.7" strokeLinejoin="round" />
+          {/* Golden Crown */}
+          <path d="M17.2 14L16.5 8.5L20.5 11.2L23.5 7L26.5 11.2L30.5 8.5L29.8 14Z" fill="#FBBF24" stroke={ink} strokeWidth="1.5" strokeLinejoin="round" />
+          <circle cx="23.5" cy="11.6" r="1.3" fill="#EC4899" />
+
+          {/* Warm cheerful eyes, blush, smile */}
+          <circle cx="19.5" cy="23.6" r="1.9" fill={ink} />
+          <circle cx="27.5" cy="23.6" r="1.9" fill={ink} />
+          <circle cx="18.9" cy="22.9" r="0.75" fill="#FFFFFF" />
+          <circle cx="26.9" cy="22.9" r="0.75" fill="#FFFFFF" />
+          <ellipse cx="16.7" cy="25.8" rx="1.6" ry="0.9" fill="#FB7185" opacity="0.75" />
+          <ellipse cx="30.3" cy="25.8" rx="1.6" ry="0.9" fill="#FB7185" opacity="0.75" />
+          <path d="M21 26.8Q23.5 29.2 26 26.8" stroke={ink} strokeWidth="1.6" strokeLinecap="round" />
+
+          {/* Gleaming gold coin */}
+          <circle cx="37" cy="34.5" r="5.5" fill="#FBBF24" stroke={ink} strokeWidth="1.7" />
+          <circle cx="37" cy="34.5" r="3.2" fill="#FEF08A" stroke="#B45309" strokeWidth="1" />
         </g>
       )}
+
       {commanderId === 'genius' && (
         <g>
           <circle cx="24" cy="23.5" r="20.5" fill="#EDE9FE" stroke={ink} strokeWidth="2.2" />
-          <ellipse cx="24" cy="23.5" rx="16" ry="6.5" transform="rotate(-28 24 23.5)" stroke="#8B5CF6" strokeWidth="1.8" />
-          <ellipse cx="24" cy="23.5" rx="16" ry="6.5" transform="rotate(28 24 23.5)" stroke="#6D28D9" strokeWidth="1.8" />
-          <polygon points="24,9.5 30,21.5 24,37.5 18,21.5" fill="#7C3AED" stroke={ink} strokeWidth="1.9" strokeLinejoin="round" />
-          <polygon points="24,13.5 27,21.5 24,30.5 21,21.5" fill="#DDD6FE" />
+          {/* Arcane rune ring segment */}
+          <ellipse cx="24" cy="24" rx="17" ry="6.5" transform="rotate(-24 24 24)" stroke="#8B5CF6" strokeWidth="1.3" strokeDasharray="3 2" opacity="0.65" />
+
+          {/* Scholar-mage cloak */}
+          <path
+            d="M12.5 39.5C13.5 32.5 17.5 29.8 23 29.8C28.5 29.8 32.5 32.5 33.5 39.5C30.5 41.8 26.8 43 23 43C19.2 43 15.5 41.8 12.5 39.5Z"
+            fill="#6D28D9"
+            stroke={ink}
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <path d="M16.5 30.2L19 35L23 32.5L27 35L29.5 30.2" fill="#DDD6FE" stroke={ink} strokeWidth="1.3" strokeLinejoin="round" />
+
+          {/* Chibi head */}
+          <ellipse cx="23" cy="22.5" rx="10" ry="9.2" fill={skin} stroke={ink} strokeWidth="2" />
+          {/* Sleek swept violet hair */}
+          <path d="M12.8 22C12.5 14.2 17.5 10.8 23.2 10.8C29 10.8 33.8 14.5 33 21.5C29.5 17 25 16.5 22.5 19.2C20 16.5 16 17.5 12.8 22Z" fill="#5B21B6" stroke={ink} strokeWidth="1.8" strokeLinejoin="round" />
+
+          {/* Arcane glasses & clever smirk */}
+          <rect x="15.2" y="21" width="6.5" height="5" rx="1.6" fill="#E0F2FE" fillOpacity="0.82" stroke={ink} strokeWidth="1.6" />
+          <rect x="24.2" y="21" width="6.5" height="5" rx="1.6" fill="#E0F2FE" fillOpacity="0.82" stroke={ink} strokeWidth="1.6" />
+          <path d="M21.7 23.3H24.2" stroke={ink} strokeWidth="1.5" />
+          <circle cx="18.6" cy="23.5" r="1.2" fill="#4C1D95" />
+          <circle cx="27.4" cy="23.5" r="1.2" fill="#4C1D95" />
+          <path d="M20.5 27.8Q23.8 29 26.2 27.2" stroke={ink} strokeWidth="1.5" strokeLinecap="round" />
+
+          {/* Floating faceted mana crystal */}
+          <polygon points="38.5,18 42.8,25 38.5,33 34.2,25" fill="#7C3AED" stroke={ink} strokeWidth="1.6" strokeLinejoin="round" />
+          <polygon points="38.5,18 42.8,25 38.5,25.5" fill="#BAE6FD" />
+          <polygon points="38.5,25.5 34.2,25 38.5,33" fill="#C4B5FD" />
         </g>
       )}
+
       {commanderId === 'hardy' && (
         <g>
           <circle cx="24" cy="23.5" r="20.5" fill="#CCFBF1" stroke={ink} strokeWidth="2.2" />
+          {/* Protective barrier ring */}
+          <path d="M8.5 30A18 18 0 0 1 39.5 30" stroke="#14B8A6" strokeWidth="1.5" strokeDasharray="3 2" opacity="0.7" />
+
+          {/* Heavy armored pauldrons */}
           <path
-            d="M24 9.5L35 14V23C35 30.3 30.2 35.3 24 37.7C17.8 35.3 13 30.3 13 23V14L24 9.5Z"
-            fill="#14B8A6"
+            d="M11 39.5C12 31.8 16.5 29.5 22.5 29.5C28.5 29.5 32.5 31.8 33.5 39.5C30.5 41.8 26.5 43 22.5 43C18.5 43 14.5 41.8 11 39.5Z"
+            fill="#0F766E"
             stroke={ink}
-            strokeWidth="2.1"
+            strokeWidth="1.9"
             strokeLinejoin="round"
           />
-          <path d="M24 13.5V33.5M16.5 22H31.5" stroke="#F0FDFA" strokeWidth="2.6" strokeLinecap="round" />
-          <circle cx="24" cy="22" r="3.2" fill="#FDE68A" stroke={ink} strokeWidth="1.5" />
+          <rect x="11.5" y="31.5" width="5.5" height="5" rx="2" fill="#94A3B8" stroke={ink} strokeWidth="1.5" />
+
+          {/* Chibi head & crested knight bastion helm */}
+          <ellipse cx="22.5" cy="23" rx="9.8" ry="8.8" fill={skinShade} stroke={ink} strokeWidth="2" />
+          <path
+            d="M12.2 21.5C12.5 14 17 10.5 22.5 10.5C28 10.5 32.5 14 32.8 21.5L29.5 19.2H15.5Z"
+            fill="#64748B"
+            stroke={ink}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path d="M20.5 10.8L22.5 6.8L24.5 10.8V18.5H20.5Z" fill="#14B8A6" stroke={ink} strokeWidth="1.5" strokeLinejoin="round" />
+
+          {/* Calm steadfast brows, steady eyes, resolute mouth */}
+          <path d="M16.8 21.2H20.8M24.2 21.2H28.2" stroke={ink} strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="18.8" cy="23.5" r="1.6" fill={ink} />
+          <circle cx="26.2" cy="23.5" r="1.6" fill={ink} />
+          <circle cx="18.3" cy="23" r="0.6" fill="#FFFFFF" />
+          <circle cx="25.7" cy="23" r="0.6" fill="#FFFFFF" />
+          <path d="M19.8 27.2H25.2" stroke={ink} strokeWidth="1.6" strokeLinecap="round" />
+
+          {/* Tower Shield with vitality crest */}
+          <path
+            d="M36 21.5L42.5 24V31.5C42.5 36.2 39.6 39.4 36 41C32.4 39.4 29.5 36.2 29.5 31.5V24L36 21.5Z"
+            fill="#14B8A6"
+            stroke={ink}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path d="M36 24.5V37M32.2 30H39.8" stroke="#F0FDFA" strokeWidth="2.1" strokeLinecap="round" />
         </g>
       )}
     </svg>
