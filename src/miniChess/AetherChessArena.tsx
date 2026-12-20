@@ -954,10 +954,44 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   };
 
   // Drag-and-drop helpers
+  const moveTowerToBoard = useCallback(
+    (towerId: string, row: number, col: number) => {
+      if (phaseRef.current !== 'PREP') return;
+      if (!isPlayerZoneRow(row) || !Number.isInteger(col) || col < 0 || col >= BOARD_SIZE) {
+        showNotice(mc.towerEmptyTileOnly);
+        return;
+      }
+      if (ownedUnitsRef.current.some((u) => u.location === 'board' && u.row === row && u.col === col)) {
+        showNotice(mc.towerEmptyTileOnly);
+        return;
+      }
+      if (summonedTowersRef.current.some((tw) => tw.id !== towerId && tw.row === row && tw.col === col)) {
+        showNotice(mc.towerEmptyTileOnly);
+        return;
+      }
+      if (placedTowersRef.current.some((t) => t.tower.id !== towerId && t.row === row && t.col === col)) {
+        showNotice(mc.towerEmptyTileOnly);
+        return;
+      }
+      const next = summonedTowersRef.current.map((tw) =>
+        tw.id === towerId ? { ...tw, row, col } : tw
+      );
+      summonedTowersRef.current = next;
+      setSummonedTowers(next);
+      playMiniChessSfx('place', soundEnabledRef.current);
+      setSelectedUid(null);
+    },
+    [mc.towerEmptyTileOnly, showNotice]
+  );
+
   const moveOrSwapUnitToBench = useCallback(
     (unitUid: string, benchIdx: number) => {
       const curPhase = phaseRef.current;
       if (curPhase !== 'PREP' && curPhase !== 'BATTLE') return;
+      if (summonedTowersRef.current.some((tw) => tw.id === unitUid)) {
+        showNotice(mc.towerEmptyTileOnly);
+        return;
+      }
       const currentOwned = ownedUnitsRef.current;
       const dragged = currentOwned.find((u) => u.uid === unitUid);
       if (!dragged) return;
@@ -1004,12 +1038,16 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       playMiniChessSfx('place', soundEnabledRef.current);
       setSelectedUid(dragged.uid);
     },
-    [mc.noticeBenchFullShort, showNotice]
+    [mc.noticeBenchFullShort, mc.towerEmptyTileOnly, showNotice]
   );
 
   const moveOrSwapUnitToBoard = useCallback(
     (unitUid: string, row: number, col: number) => {
       if (phaseRef.current !== 'PREP') return;
+      if (summonedTowersRef.current.some((tw) => tw.id === unitUid)) {
+        moveTowerToBoard(unitUid, row, col);
+        return;
+      }
       if (!isPlayerZoneRow(row) || !Number.isInteger(col) || col < 0 || col >= BOARD_SIZE) {
         showNotice(mc.noticePlayerZoneOnly);
         return;
@@ -1065,29 +1103,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       playMiniChessSfx('place', soundEnabledRef.current);
       setSelectedUid(dragged.uid);
     },
-    [language, mc.noticeBoardFull, mc.noticePlayerZoneOnly, mc.towerEmptyTileOnly, showNotice]
-  );
-
-  const moveTowerToBoard = useCallback(
-    (towerId: string, row: number, col: number) => {
-      if (phaseRef.current !== 'PREP') return;
-      if (!isPlayerZoneRow(row) || !Number.isInteger(col) || col < 0 || col >= BOARD_SIZE) {
-        showNotice(mc.towerEmptyTileOnly);
-        return;
-      }
-      if (ownedUnitsRef.current.some((u) => u.location === 'board' && u.row === row && u.col === col)) {
-        showNotice(mc.towerEmptyTileOnly);
-        return;
-      }
-      const next = summonedTowersRef.current.map((tw) =>
-        tw.id === towerId ? { ...tw, row, col } : tw
-      );
-      summonedTowersRef.current = next;
-      setSummonedTowers(next);
-      playMiniChessSfx('place', soundEnabledRef.current);
-      setSelectedUid(null);
-    },
-    [mc.towerEmptyTileOnly, showNotice]
+    [language, mc.noticeBoardFull, mc.noticePlayerZoneOnly, mc.towerEmptyTileOnly, moveTowerToBoard, showNotice]
   );
 
   const handle3DTileClick = useCallback(
@@ -1123,7 +1139,11 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         placedTowersRef.current.some((t) => t.row === row && t.col === col) ||
         summonedTowersRef.current.some((tw) => tw.row === row && tw.col === col);
       if (towerOcc) {
-        showNotice(mc.towerEmptyTileOnly);
+        if (curSelected) {
+          showNotice(mc.towerEmptyTileOnly);
+        } else {
+          setSelectedUid(null);
+        }
         return;
       }
       if (curSelected) {
@@ -2248,7 +2268,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
                           {/* Prep Player Tower */}
                           {prepTower && (
-                            <div className="relative w-full h-full flex flex-col items-center justify-between py-0.5 bg-amber-100/50">
+                            <div className="relative w-full h-full flex flex-col items-center justify-between py-0.5 bg-amber-100/50 pointer-events-none">
                               <span className="absolute top-[1px] left-[2px] text-[6px] lg:text-[8px] font-black text-amber-800">TWR</span>
                               <SpecialUnitVector kind="archer_tower" team="player" size={28} className="mt-0.5 w-5 h-5 lg:w-9 lg:h-9" />
                               <div className="flex items-center gap-0.5">
@@ -3301,26 +3321,36 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         </div>
       </div>
 
-      {/* Drag Ghost (covers both DOM drags and 3D board-to-bench drags) */}
+      {/* Drag Ghost (covers both DOM drags and 3D board drags) */}
       {(dragState?.active || board3DDrag) && (() => {
-        if (dragState?.active && dragState.kind === 'tower') {
-          const tw = summonedTowers.find((t) => t.id === dragState.unitUid);
-          if (!tw) return null;
-          return (
-            <div
-              aria-hidden="true"
-              className="fixed z-[95] pointer-events-none -translate-x-1/2 -translate-y-1/2 painted-card rounded-xl px-2 py-1 flex flex-col items-center"
-              style={{ left: dragState.currentX, top: dragState.currentY }}
-            >
-              <SpecialUnitVector kind="archer_tower" team="player" size={36} />
-              <span className="text-[9.5px] font-black">{mc.towerShortLabel}</span>
-            </div>
-          );
-        }
         const activeUid = dragState?.active ? dragState.unitUid : board3DDrag?.unitUid;
         const posX = dragState?.active ? dragState.currentX : board3DDrag?.clientX ?? 0;
         const posY = dragState?.active ? dragState.currentY : board3DDrag?.clientY ?? 0;
         if (!activeUid) return null;
+
+        const isTower =
+          (dragState?.active && dragState.kind === 'tower') ||
+          summonedTowers.some((t) => t.id === activeUid);
+
+        if (isTower) {
+          const tw = summonedTowers.find((t) => t.id === activeUid);
+          return (
+            <div
+              aria-hidden="true"
+              className="fixed z-[95] pointer-events-none -translate-x-1/2 -translate-y-1/2 painted-card rounded-xl px-2 py-1 flex flex-col items-center border border-amber-500/80 shadow-2xl ring-2 ring-amber-400"
+              style={{ left: posX, top: posY }}
+            >
+              <SpecialUnitVector
+                kind="archer_tower"
+                team="player"
+                factionId={tw?.faction}
+                size={36}
+              />
+              <span className="text-[9.5px] font-black text-amber-950">{mc.towerShortLabel}</span>
+            </div>
+          );
+        }
+
         const unit = ownedUnits.find((u) => u.uid === activeUid);
         if (!unit) return null;
         const hoveringBench = Boolean(

@@ -539,7 +539,12 @@ const ChessBoard3DInner: React.FC<
             specialKind?: string;
             isSummonedMinion?: boolean;
           };
-          if (ud?.uid && ud.team === 'player' && !ud.specialKind && !ud.isSummonedMinion) {
+          if (
+            ud?.uid &&
+            ud.team === 'player' &&
+            (!ud.specialKind || ud.specialKind === 'archer_tower') &&
+            !ud.isSummonedMinion
+          ) {
             const spec = syncUnitsRef.current.find((u) => u.uid === ud.uid);
             if (spec?.isSummonedMinion) {
               obj = obj.parent;
@@ -623,6 +628,7 @@ const ChessBoard3DInner: React.FC<
       startCell: { row: number; col: number };
       dragUnitUid: string | null;
       moved: boolean;
+      lastHoverCell: { row: number; col: number } | null;
     } | null = null;
 
     const clearPointerDrag = (pointerId?: number) => {
@@ -664,6 +670,7 @@ const ChessBoard3DInner: React.FC<
         startCell: cell,
         dragUnitUid: draggableUid,
         moved: false,
+        lastHoverCell: cell,
       };
       updateHoverIndicator(cell, draggableUid);
     };
@@ -701,6 +708,9 @@ const ChessBoard3DInner: React.FC<
           }
         }
         const cell = getCellAtEvent(e);
+        if (cell && isPlayerZoneRow(cell.row)) {
+          activeDrag.lastHoverCell = cell;
+        }
         updateHoverIndicator(cell, activeDrag.moved ? activeDrag.dragUnitUid : null);
         return;
       }
@@ -724,7 +734,11 @@ const ChessBoard3DInner: React.FC<
           hoverRing.visible = false;
           return;
         }
-        const cell = getCellAtEvent(e);
+        const cell =
+          getCellAtEvent(e) ??
+          (drag.lastHoverCell && isPlayerZoneRow(drag.lastHoverCell.row)
+            ? drag.lastHoverCell
+            : null);
         if (cell) {
           const changedTile =
             cell.row !== drag.startCell.row || cell.col !== drag.startCell.col;

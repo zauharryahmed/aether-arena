@@ -632,15 +632,25 @@ export function getTowerPositions(
       continue;
     }
 
-    let placed = false;
-    for (let r = maxRow; r >= minRow && !placed; r--) {
-      for (let c = BOARD_SIZE - 1; c >= 0 && !placed; c--) {
+    let bestCell: { row: number; col: number; dist: number } | null = null;
+    for (let r = minRow; r <= maxRow; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
         if (!occupied.has(`${r},${c}`)) {
-          occupied.add(`${r},${c}`);
-          result.push({ tower: tw, row: r, col: c });
-          placed = true;
+          const dist = Math.hypot(r - desiredRow, c - desiredCol);
+          if (
+            !bestCell ||
+            dist < bestCell.dist ||
+            (Math.abs(dist - bestCell.dist) < 0.001 &&
+              (r > bestCell.row || (r === bestCell.row && c > bestCell.col)))
+          ) {
+            bestCell = { row: r, col: c, dist };
+          }
         }
       }
+    }
+    if (bestCell) {
+      occupied.add(`${bestCell.row},${bestCell.col}`);
+      result.push({ tower: tw, row: bestCell.row, col: bestCell.col });
     }
   }
   return result;

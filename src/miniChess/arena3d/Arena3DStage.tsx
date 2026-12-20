@@ -99,8 +99,14 @@ const Arena3DStage: React.FC<Arena3DStageProps> = ({
   }, [placedTowers]);
 
   const getDraggableUnitAtTile = useCallback(
-    (row: number, col: number) => boardUnitByCell.get(`${row},${col}`) ?? null,
-    [boardUnitByCell]
+    (row: number, col: number) => {
+      const hero = boardUnitByCell.get(`${row},${col}`);
+      if (hero) return hero;
+      const twr = placedTowers.find((pt) => pt.row === row && pt.col === col);
+      if (twr) return twr.tower.id;
+      return null;
+    },
+    [boardUnitByCell, placedTowers]
   );
 
   const getTileDropState = useCallback(
@@ -111,6 +117,20 @@ const Arena3DStage: React.FC<Arena3DStageProps> = ({
       const key = `${row},${col}`;
       const activeUid = draggingUid ?? selectedUid;
       if (!activeUid) return 'none';
+
+      const isTower = placedTowers.some((pt) => pt.tower.id === activeUid);
+      if (isTower) {
+        if (boardUnitByCell.has(key)) return 'invalid';
+        const otherTower = placedTowers.find(
+          (pt) => pt.tower.id !== activeUid && pt.row === row && pt.col === col
+        );
+        if (otherTower) return 'invalid';
+        const currentTower = placedTowers.find(
+          (pt) => pt.tower.id === activeUid && pt.row === row && pt.col === col
+        );
+        if (currentTower) return 'none';
+        return 'valid';
+      }
 
       const occUid = boardUnitByCell.get(key);
       if (occUid) {
@@ -126,7 +146,16 @@ const Arena3DStage: React.FC<Arena3DStageProps> = ({
       }
       return 'valid';
     },
-    [phase, selectedUid, boardUnitByCell, towerCellSet, isSelectedFromBench, boardCount, deployCap]
+    [
+      phase,
+      selectedUid,
+      boardUnitByCell,
+      towerCellSet,
+      placedTowers,
+      isSelectedFromBench,
+      boardCount,
+      deployCap,
+    ]
   );
 
   return (
