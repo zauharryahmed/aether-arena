@@ -1892,7 +1892,13 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       }`}
     >
       {/* Layer 0: Full-Bleed Arena Stage (3D edge-to-edge / 2.5D centered fallback) */}
-      <div className="absolute inset-0 z-0 flex items-center justify-center overflow-hidden">
+      <div
+        className={`absolute inset-0 z-0 flex items-center justify-center overflow-hidden ${
+          !use3DView
+            ? 'pt-[42px] sm:pt-[48px] [@media(max-height:500px)]:pt-[34px] pb-[34px] sm:pb-1.5 [@media(max-height:500px)]:pb-1 px-1'
+            : ''
+        }`}
+      >
         {use3DView && (
           <div
             aria-hidden="true"
@@ -1901,6 +1907,108 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         )}
 
         {(() => {
+                    const renderBenchBar = (attachedTo2DBoard: boolean) => (
+                      <div
+                        data-mc-drop-bench-bar="1"
+                        className={`pointer-events-auto grid grid-cols-6 gap-0.5 sm:gap-1 rounded-xl border p-0.5 sm:p-1 transition-colors ${
+                          attachedTo2DBoard
+                            ? 'w-full shadow-md'
+                            : 'w-[min(94vw,430px)] [@media(max-height:500px)]:w-[min(46vw,290px)] sm:w-[min(43vw,330px)] md:w-[min(46vw,395px)] lg:w-[min(48vw,520px)] border-t-2 border-t-[#e6c48c]/85 shadow-xl'
+                        } ${
+                          board3DDrag?.benchIndex !== null && board3DDrag !== null
+                            ? 'bg-emerald-950/90 border-emerald-400 ring-2 ring-emerald-400/75'
+                            : attachedTo2DBoard
+                              ? 'bg-[#1a1510]/88 border-[#c8a97e]/60'
+                              : 'bg-[#1a1510]/86 border-[#c8a97e]/55'
+                        }`}
+                      >
+                        {Array.from({ length: BENCH_CAPACITY }).map((_, bIdx) => {
+                          const unit = benchUnits.find((u) => u.benchIndex === bIdx) ?? null;
+                          const isSelected = Boolean(unit && unit.uid === selectedUid);
+                          const isMergedPop = Boolean(unit && mergedHighlightUids.includes(unit.uid));
+                          const isDragSource = Boolean(
+                            dragState?.active && dragState.kind === 'hero' && unit?.uid === dragState.unitUid
+                          );
+                          const isBenchHover = Boolean(
+                            (dragState?.active &&
+                              dragState.kind === 'hero' &&
+                              dragState.hoverTarget?.kind === 'bench' &&
+                              dragState.hoverTarget.index === bIdx) ||
+                              (board3DDrag && board3DDrag.benchIndex === bIdx)
+                          );
+                          const canAcceptSelectedBoardHero = Boolean(
+                            phase === 'PREP' && !unit && selectedUnit && selectedUnit.location === 'board'
+                          );
+                          const def = unit ? HERO_BY_ID[unit.heroId] : null;
+                          return (
+                            <button
+                              key={bIdx}
+                              type="button"
+                              disabled={!canInteractBenchAndShop}
+                              data-mc-drop-bench="1"
+                              data-bench-index={bIdx}
+                              style={canInteractBenchAndShop ? { touchAction: 'none' } : undefined}
+                              onPointerDown={(e) => {
+                                if (canInteractBenchAndShop && unit) {
+                                  handleUnitPointerDown(e, unit.uid, 'hero');
+                                }
+                              }}
+                              onClick={() => {
+                                if (!canInteractBenchAndShop || suppressClickRef.current) return;
+                                if (unit) {
+                                  if (dismissedUidOnPointerDownRef.current === unit.uid) {
+                                    dismissedUidOnPointerDownRef.current = null;
+                                    setSelectedUid(null);
+                                    return;
+                                  }
+                                  dismissedUidOnPointerDownRef.current = null;
+                                  setSelectedUid((p) => (p === unit.uid ? null : unit.uid));
+                                  playMiniChessSfx('place', isSoundEnabled);
+                                } else if (
+                                  phase === 'PREP' &&
+                                  selectedUnit &&
+                                  selectedUnit.location === 'board'
+                                ) {
+                                  dismissedUidOnPointerDownRef.current = null;
+                                  moveOrSwapUnitToBench(selectedUnit.uid, bIdx);
+                                } else {
+                                  dismissedUidOnPointerDownRef.current = null;
+                                  setSelectedUid(null);
+                                }
+                              }}
+                              className={`min-h-[34px] sm:min-h-[38px] lg:min-h-[44px] rounded-lg border p-0.5 flex flex-col items-center justify-center transition-all cursor-pointer disabled:opacity-55 ${
+                                isBenchHover
+                                  ? 'bg-emerald-900/95 border-amber-300 ring-2 ring-amber-400'
+                                  : isSelected
+                                    ? 'bg-emerald-950/95 border-emerald-400 ring-1 ring-emerald-300'
+                                    : canAcceptSelectedBoardHero
+                                      ? 'bg-emerald-950/55 border-dashed border-emerald-400/80 text-emerald-200 hover:bg-emerald-900/70'
+                                      : unit
+                                        ? 'bg-[#2c231a]/92 border-[#c8a97e]/75 text-[#f7f0e2]'
+                                        : 'bg-black/28 border-dashed border-[#c8a97e]/35 text-[#bfa989]'
+                              } ${isDragSource ? 'opacity-35' : ''} ${isMergedPop ? 'ssm-mc-merge-pop' : ''}`}
+                            >
+                              {unit && def ? (
+                                <>
+                                  <span className="text-[6.5px] lg:text-[8px] font-black text-amber-300 leading-none">
+                                    {renderStarsText(unit.star)}
+                                  </span>
+                                  <MiniChessHeroVector heroId={unit.heroId} team="player" size={22} className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+                                  <span className="text-[6px] lg:text-[7.5px] font-extrabold text-[#f7f0e2] truncate max-w-full leading-none">
+                                    {def.name}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-[8.5px] font-bold opacity-65">
+                                  {canAcceptSelectedBoardHero ? '↓' : bIdx + 1}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+
                     const board2DFallback = (
                       <div className="relative z-10 grid grid-cols-6 gap-0.5 sm:gap-1">
                     {Array.from({ length: BOARD_SIZE * BOARD_SIZE }).map((_, idx) => {
@@ -2267,7 +2375,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
                     if (use3DView) {
                       const centeredFallback = (
-                        <div className={`relative w-full max-w-[min(92vw,420px)] landscape:max-w-[min(64vw,calc(100dvh-7.4rem),520px)] lg:max-w-[min(62vw,calc(100dvh-8.4rem),560px)] mx-auto border-[3px] rounded-2xl p-1.5 shadow-2xl ${arenaTheme.boardFrameClass}`}>
+                        <div className={`relative w-full max-w-[min(97vw,calc((100dvh-7.4rem)*0.84),460px)] [@media(max-height:500px)]:max-w-[min(52vw,calc((100dvh-3.6rem)*0.84),330px)] sm:max-w-[min(54vw,calc((100dvh-5.2rem)*0.84),460px)] md:max-w-[min(56vw,calc((100dvh-5.2rem)*0.84),520px)] lg:max-w-[min(58vw,calc((100dvh-5.2rem)*0.84),600px)] mx-auto border-[3px] rounded-2xl p-1 sm:p-1.5 shadow-2xl ${arenaTheme.boardFrameClass}`}>
                           {board2DFallback}
                         </div>
                       );
@@ -2302,12 +2410,17 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                               onContextLost={handle3DContextLost}
                             />
                           </Suspense>
+
+                          {/* Board-Attached 6-Slot Bench Dock (3D mode) */}
+                          <div className="pointer-events-none absolute inset-x-0 bottom-[44px] sm:bottom-1.5 [@media(max-height:500px)]:bottom-1 z-20 flex justify-center px-1">
+                            {renderBenchBar(false)}
+                          </div>
                         </div>
                       );
                     }
 
                     return (
-                      <div className={`relative z-10 w-full max-w-[min(92vw,420px)] landscape:max-w-[min(64vw,calc(100dvh-7.4rem),520px)] lg:max-w-[min(62vw,calc(100dvh-8.4rem),560px)] mx-auto border-[3px] rounded-2xl p-1.5 shadow-2xl transition-all duration-500 ${arenaTheme.boardFrameClass}`}>
+                      <div className={`relative z-10 w-full max-w-[min(97vw,calc((100dvh-7.4rem)*0.84),460px)] [@media(max-height:500px)]:max-w-[min(52vw,calc((100dvh-3.6rem)*0.84),330px)] sm:max-w-[min(54vw,calc((100dvh-5.2rem)*0.84),460px)] md:max-w-[min(56vw,calc((100dvh-5.2rem)*0.84),520px)] lg:max-w-[min(58vw,calc((100dvh-5.2rem)*0.84),600px)] mx-auto border-[3px] rounded-2xl p-1 sm:p-1.5 shadow-2xl transition-all duration-500 ${arenaTheme.boardFrameClass}`}>
                         <div
                           aria-hidden="true"
                           className="pointer-events-none absolute inset-0 rounded-xl overflow-hidden z-0"
@@ -2316,6 +2429,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                           <div className={`absolute -bottom-6 -right-6 w-36 h-36 rounded-full blur-2xl ${arenaTheme.bottomGlowClass}`} />
                         </div>
                         {board2DFallback}
+                        <div className="relative z-10 mt-1 pt-1 border-t-2 border-[#c8a97e]/75">
+                          {renderBenchBar(true)}
+                        </div>
                       </div>
                     );
                   })()}
@@ -2352,12 +2468,12 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       )}
 
       {/* Layer 20: Full-Bleed Floating HUD Overlay (pointer-events-none root so 3D board raycasts pass through) */}
-      <div className="pointer-events-none fixed inset-0 z-20 safe-pad-arena flex flex-col justify-between gap-1">
+      <div className="pointer-events-none fixed inset-0 z-20 safe-pad-arena flex flex-col justify-between gap-0.5">
         {/* Top Slim Floating Bar */}
-        <div className="flex flex-col items-center gap-1 shrink-0">
+        <div className="flex flex-col items-center gap-0.5 shrink-0">
           <div
             data-mc-hud-block="1"
-            className="pointer-events-auto w-full flex flex-wrap sm:flex-nowrap items-center justify-between gap-1 sm:gap-1.5 rounded-xl bg-[#1a1510]/82 border border-[#c8a97e]/45 px-1.5 sm:px-2 py-1 text-[#f7f0e2] shadow-lg"
+            className="pointer-events-auto w-full flex flex-wrap sm:flex-nowrap items-center justify-between gap-1 rounded-xl bg-[#1a1510]/82 border border-[#c8a97e]/45 px-1.5 py-0.5 text-[#f7f0e2] shadow-lg"
           >
             <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
               <button
@@ -2537,7 +2653,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
           </div>
 
           {/* Floating Compact Matchup / Notice Pill */}
-          <div className="pointer-events-none max-w-[92vw] inline-flex items-center gap-2 rounded-full bg-[#1a1510]/76 border border-[#c8a97e]/35 px-3 py-[2px] text-[10px] lg:text-[11px] font-semibold text-[#f3e8d5] shadow-md">
+          <div className="pointer-events-none max-w-[92vw] inline-flex items-center gap-2 rounded-full bg-[#1a1510]/76 border border-[#c8a97e]/35 px-2.5 py-[1px] text-[9.5px] lg:text-[10.5px] font-semibold text-[#f3e8d5] shadow-md">
             {phase === 'BATTLE' || phase === 'ROUND_RESULT' ? (
               <span className="inline-flex items-center gap-1 font-extrabold text-emerald-300 truncate">
                 <SwordVectorIcon className="w-3 h-3 shrink-0" />
@@ -2580,9 +2696,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         </div>
 
         {/* Middle Floating Side Rails (empty center keeps 100% raycast access to 3D board) */}
-        <div className="flex-1 min-h-0 flex items-start justify-between gap-2 overflow-hidden">
+        <div className="flex-1 min-h-0 flex items-start justify-between gap-1 overflow-hidden">
           {/* Left Floating Rail: Commander micro-chip, active buffs & Synergies */}
-          <div className="w-[116px] sm:w-[138px] lg:w-[162px] flex flex-col gap-1 max-h-full overflow-hidden">
+          <div className="w-[102px] sm:w-[122px] lg:w-[144px] flex flex-col gap-1 max-h-full overflow-hidden">
             {/* Active Commander micro-chip */}
             <div
               className={`pointer-events-auto rounded-lg border px-1.5 py-1 flex items-center gap-1.5 shadow-md ${
@@ -2785,7 +2901,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
           {/* Right Floating Rail: Thin 4-Player HP Column + Right-Edge Selected Hero Inspector */}
           <div className="pointer-events-none h-full min-h-0 flex flex-col items-end gap-1 shrink-0">
-            <div className="pointer-events-none shrink-0 w-[92px] sm:w-[110px] lg:w-[126px] flex flex-col gap-1">
+            <div className="pointer-events-none shrink-0 w-[82px] sm:w-[98px] lg:w-[116px] flex flex-col gap-0.5 sm:gap-1">
               {participants.map((p) => {
                 const isOpp = !p.isPlayer && nextOpponentBot?.id === p.id && !p.eliminated;
                 const hpPct = Math.max(0, Math.min(100, Math.round((p.hp / p.maxHp) * 100)));
@@ -2848,7 +2964,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   <div
                     ref={heroInspectorRef}
                     data-mc-hud-block="1"
-                    className="pointer-events-auto min-h-0 max-h-[44dvh] overflow-y-auto w-[142px] sm:w-[158px] lg:w-[176px] rounded-xl bg-[#1b1611]/92 border border-[#c8a97e]/70 p-1.5 text-[#f7f0e2] shadow-2xl space-y-1"
+                    className="pointer-events-auto min-h-0 max-h-[42dvh] overflow-y-auto w-[132px] sm:w-[146px] lg:w-[164px] rounded-xl bg-[#1b1611]/92 border border-[#c8a97e]/70 p-1.5 text-[#f7f0e2] shadow-2xl space-y-1"
                   >
                     <div className="flex items-start justify-between gap-1">
                       <div className="flex items-center gap-1 min-w-0">
@@ -2937,346 +3053,210 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               })()}
           </div>
         </div>
+      </div>
 
-        {/* Bottom Unified Dock: Bench (6 slots) + Collapsible Shop merged onto bottom-most row */}
-        <div className="pointer-events-none shrink-0 pt-1 border-t border-[#c8a97e]/45">
-          <div className="flex flex-row items-end justify-between gap-1 sm:gap-1.5">
-            {/* Symmetric left spacer keeps 6-slot bench centered on sm+/short-landscape */}
-            <div className="hidden sm:block sm:flex-1 sm:min-w-0 [@media(max-height:500px)]:block [@media(max-height:500px)]:flex-1 [@media(max-height:500px)]:min-w-0" />
+      {/* Standalone Bottom-Right Collapsible Shop & Sell Container (separate from board+bench) */}
+      <div className="pointer-events-none fixed bottom-1.5 right-1.5 sm:bottom-2 sm:right-2 [@media(max-height:500px)]:bottom-1 [@media(max-height:500px)]:right-1 z-[26] flex flex-col items-end gap-1">
+        {isDraggingBenchHero && (
+          <div
+            data-mc-drop-sell="1"
+            className={`pointer-events-auto px-3 py-1.5 rounded-xl border font-black text-[11px] uppercase tracking-wider shadow-2xl transition-all flex items-center gap-1.5 ${
+              dragState?.hoverTarget?.kind === 'sell'
+                ? 'bg-rose-600 border-white text-white scale-105 ring-2 ring-rose-300'
+                : 'bg-rose-950/92 border-rose-400 text-rose-100 animate-pulse'
+            }`}
+          >
+            <Trash2 className="w-3.5 h-3.5 text-rose-300" />
+            <span>{language === 'en' ? 'Sell' : 'Jual'}</span>
+          </div>
+        )}
 
-            {/* Floating 6-Slot Bench */}
-            <div
-              data-mc-drop-bench-bar="1"
-              className={`pointer-events-auto flex-1 min-w-0 sm:flex-none [@media(max-height:500px)]:flex-none [@media(max-height:500px)]:w-[216px] sm:w-[244px] md:w-[296px] lg:w-[376px] shrink-0 grid grid-cols-6 gap-0.5 sm:gap-1 rounded-xl border p-0.5 sm:p-1 shadow-xl transition-colors ${
-                board3DDrag?.benchIndex !== null && board3DDrag !== null
-                  ? 'bg-emerald-950/88 border-emerald-400 ring-2 ring-emerald-400/75'
-                  : 'bg-[#1a1510]/82 border-[#c8a97e]/50'
-              }`}
-            >
-              {Array.from({ length: BENCH_CAPACITY }).map((_, bIdx) => {
-                const unit = benchUnits.find((u) => u.benchIndex === bIdx) ?? null;
-                const isSelected = Boolean(unit && unit.uid === selectedUid);
-                const isMergedPop = Boolean(unit && mergedHighlightUids.includes(unit.uid));
-                const isDragSource = Boolean(
-                  dragState?.active && dragState.kind === 'hero' && unit?.uid === dragState.unitUid
-                );
-                const isBenchHover = Boolean(
-                  (dragState?.active &&
-                    dragState.kind === 'hero' &&
-                    dragState.hoverTarget?.kind === 'bench' &&
-                    dragState.hoverTarget.index === bIdx) ||
-                    (board3DDrag && board3DDrag.benchIndex === bIdx)
-                );
-                const canAcceptSelectedBoardHero = Boolean(
-                  phase === 'PREP' && !unit && selectedUnit && selectedUnit.location === 'board'
-                );
-                const def = unit ? HERO_BY_ID[unit.heroId] : null;
-                return (
-                  <button
-                    key={bIdx}
-                    type="button"
-                    disabled={!canInteractBenchAndShop}
-                    data-mc-drop-bench="1"
-                    data-bench-index={bIdx}
-                    style={canInteractBenchAndShop ? { touchAction: 'none' } : undefined}
-                    onPointerDown={(e) => {
-                      if (canInteractBenchAndShop && unit) {
-                        handleUnitPointerDown(e, unit.uid, 'hero');
-                      }
-                    }}
-                    onClick={() => {
-                      if (!canInteractBenchAndShop || suppressClickRef.current) return;
-                      if (unit) {
-                        if (dismissedUidOnPointerDownRef.current === unit.uid) {
-                          dismissedUidOnPointerDownRef.current = null;
-                          setSelectedUid(null);
-                          return;
-                        }
-                        dismissedUidOnPointerDownRef.current = null;
-                        setSelectedUid((p) => (p === unit.uid ? null : unit.uid));
-                        playMiniChessSfx('place', isSoundEnabled);
-                      } else if (
-                        phase === 'PREP' &&
-                        selectedUnit &&
-                        selectedUnit.location === 'board'
-                      ) {
-                        dismissedUidOnPointerDownRef.current = null;
-                        moveOrSwapUnitToBench(selectedUnit.uid, bIdx);
-                      } else {
-                        dismissedUidOnPointerDownRef.current = null;
-                        setSelectedUid(null);
-                      }
-                    }}
-                    className={`min-h-[38px] lg:min-h-[46px] rounded-lg border p-0.5 flex flex-col items-center justify-center transition-all cursor-pointer disabled:opacity-55 ${
-                      isBenchHover
-                        ? 'bg-emerald-900/95 border-amber-300 ring-2 ring-amber-400'
-                        : isSelected
-                          ? 'bg-emerald-950/95 border-emerald-400 ring-1 ring-emerald-300'
-                          : canAcceptSelectedBoardHero
-                            ? 'bg-emerald-950/55 border-dashed border-emerald-400/80 text-emerald-200 hover:bg-emerald-900/70'
-                            : unit
-                              ? 'bg-[#2c231a]/92 border-[#c8a97e]/75 text-[#f7f0e2]'
-                              : 'bg-black/28 border-dashed border-[#c8a97e]/35 text-[#bfa989]'
-                    } ${isDragSource ? 'opacity-35' : ''} ${isMergedPop ? 'ssm-mc-merge-pop' : ''}`}
-                  >
-                    {unit && def ? (
-                      <>
-                        <span className="text-[6.5px] lg:text-[8px] font-black text-amber-300 leading-none">
-                          {renderStarsText(unit.star)}
-                        </span>
-                        <MiniChessHeroVector heroId={unit.heroId} team="player" size={22} className="w-5 h-5 lg:w-6 lg:h-6" />
-                        <span className="text-[6px] lg:text-[7.5px] font-extrabold text-[#f7f0e2] truncate max-w-full leading-none">
-                          {def.name}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-[8.5px] font-bold opacity-65">
-                        {canAcceptSelectedBoardHero ? '↓' : bIdx + 1}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Bottom-Right Collapsible Floating Shop Dock (same bottom row as bench) */}
-            <div className="relative shrink-0 [@media(max-height:500px)]:flex-1 [@media(max-height:500px)]:min-w-0 sm:flex-1 sm:min-w-0 flex justify-end">
-              {isDraggingBenchHero && (
-                <div
-                  data-mc-drop-sell="1"
-                  className={`pointer-events-auto absolute -top-11 right-1 z-30 px-3 py-1.5 rounded-xl border font-black text-[11px] uppercase tracking-wider shadow-2xl transition-all flex items-center gap-1.5 ${
-                    dragState?.hoverTarget?.kind === 'sell'
-                      ? 'bg-rose-600 border-white text-white scale-105 ring-2 ring-rose-300'
-                      : 'bg-rose-950/92 border-rose-400 text-rose-100 animate-pulse'
-                  }`}
-                >
-                  <Trash2 className="w-3.5 h-3.5 text-rose-300" />
-                  <span>{language === 'en' ? 'Sell' : 'Jual'}</span>
-                </div>
-              )}
+        <div
+          data-mc-hud-block="1"
+          className="pointer-events-auto relative shrink-0 flex flex-col gap-1 rounded-xl bg-[#1a1510]/90 border border-[#c8a97e]/55 p-1 text-[#f7f0e2] shadow-2xl"
+        >
+          {isShopCollapsed ? (
+            <div className="flex items-center gap-1">
               <div
-                data-mc-hud-block="1"
-                className="pointer-events-auto relative shrink-0 flex flex-col gap-1 rounded-xl bg-[#1a1510]/88 border border-[#c8a97e]/55 p-1 text-[#f7f0e2] shadow-2xl"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsGoldTooltipOpen((p) => !p);
+                }}
+                className="inline-flex items-center gap-1 px-1.5 h-6 rounded-lg bg-amber-500/90 border border-amber-200 text-[#1d160f] text-[10px] font-black tabular-nums cursor-pointer hover:bg-amber-400 transition-colors"
+                title={mc.goldInterestTooltip.replace('{interest}', String(calculateGoldInterest(gold)))}
               >
-              {isShopCollapsed ? (
-                <div className="flex items-center gap-1">
-                  <div
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setIsGoldTooltipOpen((p) => !p);
-                    }}
-                    className="inline-flex items-center gap-1 px-1.5 h-6 rounded-lg bg-amber-500/90 border border-amber-200 text-[#1d160f] text-[10px] font-black tabular-nums cursor-pointer hover:bg-amber-400 transition-colors"
-                    title={mc.goldInterestTooltip.replace('{interest}', String(calculateGoldInterest(gold)))}
-                  >
-                    <CoinVectorIcon className="w-3 h-3" />
-                    <span>{gold}</span>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={isLocked || shopLocked || (freeRerolls <= 0 && gold < REROLL_COST)}
-                    onClick={handleRerollShop}
-                    className="h-6 px-1.5 rounded-lg bg-[#2c241c] hover:bg-[#3a2f24] border border-[#c8a97e]/55 text-[9.5px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
-                  >
-                    <RefreshCw className="w-2.5 h-2.5 text-emerald-300" />
-                    <span className="hidden sm:inline">
-                      {freeRerolls > 0
-                        ? mc.rerollFree.replace('{n}', String(freeRerolls))
-                        : mc.rerollPaid.replace('{cost}', String(REROLL_COST))}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsShopCollapsed(false)}
-                    className="h-6 px-1.5 rounded-lg bg-teal-900/90 hover:bg-teal-800 border border-teal-400/75 text-teal-100 text-[9.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                    aria-label={language === 'en' ? 'Expand shop' : 'Buka toko'}
-                  >
-                    <Store className="w-3 h-3" />
-                    <span className="hidden sm:inline">{language === 'en' ? 'Shop' : 'Toko'}</span>
-                    <ChevronUp className="w-3 h-3" />
-                  </button>
+                <CoinVectorIcon className="w-3 h-3" />
+                <span>{gold}</span>
+              </div>
+              <button
+                type="button"
+                disabled={isLocked || shopLocked || (freeRerolls <= 0 && gold < REROLL_COST)}
+                onClick={handleRerollShop}
+                className="h-6 px-1.5 rounded-lg bg-[#2c241c] hover:bg-[#3a2f24] border border-[#c8a97e]/55 text-[9.5px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+              >
+                <RefreshCw className="w-2.5 h-2.5 text-emerald-300" />
+                <span className="hidden sm:inline">
+                  {freeRerolls > 0
+                    ? mc.rerollFree.replace('{n}', String(freeRerolls))
+                    : mc.rerollPaid.replace('{cost}', String(REROLL_COST))}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsShopCollapsed(false)}
+                className="h-6 px-1.5 rounded-lg bg-teal-900/90 hover:bg-teal-800 border border-teal-400/75 text-teal-100 text-[9.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                aria-label={language === 'en' ? 'Expand shop' : 'Buka toko'}
+              >
+                <Store className="w-3 h-3" />
+                <span className="hidden sm:inline">{language === 'en' ? 'Shop' : 'Toko'}</span>
+                <ChevronUp className="w-3 h-3" />
+              </button>
+            </div>
+          ) : (
+            <div className="w-[186px] [@media(max-height:500px)]:w-[158px] sm:w-[172px] md:w-[196px] lg:w-[236px] flex flex-col gap-1">
+              {/* Compact Gold & Shop Actions Header */}
+              <div className="flex items-center gap-0.5">
+                <div
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsGoldTooltipOpen((p) => !p);
+                  }}
+                  className="inline-flex items-center gap-0.5 px-1.5 h-6 rounded-md bg-amber-500/92 border border-amber-200 text-[#1d160f] text-[10px] font-black tabular-nums shrink-0 cursor-pointer hover:bg-amber-400 transition-colors"
+                  title={mc.goldInterestTooltip.replace('{interest}', String(calculateGoldInterest(gold)))}
+                >
+                  <CoinVectorIcon className="w-3 h-3" />
+                  <span>{gold}</span>
                 </div>
-              ) : (
-                <>
-                  {/* Compact bottom-row controls on narrow portrait while expanded shop floats above */}
-                  <div className="flex sm:hidden [@media(max-height:500px)]:hidden items-center gap-1">
-                    <div
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setIsGoldTooltipOpen((p) => !p);
-                      }}
-                      className="inline-flex items-center gap-1 px-1.5 h-6 rounded-lg bg-amber-500/90 border border-amber-200 text-[#1d160f] text-[10px] font-black tabular-nums cursor-pointer hover:bg-amber-400 transition-colors"
-                      title={mc.goldInterestTooltip.replace('{interest}', String(calculateGoldInterest(gold)))}
-                    >
-                      <CoinVectorIcon className="w-3 h-3" />
-                      <span>{gold}</span>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={isLocked || shopLocked || (freeRerolls <= 0 && gold < REROLL_COST)}
-                      onClick={handleRerollShop}
-                      className="h-6 px-1.5 rounded-lg bg-[#2c241c] hover:bg-[#3a2f24] border border-[#c8a97e]/55 text-[9.5px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
-                    >
-                      <RefreshCw className="w-2.5 h-2.5 text-emerald-300" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsShopCollapsed(true)}
-                      className="h-6 px-1.5 rounded-lg bg-teal-900/90 hover:bg-teal-800 border border-teal-400/75 text-teal-100 text-[9.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                      aria-label={language === 'en' ? 'Minimize shop' : 'Perkecil toko'}
-                    >
-                      <Store className="w-3 h-3" />
-                      <ChevronDown className="w-3 h-3" />
-                    </button>
-                  </div>
 
-                  <div className="absolute bottom-full right-0 mb-1 z-30 rounded-xl bg-[#1a1510]/94 border border-[#c8a97e]/60 p-1 shadow-2xl sm:static sm:mb-0 sm:rounded-none sm:bg-transparent sm:border-0 sm:p-0 sm:shadow-none [@media(max-height:500px)]:static [@media(max-height:500px)]:mb-0 [@media(max-height:500px)]:rounded-none [@media(max-height:500px)]:bg-transparent [@media(max-height:500px)]:border-0 [@media(max-height:500px)]:p-0 [@media(max-height:500px)]:shadow-none w-[204px] [@media(max-height:500px)]:w-[164px] sm:w-[184px] md:w-[216px] lg:w-[248px] flex flex-col gap-1">
-                  {/* Compact Gold & Shop Actions Header */}
-                  <div className="flex items-center gap-0.5">
-                    <div
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setIsGoldTooltipOpen((p) => !p);
-                      }}
-                      className="inline-flex items-center gap-0.5 px-1.5 h-6 rounded-md bg-amber-500/92 border border-amber-200 text-[#1d160f] text-[10px] font-black tabular-nums shrink-0 cursor-pointer hover:bg-amber-400 transition-colors"
-                      title={mc.goldInterestTooltip.replace('{interest}', String(calculateGoldInterest(gold)))}
-                    >
-                      <CoinVectorIcon className="w-3 h-3" />
-                      <span>{gold}</span>
-                    </div>
+                <button
+                  type="button"
+                  disabled={isLocked || shopLocked || (freeRerolls <= 0 && gold < REROLL_COST)}
+                  onClick={handleRerollShop}
+                  className="flex-1 h-6 px-1 rounded-md bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[8.5px] lg:text-[9px] font-bold inline-flex items-center justify-center gap-0.5 cursor-pointer disabled:opacity-45 truncate"
+                >
+                  <RefreshCw className="w-2.5 h-2.5 text-emerald-300 shrink-0" />
+                  <span className="truncate">
+                    {freeRerolls > 0
+                      ? mc.rerollFree.replace('{n}', String(freeRerolls))
+                      : mc.rerollPaid.replace('{cost}', String(REROLL_COST))}
+                  </span>
+                </button>
 
-                    <button
-                      type="button"
-                      disabled={isLocked || shopLocked || (freeRerolls <= 0 && gold < REROLL_COST)}
-                      onClick={handleRerollShop}
-                      className="flex-1 h-6 px-1 rounded-md bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[8.5px] lg:text-[9px] font-bold inline-flex items-center justify-center gap-0.5 cursor-pointer disabled:opacity-45 truncate"
-                    >
-                      <RefreshCw className="w-2.5 h-2.5 text-emerald-300 shrink-0" />
-                      <span className="truncate">
-                        {freeRerolls > 0
-                          ? mc.rerollFree.replace('{n}', String(freeRerolls))
-                          : mc.rerollPaid.replace('{cost}', String(REROLL_COST))}
-                      </span>
-                    </button>
+                <button
+                  type="button"
+                  disabled={isLocked || isBoardFull || gold < upgradeCost}
+                  onClick={handleUpgradeCapacity}
+                  className="flex-1 h-6 px-1 rounded-md bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[8.5px] lg:text-[9px] font-bold cursor-pointer disabled:opacity-45 truncate"
+                >
+                  {isBoardFull
+                    ? deployCap > MAX_DEPLOY_CAP
+                      ? mc.teamMaxPlus
+                      : mc.teamMax
+                    : mc.addSlot.replace('{cost}', String(upgradeCost))}
+                </button>
 
-                    <button
-                      type="button"
-                      disabled={isLocked || isBoardFull || gold < upgradeCost}
-                      onClick={handleUpgradeCapacity}
-                      className="flex-1 h-6 px-1 rounded-md bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[8.5px] lg:text-[9px] font-bold cursor-pointer disabled:opacity-45 truncate"
-                    >
-                      {isBoardFull
-                        ? deployCap > MAX_DEPLOY_CAP
-                          ? mc.teamMaxPlus
-                          : mc.teamMax
-                        : mc.addSlot.replace('{cost}', String(upgradeCost))}
-                    </button>
+                <button
+                  type="button"
+                  onClick={handleToggleShopLock}
+                  className={`h-6 w-6 rounded-md border inline-flex items-center justify-center cursor-pointer shrink-0 ${
+                    shopLocked
+                      ? 'bg-amber-500 border-amber-200 text-[#1d160f]'
+                      : 'bg-[#2c241c] border-[#c8a97e]/55 text-[#f7f0e2]'
+                  }`}
+                  title={shopLocked ? mc.lockShopActive : mc.lockShopBtn}
+                  aria-label={shopLocked ? mc.lockShopActive : mc.lockShopBtn}
+                >
+                  <Lock className="w-2.5 h-2.5" />
+                </button>
 
+                <button
+                  type="button"
+                  onClick={() => setIsShopCollapsed(true)}
+                  className="h-6 w-6 rounded-md bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[#e6d7be] inline-flex items-center justify-center cursor-pointer shrink-0"
+                  title={language === 'en' ? 'Minimize shop' : 'Perkecil toko'}
+                  aria-label={language === 'en' ? 'Minimize shop' : 'Perkecil toko'}
+                >
+                  <ChevronDown className="w-3 h-3" />
+                </button>
+              </div>
+
+              <div className="text-[7px] lg:text-[8px] font-bold text-[#d8c7ad] tabular-nums px-0.5 truncate leading-tight">
+                {mc.shopOddsLabel
+                  .replace('{tier}', currentShopOdds.label)
+                  .replace('{c1}', String(currentShopOdds.cost1))
+                  .replace('{c2}', String(currentShopOdds.cost2))
+                  .replace('{c3}', String(currentShopOdds.cost3))}
+              </div>
+
+              {/* Compact 2x2 Floating Shop Cards */}
+              <div className="grid grid-cols-2 gap-1">
+                {shopSlots.map((slot) => {
+                  const hero = HERO_BY_ID[slot.heroId];
+                  const copies = copyCountByHero[hero.id] ?? 0;
+                  return (
                     <button
+                      key={slot.slotId}
                       type="button"
-                      onClick={handleToggleShopLock}
-                      className={`h-6 w-6 rounded-md border inline-flex items-center justify-center cursor-pointer shrink-0 ${
-                        shopLocked
-                          ? 'bg-amber-500 border-amber-200 text-[#1d160f]'
-                          : 'bg-[#2c241c] border-[#c8a97e]/55 text-[#f7f0e2]'
+                      disabled={!canInteractBenchAndShop || slot.sold}
+                      onClick={() => handleBuyFromShop(slot)}
+                      className={`rounded-md border px-1 py-0.5 text-left flex items-center gap-1 transition-all min-h-[34px] lg:min-h-[40px] ${
+                        slot.sold
+                          ? 'bg-stone-900/45 border-stone-600/35 opacity-40 cursor-not-allowed'
+                          : gold < hero.cost
+                            ? 'bg-[#2a221a]/82 border-[#c8a97e]/35 opacity-75 cursor-pointer'
+                            : 'bg-[#f8f1e4]/96 border-[#c8a97e] hover:bg-white cursor-pointer text-[#211b16]'
                       }`}
-                      title={shopLocked ? mc.lockShopActive : mc.lockShopBtn}
-                      aria-label={shopLocked ? mc.lockShopActive : mc.lockShopBtn}
                     >
-                      <Lock className="w-2.5 h-2.5" />
+                      <MiniChessHeroVector heroId={hero.id} team="neutral" size={24} className="w-5 h-5 lg:w-6 lg:h-6 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-0.5 leading-none">
+                          <span
+                            className={`text-[8px] lg:text-[9px] font-black truncate ${
+                              gold < hero.cost || slot.sold ? 'text-[#f3e8d5]' : 'text-[#211b16]'
+                            }`}
+                          >
+                            {hero.name}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-0.5 text-[7.5px] lg:text-[8.5px] font-black shrink-0 ${
+                              gold < hero.cost || slot.sold ? 'text-amber-300' : 'text-amber-800'
+                            }`}
+                          >
+                            {slot.sold ? (
+                              mc.soldLabel
+                            ) : (
+                              <>
+                                {hero.cost}
+                                <CoinVectorIcon className="w-2 h-2" />
+                              </>
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-0.5 text-[6.5px] lg:text-[7.5px] font-bold mt-[2px] leading-none">
+                          <span
+                            className={`inline-flex items-center gap-0.5 min-w-0 truncate ${
+                              gold < hero.cost || slot.sold ? 'text-[#d8c7ad]' : 'text-[#5a4e42]'
+                            }`}
+                          >
+                            {getHeroFactions(hero).map((fid) => (
+                              <FactionVectorIcon key={fid} factionId={fid} size={7} />
+                            ))}
+                            <RoleVectorIcon roleId={hero.role} size={7} />
+                            <span className="truncate">{ROLES[hero.role].name}</span>
+                          </span>
+                          {copies > 0 && !slot.sold && (
+                            <span className={`font-black tabular-nums shrink-0 ${gold < hero.cost ? 'text-emerald-300' : 'text-[#0f766e]'}`}>
+                              {copies % 3}/3
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsShopCollapsed(true)}
-                      className="h-6 w-6 rounded-md bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[#e6d7be] inline-flex items-center justify-center cursor-pointer shrink-0"
-                      title={language === 'en' ? 'Minimize shop' : 'Perkecil toko'}
-                      aria-label={language === 'en' ? 'Minimize shop' : 'Perkecil toko'}
-                    >
-                      <ChevronDown className="w-3 h-3" />
-                    </button>
-                  </div>
-
-                  <div className="text-[7px] lg:text-[8px] font-bold text-[#d8c7ad] tabular-nums px-0.5 truncate leading-tight">
-                    {mc.shopOddsLabel
-                      .replace('{tier}', currentShopOdds.label)
-                      .replace('{c1}', String(currentShopOdds.cost1))
-                      .replace('{c2}', String(currentShopOdds.cost2))
-                      .replace('{c3}', String(currentShopOdds.cost3))}
-                  </div>
-
-                  {/* Compact 2x2 Floating Shop Cards */}
-                  <div className="grid grid-cols-2 gap-1">
-                    {shopSlots.map((slot) => {
-                      const hero = HERO_BY_ID[slot.heroId];
-                      const copies = copyCountByHero[hero.id] ?? 0;
-                      return (
-                        <button
-                          key={slot.slotId}
-                          type="button"
-                          disabled={!canInteractBenchAndShop || slot.sold}
-                          onClick={() => handleBuyFromShop(slot)}
-                          className={`rounded-md border px-1 py-0.5 text-left flex items-center gap-1 transition-all min-h-[34px] lg:min-h-[40px] ${
-                            slot.sold
-                              ? 'bg-stone-900/45 border-stone-600/35 opacity-40 cursor-not-allowed'
-                              : gold < hero.cost
-                                ? 'bg-[#2a221a]/82 border-[#c8a97e]/35 opacity-75 cursor-pointer'
-                                : 'bg-[#f8f1e4]/96 border-[#c8a97e] hover:bg-white cursor-pointer text-[#211b16]'
-                          }`}
-                        >
-                          <MiniChessHeroVector heroId={hero.id} team="neutral" size={24} className="w-5 h-5 lg:w-6 lg:h-6 shrink-0" />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-0.5 leading-none">
-                              <span
-                                className={`text-[8px] lg:text-[9px] font-black truncate ${
-                                  gold < hero.cost || slot.sold ? 'text-[#f3e8d5]' : 'text-[#211b16]'
-                                }`}
-                              >
-                                {hero.name}
-                              </span>
-                              <span
-                                className={`inline-flex items-center gap-0.5 text-[7.5px] lg:text-[8.5px] font-black shrink-0 ${
-                                  gold < hero.cost || slot.sold ? 'text-amber-300' : 'text-amber-800'
-                                }`}
-                              >
-                                {slot.sold ? (
-                                  mc.soldLabel
-                                ) : (
-                                  <>
-                                    {hero.cost}
-                                    <CoinVectorIcon className="w-2 h-2" />
-                                  </>
-                                )}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-0.5 text-[6.5px] lg:text-[7.5px] font-bold mt-[2px] leading-none">
-                              <span
-                                className={`inline-flex items-center gap-0.5 min-w-0 truncate ${
-                                  gold < hero.cost || slot.sold ? 'text-[#d8c7ad]' : 'text-[#5a4e42]'
-                                }`}
-                              >
-                                {getHeroFactions(hero).map((fid) => (
-                                  <FactionVectorIcon key={fid} factionId={fid} size={7} />
-                                ))}
-                                <RoleVectorIcon roleId={hero.role} size={7} />
-                                <span className="truncate">{ROLES[hero.role].name}</span>
-                              </span>
-                              {copies > 0 && !slot.sold && (
-                                <span className={`font-black tabular-nums shrink-0 ${gold < hero.cost ? 'text-emerald-300' : 'text-[#0f766e]'}`}>
-                                  {copies % 3}/3
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                </>
-              )}
+                  );
+                })}
               </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -3799,9 +3779,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
           <div
             className={`absolute ${
               isShopCollapsed
-                ? 'bottom-16'
-                : 'bottom-[190px] sm:bottom-[142px] [@media(max-height:500px)]:bottom-[136px] lg:bottom-[156px]'
-            } right-3 w-52 rounded-xl bg-[#1a1510]/90 border border-[#c8a97e]/50 p-2 text-[#f7f0e2] shadow-2xl space-y-1 text-[11px] font-medium`}
+                ? 'bottom-11 sm:bottom-12'
+                : 'bottom-[134px] [@media(max-height:500px)]:bottom-[128px] sm:bottom-[136px] lg:bottom-[150px]'
+            } right-2 w-52 rounded-xl bg-[#1a1510]/90 border border-[#c8a97e]/50 p-2 text-[#f7f0e2] shadow-2xl space-y-1 text-[11px] font-medium`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[#c8a97e]/25 pb-1 font-extrabold text-amber-300">

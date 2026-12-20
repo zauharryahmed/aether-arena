@@ -353,17 +353,17 @@ const ChessBoard3DInner: React.FC<
     const fitCamera = (w: number, h: number) => {
       const safeW = Math.max(1, w);
       const safeH = Math.max(1, h);
-      const aspect = Math.max(0.55, safeW / safeH);
+      const aspect = Math.max(0.5, safeW / safeH);
       const isShortLandscape = safeH < 500 && aspect >= 1.35;
-      // Keep all 6 rows cleanly framed between slim top HUD and centered bottom bench
-      const portraitZoom = aspect < 1 ? Math.min(1.62, 1.08 / aspect) : 1.0;
-      const shortLandZoom = isShortLandscape ? 1.18 : 1.0;
-      const wideFit = aspect > 1.8 ? 1.06 : 1.0;
+      // Enlarge 6x6 3D board to fill center stage while keeping all 6 columns & board-attached bench unobstructed
+      const portraitZoom = aspect < 1 ? Math.min(1.88, 1.05 / aspect) : 1.0;
+      const shortLandZoom = isShortLandscape ? 1.08 : 1.0;
+      const wideFit = aspect > 1.9 ? 1.04 : 1.0;
       const zoom = portraitZoom * shortLandZoom * wideFit;
       camera.aspect = safeW / safeH;
-      camera.position.set(0, 9.5 * zoom, 5.7 * zoom);
-      // Shift look target toward player side so row-5 units & badges clear the unified bottom dock
-      camera.lookAt(0, -0.1, isShortLandscape ? 0.48 : 0.38);
+      camera.position.set(0, 8.4 * zoom, 5.05 * zoom);
+      // Shift look target toward player side so row-5 units & badges clear the board-attached bench below
+      camera.lookAt(0, -0.08, aspect < 1 ? 0.52 : isShortLandscape ? 0.42 : 0.34);
       camera.updateProjectionMatrix();
     };
     fitCamera(width, height);
@@ -784,7 +784,14 @@ const ChessBoard3DInner: React.FC<
     let timeoutId = 0;
 
     const projectHudOverlays = () => {
-      const bottomDockGuard = width >= 1024 ? 70 : 62;
+      const isNarrowPortrait = width < 640 && height >= 500;
+      const bottomDockGuard = isNarrowPortrait
+        ? 96
+        : height < 500
+          ? 56
+          : width >= 1024
+            ? 70
+            : 62;
       const safeMaxY = Math.max(44, height - bottomDockGuard);
       const popupMinX = 28;
       const popupMaxX = Math.max(popupMinX, width - 28);

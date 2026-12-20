@@ -289,10 +289,10 @@
 }
 
 .safe-pad-arena {
-  padding-top: max(4px, env(safe-area-inset-top));
-  padding-right: max(6px, env(safe-area-inset-right));
-  padding-bottom: max(6px, env(safe-area-inset-bottom));
-  padding-left: max(6px, env(safe-area-inset-left));
+  padding-top: max(2px, env(safe-area-inset-top));
+  padding-right: max(4px, env(safe-area-inset-right));
+  padding-bottom: max(4px, env(safe-area-inset-bottom));
+  padding-left: max(4px, env(safe-area-inset-left));
 }
 
 /* Mode Select Arena Backdrop Ambient Animations */
