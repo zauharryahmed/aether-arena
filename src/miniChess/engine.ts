@@ -790,7 +790,7 @@ export function previewUnitCombatStats(
 
   const rimbaCount = factions.rim_rimba ?? 0;
   if (heroHasFaction(def, 'rim_rimba') && rimbaCount >= 2) {
-    flatHp += rimbaCount >= 3 ? 340 : 160;
+    flatHp += rimbaCount >= 3 ? 320 : 160;
   }
   const baraCount = factions.bara_senja ?? 0;
   if (heroHasFaction(def, 'bara_senja') && baraCount >= 2) {
@@ -801,7 +801,7 @@ export function previewUnitCombatStats(
     shield += karangCount >= 3 ? 320 : 150;
   }
   if ((factions.kilau_fajar ?? 0) >= 2) {
-    atkPct += 0.28;
+    atkPct += 0.24;
   }
 
   const bruiserCount = roles.bruiser ?? 0;
@@ -880,8 +880,15 @@ export function createBattleUnitsFromTeam(
     let skillDmgPct = 0;
 
     const rimbaCount = factions.rim_rimba ?? 0;
-    if (heroHasFaction(def, 'rim_rimba') && rimbaCount >= 2) {
-      flatHp += rimbaCount >= 3 ? 340 : 160;
+    const rimbaTier = heroHasFaction(def, 'rim_rimba')
+      ? rimbaCount >= 3
+        ? 3
+        : rimbaCount >= 2
+          ? 2
+          : 0
+      : 0;
+    if (rimbaTier >= 2) {
+      flatHp += rimbaTier >= 3 ? 320 : 160;
     }
     const baraCount = factions.bara_senja ?? 0;
     if (heroHasFaction(def, 'bara_senja') && baraCount >= 2) {
@@ -907,8 +914,8 @@ export function createBattleUnitsFromTeam(
       healPowerPct += embunCount >= 3 ? 0.26 : 0.12;
     }
     if ((factions.kilau_fajar ?? 0) >= 2) {
-      atkPct += 0.28;
-      critChance += 0.18;
+      atkPct += 0.24;
+      critChance += 0.16;
     }
 
     const defCount = roles.defender ?? 0;
@@ -985,6 +992,7 @@ export function createBattleUnitsFromTeam(
       healPowerPct,
       aoeSplashRatio,
       skillDmgPct,
+      rimbaTier,
       summonerTier,
       basicAttackCounter: 0,
       targetPriority,
@@ -1461,14 +1469,18 @@ export function stepBattleTick(
       }
     }
 
-    // Gentle Rimba regen every 3 ticks (never applies to summoned minions)
+    // Gentle Rimba regen every 3 ticks (18 at 2/3, 32 at 3/3; never applies to summoned minions)
+    const canRimbaRegen =
+      typeof unit.rimbaTier === 'number'
+        ? unit.rimbaTier >= 2
+        : Boolean(unit.customFactions?.includes('rim_rimba'));
     if (
       tickNum % 3 === 0 &&
       !unit.isSummonedMinion &&
-      unit.customFactions?.includes('rim_rimba') &&
+      canRimbaRegen &&
       unit.currentHp < unit.maxHp
     ) {
-      const heal = 18;
+      const heal = (unit.rimbaTier ?? 0) >= 3 ? 32 : 18;
       unit.currentHp = Math.min(unit.maxHp, unit.currentHp + heal);
       popups.push({
         id: `pop_${tickNum}_${createUnitUid('r')}`,
@@ -1707,6 +1719,7 @@ export function stepBattleTick(
                 healPowerPct: 0,
                 aoeSplashRatio: undefined,
                 skillDmgPct: 0,
+                rimbaTier: 0,
                 summonerTier: 0,
                 specialKind: summonKind,
                 customFactions: [],

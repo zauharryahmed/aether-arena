@@ -418,18 +418,18 @@ function buildHeroRoleBody(
       horn.scale.setScalar(heroId === 'drake' ? 1.05 : 0.78);
       body.add(horn);
     }
-  } else if (heroId === 'phoenix' || heroId === 'falcon' || heroId === 'swallow' || heroId === 'owl' || heroId === 'griffin' || heroId === 'raven') {
+  } else if (heroId === 'phoenix' || heroId === 'falcon' || heroId === 'swallow' || heroId === 'owl' || heroId === 'griffin' || heroId === 'raven' || heroId === 'peacock') {
     const beak = makeToonMesh(sharedUnitGeos.hornCone(), '#f59e0b', castShadow);
     beak.rotation.x = Math.PI / 2;
     beak.scale.set(0.55, 0.72, 0.55);
     beak.position.set(0, headY - 0.02, 0.175);
     body.add(beak);
-    if (heroId === 'griffin' || heroId === 'phoenix' || heroId === 'falcon') {
+    if (heroId === 'griffin' || heroId === 'phoenix' || heroId === 'falcon' || heroId === 'peacock') {
       const crest = makeToonMesh(
         sharedUnitGeos.plume(),
-        heroId === 'phoenix' ? '#fb923c' : accentHex,
+        heroId === 'phoenix' ? '#fb923c' : heroId === 'peacock' ? '#facc15' : accentHex,
         false,
-        heroId === 'phoenix' ? '#f97316' : undefined,
+        heroId === 'phoenix' ? '#f97316' : heroId === 'peacock' ? '#ec4899' : undefined,
         0.55
       );
       crest.position.set(0, headY + 0.18, -0.04);
@@ -482,6 +482,20 @@ function buildHeroRoleBody(
       tail.rotation.z = idx * 0.4;
       tail.scale.set(1.15, 1.25, 1.15);
       body.add(tail);
+    }
+  } else if (heroId === 'peacock') {
+    const fanSpecs: Array<{ x: number; rotZ: number; hex: string }> = [
+      { x: -0.18, rotZ: -0.55, hex: '#38bdf8' },
+      { x: 0, rotZ: 0, hex: '#facc15' },
+      { x: 0.18, rotZ: 0.55, hex: '#ec4899' },
+    ];
+    for (const spec of fanSpecs) {
+      const feather = makeToonMesh(sharedUnitGeos.wing(), spec.hex, castShadow, spec.hex, 0.35);
+      feather.position.set(spec.x, 0.46, -0.22);
+      feather.rotation.z = spec.rotZ;
+      feather.rotation.x = -0.24;
+      feather.scale.set(0.95, 1.35, 0.72);
+      body.add(feather);
     }
   } else if (heroId === 'salamander' || heroId === 'drake' || heroId === 'basilisk' || heroId === 'chameleon' || heroId === 'wolf') {
     const tail = makeToonMesh(sharedUnitGeos.tailCone(), accentHex, castShadow);

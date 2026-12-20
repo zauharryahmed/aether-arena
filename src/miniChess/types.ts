@@ -39,6 +39,7 @@ export type HeroId =
   | 'mantis'
   | 'kitsune'
   | 'griffin'
+  | 'peacock'
   | 'kodiak'
   | 'drake'
   | 'beetle'
@@ -208,6 +209,7 @@ export interface BattleUnit {
   isSummonedMinion?: boolean;
   parentUid?: string;
   targetPriority?: TargetPriorityMode;
+  rimbaTier?: number;
   summonerTier?: number;
   basicAttackCounter?: number;
   hasSummoned?: boolean;

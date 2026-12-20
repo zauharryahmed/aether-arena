@@ -588,6 +588,26 @@ function HeroIllustration({ heroId }: { heroId: HeroId }) {
           <path d="M21 44L14 50M43 44L50 50" stroke="#DB2777" strokeWidth="3" strokeLinecap="round" />
         </g>
       );
+    case 'peacock':
+      return (
+        <g>
+          {/* Radiant tail fan */}
+          <path d="M10 38C8 22 18 11 32 11C46 11 56 22 54 38L41 44H23L10 38Z" fill="#EC4899" stroke={ink} strokeWidth="2" strokeLinejoin="round" />
+          <circle cx="17" cy="25" r="3.6" fill="#38BDF8" stroke="#FDE047" strokeWidth="1.3" />
+          <circle cx="25" cy="17" r="3.6" fill="#38BDF8" stroke="#FDE047" strokeWidth="1.3" />
+          <circle cx="39" cy="17" r="3.6" fill="#38BDF8" stroke="#FDE047" strokeWidth="1.3" />
+          <circle cx="47" cy="25" r="3.6" fill="#38BDF8" stroke="#FDE047" strokeWidth="1.3" />
+          {/* Crown plume & body */}
+          <path d="M27 12L30 6M32 11V5M37 12L34 6" stroke="#FACC15" strokeWidth="2" strokeLinecap="round" />
+          <path d="M24 47L27 29H37L40 47H24Z" fill="#BE185D" stroke={ink} strokeWidth="2.1" />
+          <circle cx="32" cy="23" r="7.5" fill="#DB2777" stroke={ink} strokeWidth="2.1" />
+          <path d="M31 23L36.5 24.5L31 26Z" fill="#FACC15" stroke={ink} strokeWidth="1.3" />
+          <circle cx="29" cy="21.5" r="1.4" fill="#FEF08A" />
+          {/* Marksman radiant bow */}
+          <path d="M47 26C53 31 53 40 47 45" fill="none" stroke="#FDE047" strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M42 35.5H56" stroke="#BAE6FD" strokeWidth="2" strokeLinecap="round" />
+        </g>
+      );
     case 'kodiak':
       return (
         <g>
