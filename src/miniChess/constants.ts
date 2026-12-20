@@ -31,7 +31,7 @@ export const ROUND_BASE_GOLD_WIN = 6;
 export const ROUND_BASE_GOLD_LOSS = 5;
 export const ROUND_BASE_GOLD_BOSS_WIN = 9;
 
-export const GO_GO_CARD_ROUNDS = [9] as const;
+export const GO_GO_CARD_ROUNDS = [10] as const;
 
 export const ARCHER_TOWER_STATS = {
   maxHp: 900,

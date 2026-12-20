@@ -215,9 +215,9 @@ export function rollTwoCostHeroRewardChoices(count = 3): HeroDef[] {
 
 export function getCreepRoundKind(round: number): CreepRoundKind | null {
   if (round === 1) return 'normal';
-  if (round === 5) return 'mid_gold_hp';
+  if (round === 7) return 'mid_gold_hp';
   if (round === 15) return 'mid_monster';
-  if (round === 17) return 'boss';
+  if (round === 20) return 'boss';
   return null;
 }
 

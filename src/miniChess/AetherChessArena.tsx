@@ -3488,7 +3488,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         </div>
       )}
 
-      {/* Aether Card Modal (Round 9) */}
+      {/* Aether Card Modal (Round 10) */}
       {goGoChoices.length > 0 && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-2.5 sm:p-3 bg-black/60" role="dialog" aria-modal="true">
           <div className="painted-card w-full max-w-md [@media(max-height:500px)]:max-w-2xl max-h-[94dvh] overflow-hidden rounded-2xl p-3 sm:p-4 [@media(max-height:500px)]:p-3 space-y-2 sm:space-y-3">
