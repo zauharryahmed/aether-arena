@@ -1,4 +1,5 @@
 import type {
+  ArenaThemeId,
   CommanderDef,
   CommanderId,
   CreepBuffDef,
@@ -48,6 +49,44 @@ export const DEPLOY_UPGRADE_COSTS: Record<number, number> = {
   5: 20,
   6: 28,
 };
+
+export const ARENA_THEMES: Array<{
+  id: ArenaThemeId;
+  name: string;
+  nameEn: string;
+  iconTag: string;
+  accentHex: string;
+  desc: string;
+  descEn: string;
+}> = [
+  {
+    id: 'emerald_meadow',
+    name: 'Lembah Zamrud',
+    nameEn: 'Emerald Meadow',
+    iconTag: '🌿',
+    accentHex: '#0f766e',
+    desc: 'Padang zamrud tenang dengan pilar lentera kristal',
+    descEn: 'Tranquil emerald meadow with crystal lantern pillars',
+  },
+  {
+    id: 'forest_grove',
+    name: 'Hutan Rimba',
+    nameEn: 'Forest Grove',
+    iconTag: '🌲',
+    accentHex: '#16a34a',
+    desc: 'Hutan rimbun berakar purba & dedaunan kanopi',
+    descEn: 'Ancient canopy grove with winding roots & flora',
+  },
+  {
+    id: 'deep_ocean',
+    name: 'Palung Samudra',
+    nameEn: 'Deep Ocean',
+    iconTag: '🌊',
+    accentHex: '#0284c7',
+    desc: 'Dasar samudra dengan karang bercahaya & gelembung',
+    descEn: 'Sunken ocean trench with glowing corals & currents',
+  },
+];
 
 export const FACTIONS: Record<FactionId, FactionDef> = {
   rim_rimba: {

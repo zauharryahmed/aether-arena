@@ -1,5 +1,6 @@
 import { BOARD_SIZE, FACTIONS, HERO_BY_ID, ROLES } from '../constants';
 import type {
+  ArenaThemeId,
   FactionId,
   HeroId,
   RoleId,
@@ -52,6 +53,55 @@ export const TEAM_PALETTE_3D: Record<
     rim: '#fda4af',
     tileEven: '#e8c4b8',
     tileOdd: '#cfa194',
+  },
+};
+
+export const THEME_TILE_PALETTE_3D: Record<
+  ArenaThemeId,
+  {
+    playerEven: string;
+    playerOdd: string;
+    botEven: string;
+    botOdd: string;
+    playerEdge: string;
+    playerEdgeEmissive: string;
+    botEdge: string;
+    botEdgeEmissive: string;
+    zonePlate: string;
+  }
+> = {
+  emerald_meadow: {
+    playerEven: '#c8e8d4',
+    playerOdd: '#9fd1b5',
+    botEven: '#e8c4b8',
+    botOdd: '#cfa194',
+    playerEdge: '#14b8a6',
+    playerEdgeEmissive: '#0d9488',
+    botEdge: '#f87171',
+    botEdgeEmissive: '#b91c1c',
+    zonePlate: '#10b981',
+  },
+  forest_grove: {
+    playerEven: '#c3e2b2',
+    playerOdd: '#95c182',
+    botEven: '#e5d4b7',
+    botOdd: '#cbb38e',
+    playerEdge: '#4ade80',
+    playerEdgeEmissive: '#15803d',
+    botEdge: '#f59e0b',
+    botEdgeEmissive: '#b45309',
+    zonePlate: '#22c55e',
+  },
+  deep_ocean: {
+    playerEven: '#b4e4f5',
+    playerOdd: '#82c6e0',
+    botEven: '#d0dced',
+    botOdd: '#a8bdd9',
+    playerEdge: '#22d3ee',
+    playerEdgeEmissive: '#0284c7',
+    botEdge: '#818cf8',
+    botEdgeEmissive: '#4338ca',
+    zonePlate: '#0ea5e9',
   },
 };
 
@@ -115,6 +165,20 @@ export function getTileColorHex(row: number, col: number): string {
   const isEven = (row + col) % 2 === 0;
   const side = isPlayer ? TEAM_PALETTE_3D.player : TEAM_PALETTE_3D.bot;
   return isEven ? side.tileEven : side.tileOdd;
+}
+
+export function getThemeTileColorHex(
+  row: number,
+  col: number,
+  themeId: ArenaThemeId = 'emerald_meadow'
+): string {
+  const pal = THEME_TILE_PALETTE_3D[themeId] ?? THEME_TILE_PALETTE_3D.emerald_meadow;
+  const isPlayer = isPlayerZoneRow(row);
+  const isEven = (row + col) % 2 === 0;
+  if (isPlayer) {
+    return isEven ? pal.playerEven : pal.playerOdd;
+  }
+  return isEven ? pal.botEven : pal.botOdd;
 }
 
 export function getStarVisualScale(star: StarLevel): number {

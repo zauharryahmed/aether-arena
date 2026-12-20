@@ -104,6 +104,7 @@ import {
   useMiniChessLandscapeLock,
 } from './orientation';
 import type {
+  ArenaThemeId,
   BattleUnit,
   CombatVisualEffect,
   CommanderId,
@@ -136,6 +137,7 @@ const LazyArena3DStage = React.lazy(() => import('./arena3d/Arena3DStage'));
 interface AetherChessArenaProps {
   playerName: string;
   commanderId: CommanderId;
+  arenaThemeId?: ArenaThemeId;
   language: Language;
   isSoundEnabled: boolean;
   isBgmEnabled?: boolean;
@@ -221,6 +223,7 @@ function renderStarsText(star: StarLevel): string {
 export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   playerName,
   commanderId,
+  arenaThemeId = 'emerald_meadow',
   language,
   isSoundEnabled,
   isBgmEnabled: isBgmEnabledProp,
@@ -569,8 +572,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   );
   const creepKind = useMemo(() => getCreepRoundKind(round), [round]);
   const arenaTheme = useMemo(
-    () => getArenaRoundTheme(round, creepKind),
-    [round, creepKind]
+    () => getArenaRoundTheme(round, creepKind, arenaThemeId),
+    [round, creepKind, arenaThemeId]
   );
   const arenaThemeName = language === 'en' ? arenaTheme.nameEn : arenaTheme.name;
   const previewCreepUnits = useMemo(
@@ -1935,11 +1938,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   return (
     <div
       onPointerDownCapture={() => unlockMiniChessAudio()}
-      className={`ssm-mc-no-select fixed inset-0 h-dvh w-screen overflow-hidden ${
-        use3DView
-          ? 'bg-[radial-gradient(circle_at_50%_40%,#2b443b_0%,#172420_54%,#0c1312_100%)]'
-          : 'painted-world-bg'
-      }`}
+      className={`ssm-mc-no-select fixed inset-0 h-dvh w-screen overflow-hidden transition-colors duration-500 ${arenaTheme.stageTintClass}`}
     >
       {/* Layer 0: Full-Bleed Arena Stage (3D edge-to-edge / 2.5D centered fallback) */}
       <div
@@ -1949,11 +1948,19 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             : ''
         }`}
       >
-        {use3DView && (
+        {use3DView ? (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,transparent_38%,rgba(8,12,11,0.58)_100%)]"
           />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            <div className={`absolute -top-24 left-1/4 w-96 h-96 rounded-full blur-3xl opacity-70 ${arenaTheme.topGlowClass}`} />
+            <div className={`absolute -bottom-24 right-1/4 w-96 h-96 rounded-full blur-3xl opacity-70 ${arenaTheme.bottomGlowClass}`} />
+          </div>
         )}
 
         {(() => {
@@ -2453,6 +2460,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                 selectedUnit && selectedUnit.location === 'bench'
                               )}
                               qualityMode={arena3dQuality}
+                              arenaTheme={arenaTheme}
                               className="w-full h-full"
                               fallback={centeredFallback}
                               hitTestClientPointRef={board3DHitTestRef}

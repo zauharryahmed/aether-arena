@@ -11,6 +11,7 @@ import {
 import type {
   ActiveSynergy,
   ArenaRoundTheme,
+  ArenaThemeId,
   BattleUnit,
   CombatVisualEffect,
   CommanderId,
@@ -223,91 +224,119 @@ export function getCreepRoundKind(round: number): CreepRoundKind | null {
 
 export function getArenaRoundTheme(
   round: number,
-  creepKind: CreepRoundKind | null
+  creepKind: CreepRoundKind | null,
+  preferredThemeId: ArenaThemeId = 'emerald_meadow'
 ): ArenaRoundTheme {
-  if (creepKind === 'boss') {
+  const chosen = preferredThemeId || 'emerald_meadow';
+
+  if (chosen === 'forest_grove') {
     return {
-      id: 'boss_sanctum',
-      name: 'Kastil Bara',
-      nameEn: 'Ember Sanctum',
-      patternType: 'diamond',
-      patternStrokeHex: '#9A3412',
-      stageTintClass: 'bg-gradient-to-b from-amber-950/35 to-stone-900/45',
-      boardFrameClass:
-        'bg-gradient-to-b from-[#4a2b20] via-[#3a231c] to-[#2e1e18] border-[#b45309]',
-      topGlowClass: 'bg-orange-500/25',
-      bottomGlowClass: 'bg-amber-400/20',
-      badgeClass: 'bg-[#fef3c7] border-[#b45309] text-[#78350f]',
-      enemyTileClass: 'painted-tile-enemy',
-      playerTileClass: 'painted-tile-player',
-    };
-  }
-  const mod = (round - 1) % 4;
-  if (mod === 0) {
-    return {
-      id: 'emerald_meadow',
-      name: 'Lembah Zamrud',
-      nameEn: 'Emerald Valley',
-      patternType: 'dots',
-      patternStrokeHex: '#0F766E',
-      stageTintClass: 'bg-gradient-to-b from-emerald-950/30 to-stone-900/35',
-      boardFrameClass:
-        'bg-gradient-to-b from-[#3f3428] via-[#332a20] to-[#282018] border-[#6b5640]',
-      topGlowClass: 'bg-teal-400/20',
-      bottomGlowClass: 'bg-amber-300/20',
-      badgeClass: 'bg-[#f4ede0] border-[#8b7355] text-[#3a2d21]',
-      enemyTileClass: 'painted-tile-enemy',
-      playerTileClass: 'painted-tile-player',
-    };
-  }
-  if (mod === 1) {
-    return {
-      id: 'sunset_bastion',
-      name: 'Benteng Senja',
-      nameEn: 'Sunset Bastion',
+      id: 'forest_grove',
+      themeId: 'forest_grove',
+      name: 'Hutan Rimba',
+      nameEn: 'Forest Grove',
       patternType: 'grid',
-      patternStrokeHex: '#B45309',
-      stageTintClass: 'bg-gradient-to-b from-orange-950/25 to-stone-900/35',
+      patternStrokeHex: '#15803D',
+      stageTintClass:
+        'bg-[radial-gradient(circle_at_50%_40%,#1d3319_0%,#122413_54%,#08140a_100%)]',
       boardFrameClass:
-        'bg-gradient-to-b from-[#453126] via-[#37261e] to-[#2b1f18] border-[#8a5d42]',
-      topGlowClass: 'bg-amber-400/25',
-      bottomGlowClass: 'bg-emerald-400/18',
-      badgeClass: 'bg-[#fef3c7] border-[#b45309] text-[#78350f]',
-      enemyTileClass: 'painted-tile-enemy',
-      playerTileClass: 'painted-tile-player',
+        'bg-gradient-to-b from-[#2d3a24] via-[#24301d] to-[#1c2616] border-[#4d6639]',
+      topGlowClass: 'bg-lime-400/22',
+      bottomGlowClass: 'bg-amber-500/20',
+      badgeClass: 'bg-[#f0fdf4] border-[#16a34a] text-[#14532d]',
+      enemyTileClass: 'painted-tile-forest-enemy',
+      playerTileClass: 'painted-tile-forest-player',
+      fogColor: '#122416',
+      fogDensity: 0.026,
+      hemiSkyColor: '#86efac',
+      hemiGroundColor: '#362b1b',
+      keyLightColor: '#fef08a',
+      keyLightIntensity: 1.8,
+      rimLightColor: '#4ade80',
+      fillLightColor: '#fed7aa',
+      tileEnemyHex: '#383226',
+      tilePlayerHex: '#164e28',
+      tileBevelHex: '#242e1d',
+      rimHex: '#3f382a',
+      bezelHex: '#84cc16',
+      plinthHex: '#27331e',
+      skirtHex: '#1c2615',
+      terraceRingHex: '#a3e635',
+      dividerHex: '#eab308',
     };
   }
-  if (mod === 2) {
+
+  if (chosen === 'deep_ocean') {
     return {
-      id: 'azure_highlands',
-      name: 'Tebing Angin',
-      nameEn: 'Gale Highlands',
+      id: 'deep_ocean',
+      themeId: 'deep_ocean',
+      name: 'Palung Samudra',
+      nameEn: 'Deep Ocean',
       patternType: 'waves',
       patternStrokeHex: '#0284C7',
-      stageTintClass: 'bg-gradient-to-b from-sky-950/25 to-slate-900/35',
+      stageTintClass:
+        'bg-[radial-gradient(circle_at_50%_40%,#132d44_0%,#0c1e30_54%,#05101a_100%)]',
       boardFrameClass:
-        'bg-gradient-to-b from-[#2f3942] via-[#262f37] to-[#1d252c] border-[#5b7185]',
-      topGlowClass: 'bg-sky-400/22',
-      bottomGlowClass: 'bg-teal-400/18',
-      badgeClass: 'bg-[#e0f2fe] border-[#0369a1] text-[#0c4a6e]',
-      enemyTileClass: 'painted-tile-enemy',
-      playerTileClass: 'painted-tile-player',
+        'bg-gradient-to-b from-[#1b3447] via-[#152a3b] to-[#10202e] border-[#2563eb]',
+      topGlowClass: 'bg-cyan-400/25',
+      bottomGlowClass: 'bg-blue-500/20',
+      badgeClass: 'bg-[#e0f2fe] border-[#0284c7] text-[#0369a1]',
+      enemyTileClass: 'painted-tile-ocean-enemy',
+      playerTileClass: 'painted-tile-ocean-player',
+      fogColor: '#0c1e30',
+      fogDensity: 0.025,
+      hemiSkyColor: '#7dd3fc',
+      hemiGroundColor: '#0f2942',
+      keyLightColor: '#bae6fd',
+      keyLightIntensity: 1.85,
+      rimLightColor: '#38bdf8',
+      fillLightColor: '#67e8f9',
+      tileEnemyHex: '#22384a',
+      tilePlayerHex: '#0e4a68',
+      tileBevelHex: '#162b3a',
+      rimHex: '#1e3a5f',
+      bezelHex: '#0ea5e9',
+      plinthHex: '#162e44',
+      skirtHex: '#0d1f30',
+      terraceRingHex: '#38bdf8',
+      dividerHex: '#38bdf8',
     };
   }
+
+  // Default: emerald_meadow
   return {
-    id: 'runic_courtyard',
-    name: 'Pelataran Rune',
-    nameEn: 'Runic Courtyard',
-    patternType: 'diamond',
-    patternStrokeHex: '#6D28D9',
-    stageTintClass: 'bg-gradient-to-b from-violet-950/25 to-stone-900/35',
+    id: 'emerald_meadow',
+    themeId: 'emerald_meadow',
+    name: 'Lembah Zamrud',
+    nameEn: 'Emerald Meadow',
+    patternType: 'dots',
+    patternStrokeHex: '#0F766E',
+    stageTintClass:
+      'bg-[radial-gradient(circle_at_50%_40%,#1e3b33_0%,#13241f_54%,#091310_100%)]',
     boardFrameClass:
-      'bg-gradient-to-b from-[#362f42] via-[#2b2535] to-[#221d2a] border-[#6b5b88]',
-    topGlowClass: 'bg-violet-400/22',
-    bottomGlowClass: 'bg-emerald-400/18',
-    badgeClass: 'bg-[#ede9fe] border-[#6d28d9] text-[#4c1d95]',
+      'bg-gradient-to-b from-[#3f3428] via-[#332a20] to-[#282018] border-[#6b5640]',
+    topGlowClass: 'bg-teal-400/20',
+    bottomGlowClass: 'bg-amber-300/20',
+    badgeClass: 'bg-[#f4ede0] border-[#8b7355] text-[#3a2d21]',
     enemyTileClass: 'painted-tile-enemy',
     playerTileClass: 'painted-tile-player',
+    fogColor: '#1b2a26',
+    fogDensity: 0.024,
+    hemiSkyColor: '#b7e4dc',
+    hemiGroundColor: '#5a3f29',
+    keyLightColor: '#ffe8c2',
+    keyLightIntensity: 1.75,
+    rimLightColor: '#4fd1c5',
+    fillLightColor: '#ffd7a6',
+    tileEnemyHex: '#4a3b32',
+    tilePlayerHex: '#1b4d3e',
+    tileBevelHex: '#3a2d21',
+    rimHex: '#6b513b',
+    bezelHex: '#b58d52',
+    plinthHex: '#41382d',
+    skirtHex: '#293630',
+    terraceRingHex: '#5eead4',
+    dividerHex: '#fbbf24',
   };
 }
 

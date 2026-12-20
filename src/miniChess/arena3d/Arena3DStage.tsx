@@ -8,7 +8,11 @@ import {
 } from './ChessBoard3D';
 import { useMiniChessGlbOverrides } from './glbLoader';
 import { useArena3DSync, type UseArena3DSyncParams } from './useArena3DSync';
-import type { CombatVisualEffect, FloatingCombatPopup } from '../types';
+import type {
+  ArenaRoundTheme,
+  CombatVisualEffect,
+  FloatingCombatPopup,
+} from '../types';
 import type { UnitModelOverrideMap } from './UnitMesh3D';
 
 export type { Board3DDragState };
@@ -21,6 +25,7 @@ export interface Arena3DStageProps extends UseArena3DSyncParams {
   deployCap: number;
   isSelectedFromBench?: boolean;
   qualityMode?: Arena3DQualityMode;
+  arenaTheme?: ArenaRoundTheme;
   className?: string;
   fallback?: React.ReactNode;
   modelOverrides?: UnitModelOverrideMap;
@@ -54,6 +59,7 @@ const Arena3DStage: React.FC<Arena3DStageProps> = ({
   deployCap,
   isSelectedFromBench = false,
   qualityMode = 'auto',
+  arenaTheme,
   className,
   fallback,
   modelOverrides,
@@ -167,6 +173,7 @@ const Arena3DStage: React.FC<Arena3DStageProps> = ({
       roundKey={roundKey}
       selectedUid={selectedUid}
       qualityMode={qualityMode}
+      arenaTheme={arenaTheme}
       className={className}
       fallback={fallback}
       modelOverrides={mergedOverrides}

@@ -17,6 +17,7 @@ import {
   ParticipantVectorAvatar,
 } from './assets';
 import {
+  ARENA_THEMES,
   BOT_PARTICIPANT_TEMPLATES,
   COMMANDER_BY_ID,
   COMMANDERS,
@@ -35,7 +36,7 @@ import { AetherChessArena } from './AetherChessArena';
 import { AudioSettingsControl } from './AudioSettingsControl';
 import { CommanderCardScene } from './CommanderCardScene';
 import { ModeArenaBackdrop } from './ModeArenaBackdrop';
-import type { CommanderId, Language, MiniChessScreenMode } from './types';
+import type { ArenaThemeId, CommanderId, Language, MiniChessScreenMode } from './types';
 import type { AuthUserSummary, PlayerChessStats } from '../services/authService';
 
 interface AetherChessFlowProps {
@@ -60,6 +61,27 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
   const [screenMode, setScreenMode] = useState<MiniChessScreenMode>('mode_select');
   const [selectedCommanderId, setSelectedCommanderId] =
     useState<CommanderId>('brave');
+  const [selectedArenaThemeId, setSelectedArenaThemeId] = useState<ArenaThemeId>(() => {
+    try {
+      const saved = window.sessionStorage.getItem('aether_chess_arena_theme') as ArenaThemeId;
+      if (saved === 'emerald_meadow' || saved === 'forest_grove' || saved === 'deep_ocean') {
+        return saved;
+      }
+      return 'emerald_meadow';
+    } catch {
+      return 'emerald_meadow';
+    }
+  });
+
+  const handleSelectArenaTheme = (themeId: ArenaThemeId) => {
+    unlockMiniChessAudio();
+    setSelectedArenaThemeId(themeId);
+    try {
+      window.sessionStorage.setItem('aether_chess_arena_theme', themeId);
+    } catch {
+      // Ignore storage access errors
+    }
+  };
   const [pendingEntryMode, setPendingEntryMode] = useState<'bot' | 'friend' | null>(
     null
   );
@@ -231,6 +253,7 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
       <AetherChessArena
         playerName={currentUser.displayName}
         commanderId={selectedCommanderId}
+        arenaThemeId={selectedArenaThemeId}
         language={language}
         isSoundEnabled={isSoundEnabled}
         isBgmEnabled={isBgmEnabled}
@@ -408,6 +431,35 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
             })}
           </div>
 
+          {/* 3 Arena Themes Selector */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-1 sm:gap-2 shrink-0 painted-panel rounded-xl px-2.5 sm:px-3 py-1 sm:py-1.5 [@media(max-height:520px)]:py-0.5">
+            <span className="text-[10px] sm:text-[11px] [@media(max-height:520px)]:text-[9.5px] font-black text-[#211b16] whitespace-nowrap shrink-0 flex items-center gap-1">
+              <span>🏟️</span>
+              <span>{language === 'en' ? 'Arena Theme:' : 'Tema Arena:'}</span>
+            </span>
+            <div className="grid grid-cols-3 gap-1 sm:gap-1.5 flex-1 max-w-lg">
+              {ARENA_THEMES.map((th) => {
+                const active = th.id === selectedArenaThemeId;
+                return (
+                  <button
+                    key={th.id}
+                    type="button"
+                    onClick={() => handleSelectArenaTheme(th.id)}
+                    className={`h-7 sm:h-8 [@media(max-height:520px)]:h-6 px-1.5 rounded-lg border text-[10px] sm:text-[11px] [@media(max-height:520px)]:text-[9.5px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-all truncate ${
+                      active
+                        ? 'bg-[#1b2824] text-[#fffdf8] border-[#211b16] ring-2 ring-amber-400 shadow-xs'
+                        : 'bg-white/80 text-[#211b16] border-[#cbb797] hover:border-[#211b16]'
+                    }`}
+                    title={language === 'en' ? th.descEn : th.desc}
+                  >
+                    <span className="text-xs">{th.iconTag}</span>
+                    <span className="truncate">{language === 'en' ? th.nameEn : th.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Action Row */}
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -464,6 +516,13 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
             <p className="text-xs font-bold text-[#0b4f4a]">
               {mc.enterArenaCountdown.replace('{sec}', String(enterCountdownSec ?? 0))}
             </p>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#0f766e]/15 border border-[#0f766e]/30 text-[10.5px] font-extrabold text-[#0b4f4a] mx-auto">
+              <span>🏟️</span>
+              <span>{language === 'en' ? 'Arena:' : 'Arena:'}</span>
+              <span className="text-[#0f766e] font-black">
+                {ARENA_THEMES.find((t) => t.id === selectedArenaThemeId)?.[language === 'en' ? 'nameEn' : 'name']}
+              </span>
+            </div>
             <p className="text-[11px] text-[#5a4e42] line-clamp-2">
               {mc.commanderEnteringSub.replace('{name}', selectedCmd.name)}
             </p>
@@ -571,6 +630,34 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                 </button>
               );
             })}
+          </div>
+
+          {/* Arena Theme Selector in Waiting Room */}
+          <div className="flex items-center justify-between gap-1.5 painted-panel rounded-xl px-2.5 py-1">
+            <span className="text-[10px] sm:text-[11px] font-black text-[#211b16] whitespace-nowrap shrink-0 flex items-center gap-1">
+              <span>🏟️</span>
+              <span className="hidden sm:inline">{language === 'en' ? 'Arena:' : 'Tema Arena:'}</span>
+            </span>
+            <div className="grid grid-cols-3 gap-1 flex-1 max-w-sm">
+              {ARENA_THEMES.map((th) => {
+                const active = th.id === selectedArenaThemeId;
+                return (
+                  <button
+                    key={th.id}
+                    type="button"
+                    onClick={() => handleSelectArenaTheme(th.id)}
+                    className={`h-6 sm:h-7 px-1.5 rounded-lg border text-[9.5px] sm:text-[10.5px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-all truncate ${
+                      active
+                        ? 'bg-[#1b2824] text-[#fffdf8] border-[#211b16] ring-1 ring-amber-400'
+                        : 'bg-white/80 text-[#211b16] border-[#cbb797] hover:border-[#211b16]'
+                    }`}
+                  >
+                    <span>{th.iconTag}</span>
+                    <span className="truncate">{language === 'en' ? th.nameEn : th.name}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* 4-Seat Roster */}

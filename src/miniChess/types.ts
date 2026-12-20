@@ -320,8 +320,11 @@ export interface RoundBannerSummary {
   otherUpdates: string[];
 }
 
+export type ArenaThemeId = 'emerald_meadow' | 'forest_grove' | 'deep_ocean';
+
 export interface ArenaRoundTheme {
   id: string;
+  themeId: ArenaThemeId;
   name: string;
   nameEn: string;
   patternType: 'dots' | 'grid' | 'diamond' | 'waves';
@@ -333,4 +336,21 @@ export interface ArenaRoundTheme {
   badgeClass: string;
   enemyTileClass: string;
   playerTileClass: string;
+  fogColor: string;
+  fogDensity: number;
+  hemiSkyColor: string;
+  hemiGroundColor: string;
+  keyLightColor: string;
+  keyLightIntensity: number;
+  rimLightColor: string;
+  fillLightColor: string;
+  tileEnemyHex: string;
+  tilePlayerHex: string;
+  tileBevelHex: string;
+  rimHex: string;
+  bezelHex: string;
+  plinthHex: string;
+  skirtHex: string;
+  terraceRingHex: string;
+  dividerHex: string;
 }

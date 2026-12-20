@@ -133,6 +133,46 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
+.painted-tile-forest-player {
+  background: linear-gradient(180deg, #f2f9ed 0%, #d4e8c8 100%);
+  border-color: #659b58;
+  border-bottom-width: 3px;
+  border-bottom-color: #3d6b33;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.painted-tile-forest-player:hover:not(:disabled) {
+  background: linear-gradient(180deg, #f8fdf5 0%, #c8e5bc 100%);
+}
+
+.painted-tile-forest-enemy {
+  background: linear-gradient(180deg, #fdf8ee 0%, #eddcc3 100%);
+  border-color: #ab8e67;
+  border-bottom-width: 3px;
+  border-bottom-color: #7a5f39;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.painted-tile-ocean-player {
+  background: linear-gradient(180deg, #eef9fd 0%, #ccebf7 100%);
+  border-color: #5aa7cb;
+  border-bottom-width: 3px;
+  border-bottom-color: #2e7497;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.painted-tile-ocean-player:hover:not(:disabled) {
+  background: linear-gradient(180deg, #f5fcff 0%, #bde4f3 100%);
+}
+
+.painted-tile-ocean-enemy {
+  background: linear-gradient(180deg, #f0f4fa 0%, #d2dff0 100%);
+  border-color: #7695bc;
+  border-bottom-width: 3px;
+  border-bottom-color: #47668d;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
 .painted-btn-primary {
   background: linear-gradient(180deg, #149689 0%, #0d6e65 100%);
   color: #fffdf8;

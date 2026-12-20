@@ -4,21 +4,29 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { BOARD_SIZE } from '../constants';
 import {
   BOARD_SPAN,
-  getTileColorHex,
+  getThemeTileColorHex,
   gridToWorld,
   isPlayerZoneRow,
+  THEME_TILE_PALETTE_3D,
   TILE_GAP,
   TILE_HEIGHT,
   TILE_SIZE,
   worldToGrid,
 } from './BoardAdapter';
+import { createArenaDecorManager, type ArenaDecorHandle } from './ArenaDecor3D';
 import { arena3dCache, sharedUnitGeos } from './sharedResources';
 import type { UnitModelOverrideMap } from './UnitMesh3D';
 import { Arena3DUnitAnimator, type Arena3DSyncUnit } from './useArena3DSync';
 import { CombatVfxPool } from './CombatVfxPool';
 import { Arena3DErrorBoundary, detectWebGLSupport } from './WebGLGuard';
 import { FactionVectorIcon, RoleVectorIcon } from '../assets';
-import type { CombatVisualEffect, FloatingCombatPopup, GamePhase } from '../types';
+import type {
+  ArenaRoundTheme,
+  ArenaThemeId,
+  CombatVisualEffect,
+  FloatingCombatPopup,
+  GamePhase,
+} from '../types';
 
 export type TileDropState = 'valid' | 'swap' | 'invalid' | 'none';
 export type Arena3DQualityMode = 'auto' | 'high' | 'low';
@@ -38,6 +46,7 @@ export interface ChessBoard3DProps {
   roundKey?: string | number;
   selectedUid?: string | null;
   qualityMode?: Arena3DQualityMode;
+  arenaTheme?: ArenaRoundTheme;
   className?: string;
   fallback?: React.ReactNode;
   modelOverrides?: UnitModelOverrideMap;
@@ -65,15 +74,30 @@ function renderStarsBadge(star: 1 | 2 | 3): string {
   return star === 3 ? '★★★' : star === 2 ? '★★' : '★';
 }
 
-function buildBoardStructure(castShadow: boolean): {
+interface BoardVisualRefs {
   boardGroup: THREE.Group;
   ownedGeos: THREE.BufferGeometry[];
   ownedMats: THREE.Material[];
-} {
+  tiles: Array<{ mesh: THREE.Mesh; row: number; col: number }>;
+  rimMesh: THREE.Mesh;
+  bezelMesh: THREE.Mesh;
+  playerEdge: THREE.Mesh;
+  enemyEdge: THREE.Mesh;
+  plinth: THREE.Mesh;
+  skirt: THREE.Mesh;
+  terraceRing: THREE.Mesh;
+  divider: THREE.Mesh;
+}
+
+function buildBoardStructure(
+  castShadow: boolean,
+  themeId: ArenaThemeId = 'emerald_meadow'
+): BoardVisualRefs {
   const boardGroup = new THREE.Group();
   boardGroup.name = 'chess_board_6x6';
   const ownedGeos: THREE.BufferGeometry[] = [];
   const ownedMats: THREE.Material[] = [];
+  const tiles: Array<{ mesh: THREE.Mesh; row: number; col: number }> = [];
 
   // Shared single tile geometry across all 36 cells
   const tileGeo = new THREE.BoxGeometry(
@@ -85,13 +109,14 @@ function buildBoardStructure(castShadow: boolean): {
 
   for (let r = 0; r < BOARD_SIZE; r++) {
     for (let c = 0; c < BOARD_SIZE; c++) {
-      const hex = getTileColorHex(r, c);
+      const hex = getThemeTileColorHex(r, c, themeId);
       const mat = arena3dCache.getToonMaterial(hex);
       const tile = new THREE.Mesh(tileGeo, mat);
       const pos = gridToWorld(r, c, -TILE_HEIGHT / 2);
       tile.position.set(pos.x, pos.y, pos.z);
       tile.receiveShadow = true;
       boardGroup.add(tile);
+      tiles.push({ mesh: tile, row: r, col: c });
     }
   }
 
@@ -115,14 +140,15 @@ function buildBoardStructure(castShadow: boolean): {
   boardGroup.add(bezelMesh);
   ownedGeos.push(bezelGeo);
 
-  // Zone edge accent strips (jade player edge vs warm terracotta enemy edge)
+  // Zone edge accent strips (player edge vs enemy edge)
+  const pal = THEME_TILE_PALETTE_3D[themeId] ?? THEME_TILE_PALETTE_3D.emerald_meadow;
   const edgeStripGeo = new THREE.BoxGeometry(BOARD_SPAN + 0.24, 0.05, 0.12);
-  const playerEdgeMat = arena3dCache.getToonMaterial('#14b8a6', {
-    emissive: '#0d9488',
+  const playerEdgeMat = arena3dCache.getToonMaterial(pal.playerEdge, {
+    emissive: pal.playerEdgeEmissive,
     emissiveIntensity: 0.35,
   });
-  const enemyEdgeMat = arena3dCache.getToonMaterial('#f87171', {
-    emissive: '#b91c1c',
+  const enemyEdgeMat = arena3dCache.getToonMaterial(pal.botEdge, {
+    emissive: pal.botEdgeEmissive,
     emissiveIntensity: 0.32,
   });
   const playerEdge = new THREE.Mesh(edgeStripGeo, playerEdgeMat);
@@ -230,7 +256,20 @@ function buildBoardStructure(castShadow: boolean): {
   }
   ownedGeos.push(pillarGeo, pillarCapGeo, capGeo, lanternRingGeo);
 
-  return { boardGroup, ownedGeos, ownedMats };
+  return {
+    boardGroup,
+    ownedGeos,
+    ownedMats,
+    tiles,
+    rimMesh,
+    bezelMesh,
+    playerEdge,
+    enemyEdge,
+    plinth,
+    skirt,
+    terraceRing,
+    divider,
+  };
 }
 
 const ChessBoard3DInner: React.FC<
@@ -243,6 +282,7 @@ const ChessBoard3DInner: React.FC<
   roundKey = 1,
   selectedUid = null,
   qualityMode = 'auto',
+  arenaTheme,
   className = '',
   modelOverrides,
   getTileDropState,
@@ -263,6 +303,9 @@ const ChessBoard3DInner: React.FC<
   const hoverRingRef = useRef<THREE.Mesh | null>(null);
   const zonePlateRef = useRef<THREE.Mesh | null>(null);
   const applyQualityRef = useRef<((low: boolean) => void) | null>(null);
+  const applyThemeRef = useRef<((theme: ArenaRoundTheme | undefined) => void) | null>(null);
+  const arenaThemeRef = useRef<ArenaRoundTheme | undefined>(arenaTheme);
+  arenaThemeRef.current = arenaTheme;
 
   const unitHudRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const popupHudRefs = useRef<Map<string, HTMLSpanElement>>(new Map());
@@ -398,21 +441,84 @@ const ChessBoard3DInner: React.FC<
     fillLight.position.set(-2.5, 3.8, 7.5);
     scene.add(fillLight);
 
-    const { boardGroup, ownedGeos, ownedMats } = buildBoardStructure(!initialLow);
+    const initialTheme = arenaThemeRef.current;
+    const initialThemeId: ArenaThemeId = initialTheme?.themeId ?? 'emerald_meadow';
+    const boardRefs = buildBoardStructure(!initialLow, initialThemeId);
+    const { boardGroup, ownedGeos, ownedMats } = boardRefs;
     scene.add(boardGroup);
+
+    const decorManager: ArenaDecorHandle = createArenaDecorManager(
+      initialThemeId,
+      initialLow || isSoftwareGl
+    );
+    scene.add(decorManager.group);
 
     // Subtle player-zone placement sheet visible when selecting/dragging in PREP
     const zonePlateGeo = new THREE.PlaneGeometry(BOARD_SPAN - 0.08, BOARD_SPAN * 0.5 - 0.06);
     ownedGeos.push(zonePlateGeo);
+    const initPal =
+      THEME_TILE_PALETTE_3D[initialThemeId] ?? THEME_TILE_PALETTE_3D.emerald_meadow;
     const zonePlate = new THREE.Mesh(
       zonePlateGeo,
-      arena3dCache.getBasicMaterial('#10b981', 0.14, true)
+      arena3dCache.getBasicMaterial(initPal.zonePlate, 0.14, true)
     );
     zonePlate.rotation.x = -Math.PI / 2;
     zonePlate.position.set(0, 0.008, BOARD_SPAN * 0.25);
     zonePlate.visible = false;
     scene.add(zonePlate);
     zonePlateRef.current = zonePlate;
+
+    const applyTheme = (theme: ArenaRoundTheme | undefined) => {
+      const themeId: ArenaThemeId = theme?.themeId ?? 'emerald_meadow';
+      const fogColor = theme?.fogColor ?? '#1b2a26';
+      const fogDensity = theme?.fogDensity ?? 0.024;
+      if (scene.fog instanceof THREE.FogExp2) {
+        scene.fog.color.set(fogColor);
+        scene.fog.density = fogDensity;
+      } else {
+        scene.fog = new THREE.FogExp2(fogColor, fogDensity);
+      }
+      hemi.color.set(theme?.hemiSkyColor ?? '#b7e4dc');
+      hemi.groundColor.set(theme?.hemiGroundColor ?? '#5a3f29');
+      keyLight.color.set(theme?.keyLightColor ?? '#ffe8c2');
+      keyLight.intensity = theme?.keyLightIntensity ?? 1.75;
+      rimLight.color.set(theme?.rimLightColor ?? '#4fd1c5');
+      fillLight.color.set(theme?.fillLightColor ?? '#ffd7a6');
+
+      for (let i = 0; i < boardRefs.tiles.length; i++) {
+        const t = boardRefs.tiles[i];
+        t.mesh.material = arena3dCache.getToonMaterial(
+          getThemeTileColorHex(t.row, t.col, themeId)
+        );
+      }
+      boardRefs.rimMesh.material = arena3dCache.getToonMaterial(theme?.rimHex ?? '#6b513b');
+      boardRefs.bezelMesh.material = arena3dCache.getToonMaterial(theme?.bezelHex ?? '#b58d52');
+      boardRefs.plinth.material = arena3dCache.getToonMaterial(theme?.plinthHex ?? '#41382d');
+      boardRefs.skirt.material = arena3dCache.getToonMaterial(theme?.skirtHex ?? '#293630');
+      boardRefs.terraceRing.material = arena3dCache.getBasicMaterial(
+        theme?.terraceRingHex ?? '#5eead4',
+        0.28,
+        true
+      );
+      boardRefs.divider.material = arena3dCache.getBasicMaterial(
+        theme?.dividerHex ?? '#fbbf24',
+        0.94,
+        true
+      );
+      const pal = THEME_TILE_PALETTE_3D[themeId] ?? THEME_TILE_PALETTE_3D.emerald_meadow;
+      boardRefs.playerEdge.material = arena3dCache.getToonMaterial(pal.playerEdge, {
+        emissive: pal.playerEdgeEmissive,
+        emissiveIntensity: 0.35,
+      });
+      boardRefs.enemyEdge.material = arena3dCache.getToonMaterial(pal.botEdge, {
+        emissive: pal.botEdgeEmissive,
+        emissiveIntensity: 0.32,
+      });
+      zonePlate.material = arena3dCache.getBasicMaterial(pal.zonePlate, 0.14, true);
+      decorManager.setTheme(themeId);
+    };
+    applyThemeRef.current = applyTheme;
+    applyTheme(initialTheme);
 
     // Selection & hover highlight rings beneath tiles (reuse cached materials)
     const matHoverDefault = arena3dCache.getBasicMaterial('#5eead4', 0.72, true);
@@ -473,6 +579,7 @@ const ChessBoard3DInner: React.FC<
         scene.environment = low ? null : envTarget.texture;
       }
       vfxPool.setLowQuality(low || isSoftwareGl);
+      decorManager.setLowQuality(low || isSoftwareGl);
     };
     applyQualityRef.current = applyQuality;
 
@@ -898,6 +1005,7 @@ const ChessBoard3DInner: React.FC<
       const elapsed = clock.elapsedTime;
       animator.step(dt, elapsed);
       vfxPool.step(dt);
+      decorManager.step(dt, elapsed);
 
       // Show gentle player-zone highlight when selecting/dragging during PREP
       const isPrep = phaseRef.current === 'PREP';
@@ -972,9 +1080,11 @@ const ChessBoard3DInner: React.FC<
 
       vfxPool.dispose();
       vfxPoolRef.current = null;
+      decorManager.dispose();
       animator.reset();
       animatorRef.current = null;
       applyQualityRef.current = null;
+      applyThemeRef.current = null;
       selectRingRef.current = null;
       hoverRingRef.current = null;
       zonePlateRef.current = null;
@@ -998,6 +1108,11 @@ const ChessBoard3DInner: React.FC<
     if (isSoftwareGl) return;
     applyQualityRef.current?.(qualityMode === 'low');
   }, [qualityMode, isSoftwareGl]);
+
+  // Apply arenaTheme changes dynamically without recreating renderer
+  useEffect(() => {
+    applyThemeRef.current?.(arenaTheme);
+  }, [arenaTheme]);
 
   // Clear stale animations/KO entries/VFX pool when round resets or new match starts
   useEffect(() => {
