@@ -1895,7 +1895,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       <div
         className={`absolute inset-0 z-0 flex items-center justify-center overflow-hidden ${
           !use3DView
-            ? 'pt-[42px] sm:pt-[48px] [@media(max-height:500px)]:pt-[34px] pb-[34px] sm:pb-1.5 [@media(max-height:500px)]:pb-1 px-1'
+            ? 'pt-[42px] sm:pt-[48px] [@media(max-height:500px)]:pt-[34px] pb-[44px] sm:pb-1.5 [@media(max-height:500px)]:pb-1 px-1'
             : ''
         }`}
       >
@@ -1910,10 +1910,10 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     const renderBenchBar = (attachedTo2DBoard: boolean) => (
                       <div
                         data-mc-drop-bench-bar="1"
-                        className={`pointer-events-auto grid grid-cols-6 gap-0.5 sm:gap-1 rounded-xl border p-0.5 sm:p-1 transition-colors ${
+                        className={`pointer-events-auto grid grid-cols-8 gap-0.5 md:gap-1 rounded-xl border p-0.5 sm:p-1 transition-colors ${
                           attachedTo2DBoard
                             ? 'w-full shadow-md'
-                            : 'w-[min(94vw,430px)] [@media(max-height:500px)]:w-[min(46vw,290px)] sm:w-[min(43vw,330px)] md:w-[min(46vw,395px)] lg:w-[min(48vw,520px)] border-t-2 border-t-[#e6c48c]/85 shadow-xl'
+                            : 'w-[min(97vw,450px)] [@media(max-height:500px)]:w-[min(45vw,300px)] sm:w-[min(42vw,310px)] md:w-[min(46vw,410px)] lg:w-[min(51vw,540px)] border-t-2 border-t-[#e6c48c]/85 shadow-xl'
                         } ${
                           board3DDrag?.benchIndex !== null && board3DDrag !== null
                             ? 'bg-emerald-950/90 border-emerald-400 ring-2 ring-emerald-400/75'
@@ -1976,7 +1976,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                   setSelectedUid(null);
                                 }
                               }}
-                              className={`min-h-[34px] sm:min-h-[38px] lg:min-h-[44px] rounded-lg border p-0.5 flex flex-col items-center justify-center transition-all cursor-pointer disabled:opacity-55 ${
+                              className={`min-h-[34px] [@media(max-height:500px)]:min-h-[30px] sm:min-h-[36px] lg:min-h-[44px] rounded-md sm:rounded-lg border px-0.5 py-0.5 flex flex-col items-center justify-center transition-all cursor-pointer disabled:opacity-55 ${
                                 isBenchHover
                                   ? 'bg-emerald-900/95 border-amber-300 ring-2 ring-amber-400'
                                   : isSelected
@@ -1990,16 +1990,16 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                             >
                               {unit && def ? (
                                 <>
-                                  <span className="text-[6.5px] lg:text-[8px] font-black text-amber-300 leading-none">
+                                  <span className="text-[6px] lg:text-[7.5px] font-black text-amber-300 leading-none">
                                     {renderStarsText(unit.star)}
                                   </span>
-                                  <MiniChessHeroVector heroId={unit.heroId} team="player" size={22} className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-                                  <span className="text-[6px] lg:text-[7.5px] font-extrabold text-[#f7f0e2] truncate max-w-full leading-none">
+                                  <MiniChessHeroVector heroId={unit.heroId} team="player" size={22} className="w-3.5 h-3.5 sm:w-4 sm:h-4 md:w-5 md:h-5 lg:w-6 lg:h-6" />
+                                  <span className="text-[5.5px] sm:text-[6px] lg:text-[7.5px] font-extrabold text-[#f7f0e2] truncate max-w-full leading-none">
                                     {def.name}
                                   </span>
                                 </>
                               ) : (
-                                <span className="text-[8.5px] font-bold opacity-65">
+                                <span className="text-[8px] font-bold opacity-65">
                                   {canAcceptSelectedBoardHero ? '↓' : bIdx + 1}
                                 </span>
                               )}
@@ -2375,7 +2375,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
                     if (use3DView) {
                       const centeredFallback = (
-                        <div className={`relative w-full max-w-[min(97vw,calc((100dvh-7.4rem)*0.84),460px)] [@media(max-height:500px)]:max-w-[min(52vw,calc((100dvh-3.6rem)*0.84),330px)] sm:max-w-[min(54vw,calc((100dvh-5.2rem)*0.84),460px)] md:max-w-[min(56vw,calc((100dvh-5.2rem)*0.84),520px)] lg:max-w-[min(58vw,calc((100dvh-5.2rem)*0.84),600px)] mx-auto border-[3px] rounded-2xl p-1 sm:p-1.5 shadow-2xl ${arenaTheme.boardFrameClass}`}>
+                        <div className={`relative w-full max-w-[min(97vw,calc((100dvh-7.8rem)*0.84),460px)] [@media(max-height:500px)]:max-w-[min(52vw,calc((100dvh-3.6rem)*0.84),330px)] sm:max-w-[min(54vw,calc((100dvh-5.2rem)*0.84),460px)] md:max-w-[min(56vw,calc((100dvh-5.2rem)*0.84),520px)] lg:max-w-[min(58vw,calc((100dvh-5.2rem)*0.84),600px)] mx-auto border-[3px] rounded-2xl p-1 sm:p-1.5 shadow-2xl ${arenaTheme.boardFrameClass}`}>
                           {board2DFallback}
                         </div>
                       );
@@ -2411,7 +2411,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                             />
                           </Suspense>
 
-                          {/* Board-Attached 6-Slot Bench Dock (3D mode) */}
+                          {/* Board-Attached 8-Slot Bench Dock (3D mode) */}
                           <div className="pointer-events-none absolute inset-x-0 bottom-[44px] sm:bottom-1.5 [@media(max-height:500px)]:bottom-1 z-20 flex justify-center px-1">
                             {renderBenchBar(false)}
                           </div>
@@ -2420,7 +2420,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     }
 
                     return (
-                      <div className={`relative z-10 w-full max-w-[min(97vw,calc((100dvh-7.4rem)*0.84),460px)] [@media(max-height:500px)]:max-w-[min(52vw,calc((100dvh-3.6rem)*0.84),330px)] sm:max-w-[min(54vw,calc((100dvh-5.2rem)*0.84),460px)] md:max-w-[min(56vw,calc((100dvh-5.2rem)*0.84),520px)] lg:max-w-[min(58vw,calc((100dvh-5.2rem)*0.84),600px)] mx-auto border-[3px] rounded-2xl p-1 sm:p-1.5 shadow-2xl transition-all duration-500 ${arenaTheme.boardFrameClass}`}>
+                      <div className={`relative z-10 w-full max-w-[min(97vw,calc((100dvh-7.8rem)*0.84),460px)] [@media(max-height:500px)]:max-w-[min(52vw,calc((100dvh-3.6rem)*0.84),330px)] sm:max-w-[min(54vw,calc((100dvh-5.2rem)*0.84),460px)] md:max-w-[min(56vw,calc((100dvh-5.2rem)*0.84),520px)] lg:max-w-[min(58vw,calc((100dvh-5.2rem)*0.84),600px)] mx-auto border-[3px] rounded-2xl p-1 sm:p-1.5 shadow-2xl transition-all duration-500 ${arenaTheme.boardFrameClass}`}>
                         <div
                           aria-hidden="true"
                           className="pointer-events-none absolute inset-0 rounded-xl overflow-hidden z-0"
@@ -3056,7 +3056,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       </div>
 
       {/* Standalone Bottom-Right Collapsible Shop & Sell Container (separate from board+bench) */}
-      <div className="pointer-events-none fixed bottom-1.5 right-1.5 sm:bottom-2 sm:right-2 [@media(max-height:500px)]:bottom-1 [@media(max-height:500px)]:right-1 z-[26] flex flex-col items-end gap-1">
+      <div className="pointer-events-none fixed bottom-1.5 right-1.5 sm:bottom-2 sm:right-2 [@media(max-height:500px)]:bottom-1 [@media(max-height:500px)]:right-1 z-[26] flex flex-row sm:flex-col [@media(max-height:500px)]:flex-col items-center sm:items-end [@media(max-height:500px)]:items-end gap-1.5 sm:gap-1">
         {isDraggingBenchHero && (
           <div
             data-mc-drop-sell="1"
@@ -3113,7 +3113,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               </button>
             </div>
           ) : (
-            <div className="w-[186px] [@media(max-height:500px)]:w-[158px] sm:w-[172px] md:w-[196px] lg:w-[236px] flex flex-col gap-1">
+            <div className="w-[184px] [@media(max-height:500px)]:w-[158px] sm:w-[172px] md:w-[192px] lg:w-[232px] flex flex-col gap-1">
               {/* Compact Gold & Shop Actions Header */}
               <div className="flex items-center gap-0.5">
                 <div

@@ -786,12 +786,12 @@ const ChessBoard3DInner: React.FC<
     const projectHudOverlays = () => {
       const isNarrowPortrait = width < 640 && height >= 500;
       const bottomDockGuard = isNarrowPortrait
-        ? 96
+        ? 98
         : height < 500
-          ? 56
+          ? 54
           : width >= 1024
-            ? 70
-            : 62;
+            ? 74
+            : 64;
       const safeMaxY = Math.max(44, height - bottomDockGuard);
       const popupMinX = 28;
       const popupMaxX = Math.max(popupMinX, width - 28);

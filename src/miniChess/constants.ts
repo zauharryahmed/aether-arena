@@ -14,7 +14,7 @@ import type {
 } from './types';
 
 export const BOARD_SIZE = 6;
-export const BENCH_CAPACITY = 6;
+export const BENCH_CAPACITY = 8;
 export const TACTICIAN_MAX_HP = 100;
 export const INITIAL_GOLD = 5;
 export const INITIAL_DEPLOY_CAP = 3;
