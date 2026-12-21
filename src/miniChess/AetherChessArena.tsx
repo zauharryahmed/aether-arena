@@ -384,6 +384,10 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const shopLockedRef = useRef(shopLocked);
   shopLockedRef.current = shopLocked;
   const [isShopCollapsed, setIsShopCollapsed] = useState(false);
+  const shopOpen = !isShopCollapsed;
+  const shopPanelRef = useRef<HTMLDivElement | null>(null);
+  const shopToggleBtnRef = useRef<HTMLButtonElement | null>(null);
+  const pointerDownInsideShopRef = useRef(false);
 
   const [mergedHighlightUids, setMergedHighlightUids] = useState<string[]>([]);
   const [goGoChoices, setGoGoChoices] = useState<GoGoCardDef[]>([]);
@@ -410,6 +414,10 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const dragStateRef = useRef(dragState);
   dragStateRef.current = dragState;
   const [board3DDrag, setBoard3DDrag] = useState<Board3DDragState | null>(null);
+  const board3DDragRef = useRef(board3DDrag);
+  board3DDragRef.current = board3DDrag;
+  const isDraggingRef = useRef(false);
+  isDraggingRef.current = Boolean(dragState?.active || board3DDrag);
   const suppressClickRef = useRef(false);
   const sellingUidsRef = useRef<Set<string>>(new Set());
 
@@ -475,6 +483,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   roundRef.current = round;
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
+  const prevPhaseRef = useRef<GamePhase>(phase);
+  useEffect(() => {
+    if (prevPhaseRef.current !== phase) {
+      prevPhaseRef.current = phase;
+      pointerDownInsideShopRef.current = false;
+      setIsShopCollapsed(true);
+    }
+  }, [phase]);
   const ownedUnitsRef = useRef(ownedUnits);
   ownedUnitsRef.current = ownedUnits;
   const deployCapRef = useRef(deployCap);
@@ -680,6 +696,81 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       window.removeEventListener('pointerdown', handleOutsidePointerDown, true);
     };
   }, [inspectedSynergyId]);
+
+  useEffect(() => {
+    const clearPointerInsideShop = () => {
+      pointerDownInsideShopRef.current = false;
+    };
+    window.addEventListener('pointerup', clearPointerInsideShop, true);
+    window.addEventListener('pointercancel', clearPointerInsideShop, true);
+    window.addEventListener('blur', clearPointerInsideShop);
+    return () => {
+      window.removeEventListener('pointerup', clearPointerInsideShop, true);
+      window.removeEventListener('pointercancel', clearPointerInsideShop, true);
+      window.removeEventListener('blur', clearPointerInsideShop);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!shopOpen) {
+      pointerDownInsideShopRef.current = false;
+      return;
+    }
+
+    const isPointInRect = (x: number, y: number, rect: DOMRect) =>
+      x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      // Never auto-close while dragging a hero/tower or dragging to sell
+      if (isDraggingRef.current || dragStateRef.current?.active || board3DDragRef.current) {
+        return;
+      }
+
+      const target = e.target;
+      const shopEl = shopPanelRef.current;
+      const toggleEl = shopToggleBtnRef.current;
+
+      const hitToggle =
+        (toggleEl && target instanceof Node && toggleEl.contains(target)) ||
+        (target instanceof Element && Boolean(target.closest('[data-mc-shop-toggle="1"]')));
+      if (hitToggle) {
+        pointerDownInsideShopRef.current = true;
+        return;
+      }
+
+      const hitShopDom =
+        (shopEl && target instanceof Node && shopEl.contains(target)) ||
+        (target instanceof Element &&
+          Boolean(
+            target.closest(
+              '[data-mc-shop-panel="1"], [data-mc-drop-sell="1"], [data-mc-gold-tooltip="1"]'
+            )
+          ));
+      if (hitShopDom) {
+        pointerDownInsideShopRef.current = true;
+        return;
+      }
+
+      // Guard canvas pointer coordinates against the shop bounding box
+      if (shopEl && target instanceof Element && target.tagName === 'CANVAS') {
+        if (isPointInRect(e.clientX, e.clientY, shopEl.getBoundingClientRect())) {
+          pointerDownInsideShopRef.current = true;
+          return;
+        }
+      }
+
+      if (pointerDownInsideShopRef.current) {
+        return;
+      }
+
+      setIsShopCollapsed(true);
+    };
+
+    window.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+    };
+  }, [shopOpen]);
 
   const nextOpponentBot = useMemo(() => {
     const aliveOthers = participants.filter(
@@ -1914,6 +2005,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     setIsRewardModalOpen(false);
     sellingUidsRef.current.clear();
     setDragState(null);
+    setBoard3DDrag(null);
+    pointerDownInsideShopRef.current = false;
+    setIsShopCollapsed(true);
     setParticipants(createInitialParticipants(playerName, mc.you));
     setOwnedUnits(createStarterOwnedUnits());
     setShopSlots(rollShopSlots(1));
@@ -3171,6 +3265,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         })()}
 
         <div
+          ref={shopPanelRef}
+          data-mc-shop-panel="1"
           data-mc-hud-block="1"
           className="pointer-events-auto relative shrink-0 flex flex-col gap-1 rounded-xl bg-[#1a1510]/90 border border-[#c8a97e]/55 p-1 text-[#f7f0e2] shadow-2xl"
         >
@@ -3188,19 +3284,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                 <span>{gold}</span>
               </div>
               <button
-                type="button"
-                disabled={isLocked || shopLocked || (freeRerolls <= 0 && gold < REROLL_COST)}
-                onClick={handleRerollShop}
-                className="h-6 px-1.5 rounded-lg bg-[#2c241c] hover:bg-[#3a2f24] border border-[#c8a97e]/55 text-[9.5px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
-              >
-                <RefreshCw className="w-2.5 h-2.5 text-emerald-300" />
-                <span className="hidden sm:inline">
-                  {freeRerolls > 0
-                    ? mc.rerollFree.replace('{n}', String(freeRerolls))
-                    : mc.rerollPaid.replace('{cost}', String(REROLL_COST))}
-                </span>
-              </button>
-              <button
+                ref={shopToggleBtnRef}
+                data-mc-shop-toggle="1"
                 type="button"
                 onClick={() => setIsShopCollapsed(false)}
                 className="h-6 px-1.5 rounded-lg bg-teal-900/90 hover:bg-teal-800 border border-teal-400/75 text-teal-100 text-[9.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
@@ -3269,6 +3354,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                 </button>
 
                 <button
+                  ref={shopToggleBtnRef}
+                  data-mc-shop-toggle="1"
                   type="button"
                   onClick={() => setIsShopCollapsed(true)}
                   className="h-6 w-6 rounded-md bg-[#2c241c] hover:bg-[#3b3025] border border-[#c8a97e]/55 text-[#e6d7be] inline-flex items-center justify-center cursor-pointer shrink-0"
@@ -3886,6 +3973,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
           onClick={() => setIsGoldTooltipOpen(false)}
         >
           <div
+            data-mc-gold-tooltip="1"
             className={`absolute ${
               isShopCollapsed
                 ? 'bottom-11 sm:bottom-12'
