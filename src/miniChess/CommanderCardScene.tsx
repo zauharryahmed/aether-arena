@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   drawCommanderSprite,
   getCommanderSpriteCacheGeneration,
   getCommanderSpriteEntry,
+  isCommanderSpriteReady,
   loadCommanderSprite,
+  registerCommanderCacheResetListener,
   subscribeCommanderSprite,
 } from './commanderSpriteCache';
 import type { CommanderId } from './types';
@@ -18,36 +20,37 @@ const CARD_THEME: Record<
   { bg: string; glow: string; ring: string; accent: string }
 > = {
   brave: {
-    bg: 'linear-gradient(145deg, #fff5f5 0%, #fecaca 52%, rgba(220,38,38,0.82) 100%)',
-    glow: 'radial-gradient(circle at 74% 68%, rgba(254,240,138,0.88) 0%, rgba(249,115,22,0.42) 48%, rgba(220,38,38,0) 78%)',
-    ring: 'rgba(239, 68, 68, 0.35)',
+    bg: 'linear-gradient(155deg, #fff5f5 0%, #fecaca 44%, #7f1d1d 100%)',
+    glow: 'radial-gradient(circle at 56% 38%, rgba(254,240,138,0.88) 0%, rgba(249,115,22,0.42) 44%, rgba(220,38,38,0) 72%)',
+    ring: 'rgba(254, 202, 202, 0.55)',
     accent: '#ef4444',
   },
   lovely: {
-    bg: 'linear-gradient(145deg, #fff5fa 0%, #fbcfe8 54%, rgba(236,72,153,0.78) 100%)',
-    glow: 'radial-gradient(circle at 74% 68%, rgba(254,240,138,0.86) 0%, rgba(244,114,182,0.4) 48%, rgba(219,39,119,0) 78%)',
-    ring: 'rgba(236, 72, 153, 0.34)',
+    bg: 'linear-gradient(155deg, #fff5fa 0%, #fbcfe8 44%, #831843 100%)',
+    glow: 'radial-gradient(circle at 56% 38%, rgba(254,240,138,0.88) 0%, rgba(244,114,182,0.42) 44%, rgba(219,39,119,0) 72%)',
+    ring: 'rgba(251, 207, 232, 0.55)',
     accent: '#ec4899',
   },
   genius: {
-    bg: 'linear-gradient(145deg, #f5f3ff 0%, #ddd6fe 54%, rgba(109,40,217,0.8) 100%)',
-    glow: 'radial-gradient(circle at 74% 68%, rgba(186,230,253,0.84) 0%, rgba(139,92,246,0.42) 48%, rgba(91,33,182,0) 78%)',
-    ring: 'rgba(139, 92, 246, 0.36)',
+    bg: 'linear-gradient(155deg, #f5f3ff 0%, #ddd6fe 44%, #3b0764 100%)',
+    glow: 'radial-gradient(circle at 56% 38%, rgba(186,230,253,0.86) 0%, rgba(139,92,246,0.42) 44%, rgba(91,33,182,0) 72%)',
+    ring: 'rgba(221, 214, 254, 0.55)',
     accent: '#8b5cf6',
   },
   hardy: {
-    bg: 'linear-gradient(145deg, #f0fdfa 0%, #99f6e4 54%, rgba(15,118,110,0.8) 100%)',
-    glow: 'radial-gradient(circle at 74% 68%, rgba(204,251,241,0.88) 0%, rgba(20,184,166,0.4) 48%, rgba(15,118,110,0) 78%)',
-    ring: 'rgba(20, 184, 166, 0.36)',
+    bg: 'linear-gradient(155deg, #f0fdfa 0%, #99f6e4 44%, #134e4a 100%)',
+    glow: 'radial-gradient(circle at 56% 38%, rgba(204,251,241,0.88) 0%, rgba(20,184,166,0.42) 44%, rgba(15,118,110,0) 72%)',
+    ring: 'rgba(153, 246, 228, 0.55)',
     accent: '#14b8a6',
   },
 };
 
 /**
  * Hand-painted 2.5D Commander & Passive-Skill Aura scene rendered inside each
- * Commander card on the Commander Select screen. Uses the cached PNG sprite
- * when ready (with safe headroom and idle/selected micro-motion), and falls
- * back seamlessly to the original SVG scene when loading or 404.
+ * Commander card on the Commander Select screen. Places the Commander sprite
+ * strictly in the upper visual stage above the bottom dark scrim so passive
+ * copy never collides with the character, and preserves canvas state across
+ * selection transitions without unmounting.
  */
 export const CommanderCardScene: React.FC<CommanderCardSceneProps> = ({
   commanderId,
@@ -61,17 +64,25 @@ export const CommanderCardScene: React.FC<CommanderCardSceneProps> = ({
     if (entry.status === 'idle') {
       loadCommanderSprite(commanderId);
     }
-    return subscribeCommanderSprite((loadedId) => {
+    const unsubSprite = subscribeCommanderSprite((loadedId) => {
       if (loadedId === commanderId) {
         setSpriteTick((t) => t + 1);
       }
     });
+    const unsubReset = registerCommanderCacheResetListener(() => {
+      loadCommanderSprite(commanderId);
+      setSpriteTick((t) => t + 1);
+    });
+    return () => {
+      unsubSprite();
+      unsubReset();
+    };
   }, [commanderId]);
 
-  const entry = getCommanderSpriteEntry(commanderId);
-  const isReady = entry.status === 'ready' && Boolean(entry.image);
+  const cacheGeneration = getCommanderSpriteCacheGeneration();
+  const isReady = isCommanderSpriteReady(commanderId);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isReady) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -84,14 +95,14 @@ export const CommanderCardScene: React.FC<CommanderCardSceneProps> = ({
     if (!ctx) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     drawCommanderSprite(ctx, commanderId, pixelSize, {
-      headroomRatio: 0.08,
+      headroomRatio: 0.1,
       framing: 'full',
     });
-  }, [commanderId, isReady, spriteTick, getCommanderSpriteCacheGeneration()]);
+  }, [commanderId, isReady, isSelected, spriteTick, cacheGeneration]);
 
   const sceneOpacity = isSelected
     ? 'opacity-100'
-    : 'opacity-85 group-hover:opacity-100';
+    : 'opacity-92 group-hover:opacity-100';
 
   if (isReady) {
     const theme = CARD_THEME[commanderId];
@@ -100,38 +111,46 @@ export const CommanderCardScene: React.FC<CommanderCardSceneProps> = ({
         aria-hidden="true"
         className={`absolute inset-0 pointer-events-none overflow-hidden transition-opacity ${sceneOpacity}`}
       >
-        {/* Themed painted gradient & aura glow */}
-        <div className="absolute inset-0" style={{ background: theme.bg }} />
-        <div className="absolute inset-0" style={{ background: theme.glow }} />
-        {/* Soft readability scrim on top-left so card copy stays razor crisp */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(125deg, rgba(255,252,245,0.88) 0%, rgba(255,252,245,0.52) 42%, rgba(255,252,245,0) 72%)',
-          }}
-        />
-        {/* Decorative aura ring under feet */}
-        <div
-          className="absolute -right-4 bottom-1 w-[74%] h-[22%] rounded-full border-2"
-          style={{ borderColor: theme.ring }}
-        />
-        {/* Full-body Commander PNG anchored lower-right with safe top headroom */}
-        <div className="absolute right-[-6%] bottom-[1%] top-[10%] w-[78%] flex items-end justify-end">
+        {/* Base painted sky & radial aura behind Commander */}
+        <div className="absolute inset-0 z-0" style={{ background: theme.bg }} />
+        <div className="absolute inset-0 z-0" style={{ background: theme.glow }} />
+
+        {/* Upper Visual Stage: strictly positioned above bottom description dock */}
+        <div className="absolute left-[10%] right-[4%] top-[4%] bottom-[44%] sm:bottom-[42%] [@media(max-height:520px)]:bottom-[46%] z-[4] flex items-end justify-center">
+          {/* Decorative aura ring under character feet */}
           <div
-            key={`${commanderId}-card-${isSelected ? 'sel' : 'idle'}`}
-            className={`w-full h-full flex items-end justify-end ssm-cmd-hover-lift ${
-              isSelected ? 'ssm-cmd-selected' : 'ssm-cmd-idle'
-            }`}
-          >
-            <canvas
-              ref={canvasRef}
-              width={360}
-              height={360}
-              className="w-full h-full object-contain object-bottom drop-shadow-[0_6px_12px_rgba(30,24,19,0.28)]"
-            />
+            className="absolute bottom-[2%] left-1/2 -translate-x-1/2 w-[66%] h-[16%] rounded-full border-2 shadow-[0_0_16px_rgba(255,255,255,0.35)]"
+            style={{
+              borderColor: theme.ring,
+              background:
+                'radial-gradient(ellipse at center, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 75%)',
+            }}
+          />
+          {/* Outer wrapper handles hover lift; inner wrapper preserves canvas across select toggle */}
+          <div className="w-full h-full flex items-end justify-center ssm-cmd-hover-lift">
+            <div
+              className={`w-full h-full flex items-end justify-center ${
+                isSelected ? 'ssm-cmd-selected' : 'ssm-cmd-idle'
+              }`}
+            >
+              <canvas
+                ref={canvasRef}
+                width={360}
+                height={360}
+                className="w-full h-full object-contain object-bottom drop-shadow-[0_6px_12px_rgba(22,16,12,0.36)]"
+              />
+            </div>
           </div>
         </div>
+
+        {/* Bottom dark gradient scrim behind description dock (z-10) */}
+        <div
+          className="absolute inset-x-0 bottom-0 h-[54%] sm:h-[52%] [@media(max-height:520px)]:h-[56%] z-10"
+          style={{
+            background:
+              'linear-gradient(to top, rgba(20,16,12,0.96) 0%, rgba(24,19,15,0.92) 64%, rgba(24,19,15,0.52) 86%, rgba(24,19,15,0) 100%)',
+          }}
+        />
       </div>
     );
   }
@@ -145,10 +164,11 @@ export const CommanderCardScene: React.FC<CommanderCardSceneProps> = ({
         aria-hidden="true"
         className={`absolute inset-0 pointer-events-none overflow-hidden transition-opacity ${sceneOpacity}`}
       >
+        <div className="absolute inset-0 z-0" style={{ background: CARD_THEME.brave.bg }} />
         <svg
           viewBox="0 0 240 220"
-          preserveAspectRatio="xMaxYMax slice"
-          className="w-full h-full block"
+          preserveAspectRatio="xMaxYMid meet"
+          className="absolute inset-x-0 top-0 h-[62%] w-full block z-[4]"
         >
           <defs>
             <linearGradient id="cmd-brave-sky" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -258,8 +278,13 @@ export const CommanderCardScene: React.FC<CommanderCardSceneProps> = ({
           <circle cx="212" cy="96" r="2.6" fill="#fb923c" className="mab-ember" style={{ animationDelay: '0.7s' }} />
           <circle cx="158" cy="88" r="2.2" fill="#fef08a" className="mab-ember" style={{ animationDelay: '1.3s' }} />
         </svg>
-        <div className="absolute inset-0 bg-gradient-to-b from-[#fffaf8]/92 via-[#fff4f2]/65 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#fffaf8]/78 via-[#fff8f6]/25 to-transparent" />
+        <div
+          className="absolute inset-x-0 bottom-0 h-[54%] sm:h-[52%] [@media(max-height:520px)]:h-[56%] z-10"
+          style={{
+            background:
+              'linear-gradient(to top, rgba(20,16,12,0.96) 0%, rgba(24,19,15,0.92) 64%, rgba(24,19,15,0.52) 86%, rgba(24,19,15,0) 100%)',
+          }}
+        />
       </div>
     );
   }
@@ -270,10 +295,11 @@ export const CommanderCardScene: React.FC<CommanderCardSceneProps> = ({
         aria-hidden="true"
         className={`absolute inset-0 pointer-events-none overflow-hidden transition-opacity ${sceneOpacity}`}
       >
+        <div className="absolute inset-0 z-0" style={{ background: CARD_THEME.lovely.bg }} />
         <svg
           viewBox="0 0 240 220"
-          preserveAspectRatio="xMaxYMax slice"
-          className="w-full h-full block"
+          preserveAspectRatio="xMaxYMid meet"
+          className="absolute inset-x-0 top-0 h-[62%] w-full block z-[4]"
         >
           <defs>
             <linearGradient id="cmd-lovely-sky" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -374,8 +400,13 @@ export const CommanderCardScene: React.FC<CommanderCardSceneProps> = ({
           <path d="M134 114 L137 105 L140 114 L149 117 L140 120 L137 129 L134 120 L125 117 Z" fill="#FBBF24" stroke={ink} strokeWidth="1.2" className="mab-pulse" />
           <path d="M214 82 L216.5 75 L219 82 L226 84.5 L219 87 L216.5 94 L214 87 L207 84.5 Z" fill="#F472B6" stroke={ink} strokeWidth="1" className="mab-pulse" />
         </svg>
-        <div className="absolute inset-0 bg-gradient-to-b from-[#fff9fc]/92 via-[#fdf0f6]/64 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#fff9fc]/78 via-[#fdf0f6]/25 to-transparent" />
+        <div
+          className="absolute inset-x-0 bottom-0 h-[54%] sm:h-[52%] [@media(max-height:520px)]:h-[56%] z-10"
+          style={{
+            background:
+              'linear-gradient(to top, rgba(20,16,12,0.96) 0%, rgba(24,19,15,0.92) 64%, rgba(24,19,15,0.52) 86%, rgba(24,19,15,0) 100%)',
+          }}
+        />
       </div>
     );
   }
@@ -386,10 +417,11 @@ export const CommanderCardScene: React.FC<CommanderCardSceneProps> = ({
         aria-hidden="true"
         className={`absolute inset-0 pointer-events-none overflow-hidden transition-opacity ${sceneOpacity}`}
       >
+        <div className="absolute inset-0 z-0" style={{ background: CARD_THEME.genius.bg }} />
         <svg
           viewBox="0 0 240 220"
-          preserveAspectRatio="xMaxYMax slice"
-          className="w-full h-full block"
+          preserveAspectRatio="xMaxYMid meet"
+          className="absolute inset-x-0 top-0 h-[62%] w-full block z-[4]"
         >
           <defs>
             <linearGradient id="cmd-genius-sky" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -476,8 +508,13 @@ export const CommanderCardScene: React.FC<CommanderCardSceneProps> = ({
           <circle cx="146" cy="96" r="2.6" fill="#fef08a" className="mab-ember" />
           <circle cx="222" cy="86" r="2.4" fill="#e9d5ff" className="mab-ember" style={{ animationDelay: '0.8s' }} />
         </svg>
-        <div className="absolute inset-0 bg-gradient-to-b from-[#fbfaff]/92 via-[#f2edff]/64 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#fbfaff]/78 via-[#f2edff]/25 to-transparent" />
+        <div
+          className="absolute inset-x-0 bottom-0 h-[54%] sm:h-[52%] [@media(max-height:520px)]:h-[56%] z-10"
+          style={{
+            background:
+              'linear-gradient(to top, rgba(20,16,12,0.96) 0%, rgba(24,19,15,0.92) 64%, rgba(24,19,15,0.52) 86%, rgba(24,19,15,0) 100%)',
+          }}
+        />
       </div>
     );
   }
@@ -488,10 +525,11 @@ export const CommanderCardScene: React.FC<CommanderCardSceneProps> = ({
       aria-hidden="true"
       className={`absolute inset-0 pointer-events-none overflow-hidden transition-opacity ${sceneOpacity}`}
     >
+      <div className="absolute inset-0 z-0" style={{ background: CARD_THEME.hardy.bg }} />
       <svg
         viewBox="0 0 240 220"
-        preserveAspectRatio="xMaxYMax slice"
-        className="w-full h-full block"
+        preserveAspectRatio="xMaxYMid meet"
+        className="absolute inset-x-0 top-0 h-[62%] w-full block z-[4]"
       >
         <defs>
           <linearGradient id="cmd-hardy-sky" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -590,8 +628,13 @@ export const CommanderCardScene: React.FC<CommanderCardSceneProps> = ({
         <circle cx="220" cy="108" r="2.8" fill="#99f6e4" className="mab-ember" style={{ animationDelay: '0.8s' }} />
         <circle cx="152" cy="94" r="2.4" fill="#ccfbf1" className="mab-ember" style={{ animationDelay: '1.3s' }} />
       </svg>
-      <div className="absolute inset-0 bg-gradient-to-b from-[#f6fffd]/92 via-[#ebfbf7]/64 to-transparent" />
-      <div className="absolute inset-0 bg-gradient-to-r from-[#f6fffd]/78 via-[#ebfbf7]/25 to-transparent" />
+      <div
+        className="absolute inset-x-0 bottom-0 h-[54%] sm:h-[52%] [@media(max-height:520px)]:h-[56%] z-10"
+        style={{
+          background:
+            'linear-gradient(to top, rgba(20,16,12,0.96) 0%, rgba(24,19,15,0.92) 64%, rgba(24,19,15,0.52) 86%, rgba(24,19,15,0) 100%)',
+        }}
+      />
     </div>
   );
 };

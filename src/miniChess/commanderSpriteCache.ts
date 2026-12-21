@@ -329,6 +329,18 @@ export function clearCommanderSpriteCache(): void {
   });
 }
 
+export function isCommanderSpriteReady(commanderId: CommanderId): boolean {
+  const entry = getCommanderSpriteEntry(commanderId);
+  return (
+    entry.status === 'ready' &&
+    Boolean(entry.image) &&
+    Boolean(entry.image?.complete) &&
+    (entry.image?.naturalWidth ?? 0) > 0 &&
+    entry.width > 0 &&
+    entry.height > 0
+  );
+}
+
 /**
  * Draws the cached Commander PNG onto a square Canvas 2D context preserving
  * aspect ratio and generous top headroom so crowns/plumes never clip.
@@ -344,7 +356,14 @@ export function drawCommanderSprite(
   if (COMMANDER_SPRITE_IDS.has(commanderId) && shouldTriggerLoad(entry)) {
     loadCommanderSprite(commanderId);
   }
-  if (entry.status !== 'ready' || !entry.image || entry.width <= 0 || entry.height <= 0) {
+  if (
+    entry.status !== 'ready' ||
+    !entry.image ||
+    !entry.image.complete ||
+    entry.image.naturalWidth <= 0 ||
+    entry.width <= 0 ||
+    entry.height <= 0
+  ) {
     return false;
   }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FACTIONS, ROLES } from './constants';
 import { getHeroCanvasSize } from './heroVectorCanvas';
 import {
@@ -12,7 +12,9 @@ import {
   drawCommanderSprite,
   getCommanderSpriteCacheGeneration,
   getCommanderSpriteEntry,
+  isCommanderSpriteReady,
   loadCommanderSprite,
+  registerCommanderCacheResetListener,
   subscribeCommanderSprite,
 } from './commanderSpriteCache';
 import type {
@@ -496,18 +498,26 @@ export const CommanderVectorIcon: React.FC<{
     if (entry.status === 'idle') {
       loadCommanderSprite(commanderId);
     }
-    return subscribeCommanderSprite((loadedId) => {
+    const unsubSprite = subscribeCommanderSprite((loadedId) => {
       if (loadedId === commanderId) {
         setSpriteTick((t) => t + 1);
       }
     });
+    const unsubReset = registerCommanderCacheResetListener(() => {
+      loadCommanderSprite(commanderId);
+      setSpriteTick((t) => t + 1);
+    });
+    return () => {
+      unsubSprite();
+      unsubReset();
+    };
   }, [commanderId]);
 
-  const entry = getCommanderSpriteEntry(commanderId);
-  const isReady = entry.status === 'ready' && Boolean(entry.image);
+  const cacheGeneration = getCommanderSpriteCacheGeneration();
+  const isReady = isCommanderSpriteReady(commanderId);
   const effectiveFraming = framing ?? (size <= 28 ? 'bust' : 'full');
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isReady) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -523,7 +533,7 @@ export const CommanderVectorIcon: React.FC<{
       headroomRatio: effectiveFraming === 'bust' ? 0.06 : 0.09,
       framing: effectiveFraming,
     });
-  }, [commanderId, size, isReady, effectiveFraming, spriteTick, getCommanderSpriteCacheGeneration()]);
+  }, [commanderId, size, isReady, isSelected, reaction, effectiveFraming, spriteTick, cacheGeneration]);
 
   const motionClass = !animated
     ? ''
@@ -542,21 +552,19 @@ export const CommanderVectorIcon: React.FC<{
   if (isReady) {
     return (
       <div
-        className={`relative shrink-0 rounded-full border-2 shadow-xs overflow-visible flex items-end justify-center ${COMMANDER_BADGE_BG[commanderId]} ${className}`}
+        className={`relative shrink-0 rounded-full border-2 shadow-xs overflow-visible flex items-end justify-center max-w-full max-h-full aspect-square ${COMMANDER_BADGE_BG[commanderId]} ${className}`}
         style={{ width: size, height: size }}
         aria-hidden="true"
       >
-        <div
-          key={`${commanderId}-${reaction}-${isSelected ? 'sel' : 'norm'}`}
-          className={`w-[114%] h-[118%] flex items-end justify-center pointer-events-none ssm-cmd-hover-lift ${motionClass}`}
-          style={{ marginBottom: 1 }}
-        >
-          <canvas
-            ref={canvasRef}
-            width={Math.min(256, Math.max(64, Math.round(size * 2)))}
-            height={Math.min(256, Math.max(64, Math.round(size * 2)))}
-            className="w-full h-full object-contain drop-shadow-[0_2px_3px_rgba(30,24,19,0.28)]"
-          />
+        <div className="w-[114%] h-[118%] flex items-end justify-center pointer-events-none ssm-cmd-hover-lift" style={{ marginBottom: 1 }}>
+          <div className={`w-full h-full flex items-end justify-center ${motionClass}`}>
+            <canvas
+              ref={canvasRef}
+              width={Math.min(256, Math.max(64, Math.round(size * 2)))}
+              height={Math.min(256, Math.max(64, Math.round(size * 2)))}
+              className="w-full h-full object-contain drop-shadow-[0_2px_3px_rgba(30,24,19,0.28)]"
+            />
+          </div>
         </div>
       </div>
     );
@@ -564,7 +572,6 @@ export const CommanderVectorIcon: React.FC<{
 
   return (
     <svg
-      key={`${commanderId}-svg-${reaction}-${isSelected ? 'sel' : 'norm'}`}
       width={size}
       height={size}
       viewBox="0 0 48 48"
