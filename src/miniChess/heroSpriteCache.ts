@@ -60,9 +60,20 @@ export const SUMMON_SPRITE_HERO_MAP: Partial<Record<SpecialUnitId, HeroId>> = {
   summon_crow: 'raven',
 };
 
+/**
+ * Maps all special units (Summoner minions and creep-round enemies) to existing
+ * parent hero PNG sprites without adding extra image files.
+ */
+export const SPECIAL_UNIT_SPRITE_HERO_MAP: Partial<Record<SpecialUnitId, HeroId>> = {
+  ...SUMMON_SPRITE_HERO_MAP,
+  creep_imp: 'badger',
+  creep_boar: 'armadillo',
+  creep_boss: 'drake',
+};
+
 export function resolveSpriteHeroId(id: HeroId | SpecialUnitId): HeroId | null {
-  if (id in SUMMON_SPRITE_HERO_MAP) {
-    return SUMMON_SPRITE_HERO_MAP[id as SpecialUnitId] ?? null;
+  if (id in SPECIAL_UNIT_SPRITE_HERO_MAP) {
+    return SPECIAL_UNIT_SPRITE_HERO_MAP[id as SpecialUnitId] ?? null;
   }
   return HERO_SPRITE_IDS.has(id as HeroId) ? (id as HeroId) : null;
 }
@@ -499,17 +510,19 @@ export function drawHeroSpriteOrFallback(
 }
 
 /**
- * Draws a special unit onto a 128×128 logical artboard. Summoner minions
- * (`summon_beetle`, `summon_tadpole`, `summon_crow`) reuse their parent hero
- * PNG from the shared cache at a smaller scale with a subtle violet summon
- * aura/tint, and safely fall back to `drawSpecialUnitVector` if unavailable.
+ * Draws a special unit onto a 128×128 logical artboard by reusing its parent
+ * hero PNG from the shared cache:
+ * - Summoner minions (`summon_beetle`, `summon_tadpole`, `summon_crow`): ~90×84, subtle violet aura/tint.
+ * - Creep minions (`creep_imp`, `creep_boar`): ~102×96, subtle red-orange aura/tint.
+ * - Creep boss (`creep_boss`): ~116×110, subtle crimson-gold aura/tint.
+ * Safely falls back to `drawSpecialUnitVector` when unavailable or errored.
  */
 export function drawSpecialUnitSpriteOrFallback(
   ctx: CanvasRenderingContext2D,
   kind: SpecialUnitId,
   state: HeroVectorState & { factionId?: FactionId } = {}
 ): boolean {
-  const parentHeroId = SUMMON_SPRITE_HERO_MAP[kind];
+  const parentHeroId = SPECIAL_UNIT_SPRITE_HERO_MAP[kind];
   if (!parentHeroId) {
     drawSpecialUnitVector(ctx, kind, state);
     return false;
@@ -526,39 +539,70 @@ export function drawSpecialUnitSpriteOrFallback(
   }
 
   const team = state.team ?? 'neutral';
+  const isBoss = kind === 'creep_boss';
+  const isCreep = kind === 'creep_imp' || kind === 'creep_boar';
   const desiredFacing = state.facing ?? (team === 'bot' ? 'left' : 'right');
   const naturalFacing = SPRITE_NATURAL_FACING[parentHeroId] ?? 'right';
   const flipX = desiredFacing !== naturalFacing;
-  const bobY = state.time !== undefined ? Math.sin(state.time * 4.2) * 2.4 : 0;
+
+  const bobFreq = isBoss ? 2.4 : isCreep ? 3.6 : 4.2;
+  const bobAmp = isBoss ? 2.0 : isCreep ? 2.2 : 2.4;
+  const bobY = state.time !== undefined ? Math.sin(state.time * bobFreq) * bobAmp : 0;
 
   ctx.save();
 
-  // Subtle translucent violet summon aura behind the minion
-  const auraGrad = ctx.createRadialGradient(64, 74, 6, 64, 74, 46);
-  auraGrad.addColorStop(0, 'rgba(192, 132, 252, 0.42)');
-  auraGrad.addColorStop(0.6, 'rgba(147, 51, 234, 0.18)');
-  auraGrad.addColorStop(1, 'rgba(147, 51, 234, 0)');
+  // Distinct translucent aura behind special unit (crimson-gold boss, red-orange creep, violet summon)
+  const auraRadius = isBoss ? 54 : isCreep ? 50 : 46;
+  const auraCenterY = isBoss ? 70 : isCreep ? 72 : 74;
+  const auraGrad = ctx.createRadialGradient(64, auraCenterY, 6, 64, auraCenterY, auraRadius);
+  if (isBoss) {
+    auraGrad.addColorStop(0, 'rgba(251, 191, 36, 0.36)');
+    auraGrad.addColorStop(0.42, 'rgba(185, 28, 28, 0.34)');
+    auraGrad.addColorStop(1, 'rgba(127, 29, 29, 0)');
+  } else if (isCreep) {
+    auraGrad.addColorStop(0, 'rgba(251, 146, 60, 0.38)');
+    auraGrad.addColorStop(0.58, 'rgba(220, 38, 38, 0.2)');
+    auraGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+  } else {
+    auraGrad.addColorStop(0, 'rgba(192, 132, 252, 0.42)');
+    auraGrad.addColorStop(0.6, 'rgba(147, 51, 234, 0.18)');
+    auraGrad.addColorStop(1, 'rgba(147, 51, 234, 0)');
+  }
   ctx.fillStyle = auraGrad;
   ctx.beginPath();
-  ctx.arc(64, 74, 46, 0, Math.PI * 2);
+  ctx.arc(64, auraCenterY, auraRadius, 0, Math.PI * 2);
   ctx.fill();
 
   if (state.shadow !== false) {
-    // Whisper-thin summon base ring (violet-accented for clarity vs main heroes)
+    // Whisper-thin base ring tinted by unit role
     ctx.save();
-    ctx.strokeStyle =
-      team === 'bot' ? 'rgba(244, 63, 94, 0.48)' : 'rgba(168, 85, 247, 0.56)';
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.ellipse(64, 111, 26, 6.8, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    if (isBoss) {
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.68)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(64, 112, 36, 9.2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (isCreep) {
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.56)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(64, 111, 30, 7.6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle =
+        team === 'bot' ? 'rgba(244, 63, 94, 0.48)' : 'rgba(168, 85, 247, 0.56)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.ellipse(64, 111, 26, 6.8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
-  // Smaller scale than main heroes (90×84 vs 110×104), bottom-anchored cleanly
+  // Fit trimmed sprite inside role-appropriate bounding box, bottom-anchored cleanly
   const crop = entry.cropRect ?? { sx: 0, sy: 0, sw: entry.width, sh: entry.height };
-  const maxW = 90;
-  const maxH = 84;
+  const maxW = isBoss ? 116 : isCreep ? 102 : 90;
+  const maxH = isBoss ? 110 : isCreep ? 96 : 84;
   const aspect = crop.sw / crop.sh;
   let drawW = maxW;
   let drawH = maxW / aspect;
@@ -567,7 +611,7 @@ export function drawSpecialUnitSpriteOrFallback(
     drawW = maxH * aspect;
   }
 
-  const bottomY = 113 + bobY;
+  const bottomY = (isBoss ? 116 : isCreep ? 114 : 113) + bobY;
 
   ctx.save();
   ctx.translate(64, bottomY - drawH / 2);
@@ -587,14 +631,19 @@ export function drawSpecialUnitSpriteOrFallback(
   );
   ctx.restore();
 
-  // Thin translucent spectral tint to distinguish summons from main heroes
+  // Thin translucent tint distinguishing boss/creep/summon from main heroes, plus hit flash
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop';
-  ctx.fillStyle = state.isHitFlash
-    ? 'rgba(255, 255, 255, 0.62)'
-    : team === 'bot'
-      ? 'rgba(244, 63, 94, 0.16)'
-      : 'rgba(168, 85, 247, 0.22)';
+  if (state.isHitFlash) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
+  } else if (isBoss) {
+    ctx.fillStyle = 'rgba(153, 27, 27, 0.18)';
+  } else if (isCreep) {
+    ctx.fillStyle = 'rgba(234, 88, 12, 0.16)';
+  } else {
+    ctx.fillStyle =
+      team === 'bot' ? 'rgba(244, 63, 94, 0.16)' : 'rgba(168, 85, 247, 0.22)';
+  }
   ctx.fillRect(0, 0, 128, 128);
   ctx.restore();
 

@@ -347,7 +347,8 @@ export class Arena3DUnitAnimator {
           entry.spec.heroId,
           entry.spec.team,
           entry.spec.star,
-          entry.spec.specialKind
+          entry.spec.specialKind,
+          entry.spec.isBoss
         );
         sprite.material.needsUpdate = true;
       }
@@ -432,6 +433,7 @@ export class Arena3DUnitAnimator {
         !existing.isKo &&
         existing.spec.heroId === spec.heroId &&
         existing.spec.specialKind === spec.specialKind &&
+        Boolean(existing.spec.isBoss) === Boolean(spec.isBoss) &&
         existing.spec.team === spec.team &&
         existing.hasOverride === hasOverride
       ) {

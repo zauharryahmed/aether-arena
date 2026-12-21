@@ -21,6 +21,7 @@ interface CachedUnitTextureEntry {
   team: UnitTeam;
   star: StarLevel;
   specialKind?: SpecialUnitId;
+  isBoss?: boolean;
   canvas: HTMLCanvasElement;
   tex: THREE.CanvasTexture;
   hasRealSprite: boolean;
@@ -124,10 +125,12 @@ export function getUnitBillboardTexture(
   heroId: HeroId,
   team: UnitTeam,
   star: StarLevel,
-  specialKind?: SpecialUnitId
+  specialKind?: SpecialUnitId,
+  isBoss?: boolean
 ): THREE.CanvasTexture {
   ensureSpriteCacheListeners();
-  const key = `${specialKind ?? heroId}:${team}:${star}`;
+  const bossFlag = Boolean(isBoss);
+  const key = `${specialKind ?? heroId}:${team}:${star}:${bossFlag ? 'boss' : 'std'}`;
   const cached = unitSpriteTextureCache.get(key);
   if (cached && !cached.disposed) {
     const targetHeroId = specialKind ? resolveSpriteHeroId(specialKind) : heroId;
@@ -156,6 +159,7 @@ export function getUnitBillboardTexture(
     team,
     star,
     specialKind,
+    isBoss: bossFlag,
     canvas,
     tex,
     hasRealSprite: false,
@@ -168,7 +172,13 @@ export function getUnitBillboardTexture(
 
 function buildVectorBillboardBody(spec: UnitMesh3DSpec): THREE.Group {
   const body = new THREE.Group();
-  const tex = getUnitBillboardTexture(spec.heroId, spec.team, spec.star, spec.specialKind);
+  const tex = getUnitBillboardTexture(
+    spec.heroId,
+    spec.team,
+    spec.star,
+    spec.specialKind,
+    spec.isBoss
+  );
   const mat = new THREE.SpriteMaterial({
     map: tex,
     transparent: true,
@@ -294,7 +304,8 @@ export function updateUnitMesh3D(group: THREE.Group, spec: UnitMesh3DSpec): void
         spec.heroId,
         spec.team,
         spec.star,
-        spec.specialKind
+        spec.specialKind,
+        spec.isBoss
       );
       if (sprite.material.map !== latestTex) {
         sprite.material.map = latestTex;
@@ -340,13 +351,13 @@ export const UnitMesh3D: React.FC<UnitMesh3DProps> = ({
       meshRef.current = null;
       arena3dCache.release();
     };
-  }, [parentGroupRef, spec.uid, spec.heroId, spec.specialKind, spec.team, castShadow, overrides]);
+  }, [parentGroupRef, spec.uid, spec.heroId, spec.specialKind, spec.isBoss, spec.team, castShadow, overrides]);
 
   useEffect(() => {
     if (meshRef.current) {
       updateUnitMesh3D(meshRef.current, spec);
     }
-  }, [spec.row, spec.col, spec.star, spec.team, spec.isSummonedMinion]);
+  }, [spec.row, spec.col, spec.star, spec.team, spec.isBoss, spec.isSummonedMinion]);
 
   return null;
 };

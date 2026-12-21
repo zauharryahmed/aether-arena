@@ -27,6 +27,7 @@ export {
   HERO_SPRITE_IDS,
   preloadAllHeroSprites,
   resolveSpriteHeroId,
+  SPECIAL_UNIT_SPRITE_HERO_MAP,
   SUMMON_SPRITE_HERO_MAP,
   VECTOR_FALLBACK_HERO_IDS,
 } from './heroSpriteCache';
