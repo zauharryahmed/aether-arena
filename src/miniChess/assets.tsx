@@ -8,6 +8,13 @@ import {
   resolveSpriteHeroId,
   subscribeHeroSprite,
 } from './heroSpriteCache';
+import {
+  drawCommanderSprite,
+  getCommanderSpriteCacheGeneration,
+  getCommanderSpriteEntry,
+  loadCommanderSprite,
+  subscribeCommanderSprite,
+} from './commanderSpriteCache';
 import type {
   CommanderId,
   FactionId,
@@ -31,6 +38,18 @@ export {
   SUMMON_SPRITE_HERO_MAP,
   VECTOR_FALLBACK_HERO_IDS,
 } from './heroSpriteCache';
+export {
+  clearCommanderSpriteCache,
+  COMMANDER_SPRITE_BASE_PATH,
+  COMMANDER_SPRITE_IDS,
+  COMMANDER_SPRITE_MAP,
+  drawCommanderSprite,
+  getCommanderSpriteEntry,
+  getCommanderSpriteUrl,
+  loadCommanderSprite,
+  preloadAllCommanderSprites,
+  subscribeCommanderSprite,
+} from './commanderSpriteCache';
 
 export const CoinVectorIcon: React.FC<{ className?: string }> = ({
   className = 'w-4 h-4',
@@ -445,20 +464,111 @@ export const ParticipantVectorAvatar: React.FC<{
   );
 };
 
+const COMMANDER_BADGE_BG: Record<CommanderId, string> = {
+  brave: 'bg-red-100/90 border-[#1E1813]',
+  lovely: 'bg-pink-100/90 border-[#1E1813]',
+  genius: 'bg-violet-100/90 border-[#1E1813]',
+  hardy: 'bg-teal-100/90 border-[#1E1813]',
+};
+
 export const CommanderVectorIcon: React.FC<{
   commanderId: CommanderId;
   size?: number;
   className?: string;
-}> = ({ commanderId, size = 40, className = '' }) => {
+  reaction?: 'idle' | 'win' | 'loss';
+  isSelected?: boolean;
+  animated?: boolean;
+  framing?: 'full' | 'bust';
+}> = ({
+  commanderId,
+  size = 40,
+  className = '',
+  reaction = 'idle',
+  isSelected = false,
+  animated = true,
+  framing,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [spriteTick, setSpriteTick] = useState(0);
+
+  useEffect(() => {
+    const entry = getCommanderSpriteEntry(commanderId);
+    if (entry.status === 'idle') {
+      loadCommanderSprite(commanderId);
+    }
+    return subscribeCommanderSprite((loadedId) => {
+      if (loadedId === commanderId) {
+        setSpriteTick((t) => t + 1);
+      }
+    });
+  }, [commanderId]);
+
+  const entry = getCommanderSpriteEntry(commanderId);
+  const isReady = entry.status === 'ready' && Boolean(entry.image);
+  const effectiveFraming = framing ?? (size <= 28 ? 'bust' : 'full');
+
+  useEffect(() => {
+    if (!isReady) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const pixelSize = Math.min(256, Math.max(64, Math.round(size * 2)));
+    if (canvas.width !== pixelSize || canvas.height !== pixelSize) {
+      canvas.width = pixelSize;
+      canvas.height = pixelSize;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    drawCommanderSprite(ctx, commanderId, pixelSize, {
+      headroomRatio: effectiveFraming === 'bust' ? 0.06 : 0.09,
+      framing: effectiveFraming,
+    });
+  }, [commanderId, size, isReady, effectiveFraming, spriteTick, getCommanderSpriteCacheGeneration()]);
+
+  const motionClass = !animated
+    ? ''
+    : reaction === 'win'
+      ? 'ssm-cmd-win'
+      : reaction === 'loss'
+        ? 'ssm-cmd-loss'
+        : isSelected
+          ? 'ssm-cmd-selected'
+          : 'ssm-cmd-idle';
+
   const ink = '#1E1813';
   const skin = '#FFE4CC';
   const skinShade = '#F3C6A5';
+
+  if (isReady) {
+    return (
+      <div
+        className={`relative shrink-0 rounded-full border-2 shadow-xs overflow-visible flex items-end justify-center ${COMMANDER_BADGE_BG[commanderId]} ${className}`}
+        style={{ width: size, height: size }}
+        aria-hidden="true"
+      >
+        <div
+          key={`${commanderId}-${reaction}-${isSelected ? 'sel' : 'norm'}`}
+          className={`w-[114%] h-[118%] flex items-end justify-center pointer-events-none ssm-cmd-hover-lift ${motionClass}`}
+          style={{ marginBottom: 1 }}
+        >
+          <canvas
+            ref={canvasRef}
+            width={Math.min(256, Math.max(64, Math.round(size * 2)))}
+            height={Math.min(256, Math.max(64, Math.round(size * 2)))}
+            className="w-full h-full object-contain drop-shadow-[0_2px_3px_rgba(30,24,19,0.28)]"
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <svg
+      key={`${commanderId}-svg-${reaction}-${isSelected ? 'sel' : 'norm'}`}
       width={size}
       height={size}
       viewBox="0 0 48 48"
-      className={`shrink-0 ${className}`}
+      className={`shrink-0 ssm-cmd-hover-lift ${motionClass} ${className}`}
       fill="none"
       aria-hidden="true"
     >

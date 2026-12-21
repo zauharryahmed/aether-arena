@@ -15,6 +15,7 @@ import {
   CommanderVectorIcon,
   MiniChessLogoIcon,
   ParticipantVectorAvatar,
+  preloadAllCommanderSprites,
 } from './assets';
 import {
   ARENA_THEMES,
@@ -61,6 +62,10 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
   const [screenMode, setScreenMode] = useState<MiniChessScreenMode>('mode_select');
   const [selectedCommanderId, setSelectedCommanderId] =
     useState<CommanderId>('brave');
+
+  useEffect(() => {
+    preloadAllCommanderSprites();
+  }, []);
   const [selectedArenaThemeId, setSelectedArenaThemeId] = useState<ArenaThemeId>(() => {
     try {
       const saved = window.sessionStorage.getItem('aether_chess_arena_theme') as ArenaThemeId;
@@ -349,7 +354,7 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
           <div className="painted-card rounded-2xl p-2.5 sm:p-4 [@media(max-height:520px)]:py-2 [@media(max-height:520px)]:px-3 shrink-0 flex items-center justify-between gap-2.5 sm:gap-3">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <div className="shrink-0 w-9 h-9 sm:w-11 sm:h-11 [@media(max-height:520px)]:w-8 [@media(max-height:520px)]:h-8 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full">
-                <CommanderVectorIcon commanderId={selectedCommanderId} size={44} />
+                <CommanderVectorIcon commanderId={selectedCommanderId} size={44} isSelected />
               </div>
               <div className="min-w-0">
                 <h2 className="font-display text-base sm:text-xl [@media(max-height:520px)]:text-base font-black text-[#211b16] leading-tight truncate">
@@ -390,7 +395,7 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
 
                   <div className="relative z-10 flex items-start justify-between gap-1 shrink-0">
                     <div className="shrink-0 w-9 h-9 sm:w-11 sm:h-11 [@media(max-height:520px)]:w-8 [@media(max-height:520px)]:h-8 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full drop-shadow-[0_2px_4px_rgba(0,0,0,0.22)]">
-                      <CommanderVectorIcon commanderId={cmd.id} size={44} />
+                      <CommanderVectorIcon commanderId={cmd.id} size={44} isSelected={isSelected} framing="bust" />
                     </div>
                     <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-white/88 border border-[#211b16]/20 text-[9px] sm:text-[10px] [@media(max-height:520px)]:text-[8.5px] font-extrabold text-[#211b16] whitespace-nowrap shrink-0 shadow-2xs">
                       {isSelected
@@ -494,7 +499,7 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
 
           <div className="flex items-center justify-center gap-3">
             <div className="shrink-0 w-11 h-11 sm:w-13 sm:h-13 [@media(max-height:520px)]:w-10 [@media(max-height:520px)]:h-10 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full">
-              <CommanderVectorIcon commanderId={selectedCommanderId} size={52} />
+              <CommanderVectorIcon commanderId={selectedCommanderId} size={52} isSelected />
             </div>
             <div className="text-left min-w-0">
               <p className="font-display text-base sm:text-lg font-black text-[#211b16] leading-tight">
@@ -618,7 +623,7 @@ export const AetherChessFlow: React.FC<AetherChessFlowProps> = ({
                       : 'bg-[#f8f1e4] border-[#cbb797] hover:border-[#211b16]'
                   }`}
                 >
-                  <CommanderVectorIcon commanderId={cmd.id} size={22} />
+                  <CommanderVectorIcon commanderId={cmd.id} size={24} isSelected={active} framing="bust" />
                   <div className="min-w-0">
                     <p className="text-[10.5px] sm:text-[11px] font-extrabold text-[#211b16] truncate leading-tight">
                       {cmd.name}

@@ -1,4 +1,11 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  drawCommanderSprite,
+  getCommanderSpriteCacheGeneration,
+  getCommanderSpriteEntry,
+  loadCommanderSprite,
+  subscribeCommanderSprite,
+} from './commanderSpriteCache';
 import type { CommanderId } from './types';
 
 interface CommanderCardSceneProps {
@@ -6,20 +13,129 @@ interface CommanderCardSceneProps {
   isSelected: boolean;
 }
 
+const CARD_THEME: Record<
+  CommanderId,
+  { bg: string; glow: string; ring: string; accent: string }
+> = {
+  brave: {
+    bg: 'linear-gradient(145deg, #fff5f5 0%, #fecaca 52%, rgba(220,38,38,0.82) 100%)',
+    glow: 'radial-gradient(circle at 74% 68%, rgba(254,240,138,0.88) 0%, rgba(249,115,22,0.42) 48%, rgba(220,38,38,0) 78%)',
+    ring: 'rgba(239, 68, 68, 0.35)',
+    accent: '#ef4444',
+  },
+  lovely: {
+    bg: 'linear-gradient(145deg, #fff5fa 0%, #fbcfe8 54%, rgba(236,72,153,0.78) 100%)',
+    glow: 'radial-gradient(circle at 74% 68%, rgba(254,240,138,0.86) 0%, rgba(244,114,182,0.4) 48%, rgba(219,39,119,0) 78%)',
+    ring: 'rgba(236, 72, 153, 0.34)',
+    accent: '#ec4899',
+  },
+  genius: {
+    bg: 'linear-gradient(145deg, #f5f3ff 0%, #ddd6fe 54%, rgba(109,40,217,0.8) 100%)',
+    glow: 'radial-gradient(circle at 74% 68%, rgba(186,230,253,0.84) 0%, rgba(139,92,246,0.42) 48%, rgba(91,33,182,0) 78%)',
+    ring: 'rgba(139, 92, 246, 0.36)',
+    accent: '#8b5cf6',
+  },
+  hardy: {
+    bg: 'linear-gradient(145deg, #f0fdfa 0%, #99f6e4 54%, rgba(15,118,110,0.8) 100%)',
+    glow: 'radial-gradient(circle at 74% 68%, rgba(204,251,241,0.88) 0%, rgba(20,184,166,0.4) 48%, rgba(15,118,110,0) 78%)',
+    ring: 'rgba(20, 184, 166, 0.36)',
+    accent: '#14b8a6',
+  },
+};
+
 /**
- * Hand-painted 2.5D Chibi Commander & Passive-Skill Aura SVG scene rendered
- * inside each Commander card on the Commander Select screen.
- * Uses preserveAspectRatio="xMaxYMax slice" so the chibi figure anchored in
- * the lower-right stays unclipped across portrait 2x2, landscape 4-col, and
- * short viewports while the top-left text scrim keeps copy crisp.
+ * Hand-painted 2.5D Commander & Passive-Skill Aura scene rendered inside each
+ * Commander card on the Commander Select screen. Uses the cached PNG sprite
+ * when ready (with safe headroom and idle/selected micro-motion), and falls
+ * back seamlessly to the original SVG scene when loading or 404.
  */
 export const CommanderCardScene: React.FC<CommanderCardSceneProps> = ({
   commanderId,
   isSelected,
 }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [spriteTick, setSpriteTick] = useState(0);
+
+  useEffect(() => {
+    const entry = getCommanderSpriteEntry(commanderId);
+    if (entry.status === 'idle') {
+      loadCommanderSprite(commanderId);
+    }
+    return subscribeCommanderSprite((loadedId) => {
+      if (loadedId === commanderId) {
+        setSpriteTick((t) => t + 1);
+      }
+    });
+  }, [commanderId]);
+
+  const entry = getCommanderSpriteEntry(commanderId);
+  const isReady = entry.status === 'ready' && Boolean(entry.image);
+
+  useEffect(() => {
+    if (!isReady) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const pixelSize = 360;
+    if (canvas.width !== pixelSize || canvas.height !== pixelSize) {
+      canvas.width = pixelSize;
+      canvas.height = pixelSize;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    drawCommanderSprite(ctx, commanderId, pixelSize, {
+      headroomRatio: 0.08,
+      framing: 'full',
+    });
+  }, [commanderId, isReady, spriteTick, getCommanderSpriteCacheGeneration()]);
+
   const sceneOpacity = isSelected
     ? 'opacity-100'
     : 'opacity-85 group-hover:opacity-100';
+
+  if (isReady) {
+    const theme = CARD_THEME[commanderId];
+    return (
+      <div
+        aria-hidden="true"
+        className={`absolute inset-0 pointer-events-none overflow-hidden transition-opacity ${sceneOpacity}`}
+      >
+        {/* Themed painted gradient & aura glow */}
+        <div className="absolute inset-0" style={{ background: theme.bg }} />
+        <div className="absolute inset-0" style={{ background: theme.glow }} />
+        {/* Soft readability scrim on top-left so card copy stays razor crisp */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(125deg, rgba(255,252,245,0.88) 0%, rgba(255,252,245,0.52) 42%, rgba(255,252,245,0) 72%)',
+          }}
+        />
+        {/* Decorative aura ring under feet */}
+        <div
+          className="absolute -right-4 bottom-1 w-[74%] h-[22%] rounded-full border-2"
+          style={{ borderColor: theme.ring }}
+        />
+        {/* Full-body Commander PNG anchored lower-right with safe top headroom */}
+        <div className="absolute right-[-6%] bottom-[1%] top-[10%] w-[78%] flex items-end justify-end">
+          <div
+            key={`${commanderId}-card-${isSelected ? 'sel' : 'idle'}`}
+            className={`w-full h-full flex items-end justify-end ssm-cmd-hover-lift ${
+              isSelected ? 'ssm-cmd-selected' : 'ssm-cmd-idle'
+            }`}
+          >
+            <canvas
+              ref={canvasRef}
+              width={360}
+              height={360}
+              className="w-full h-full object-contain object-bottom drop-shadow-[0_6px_12px_rgba(30,24,19,0.28)]"
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const ink = '#1E1813';
   const skin = '#FFE4CC';
 

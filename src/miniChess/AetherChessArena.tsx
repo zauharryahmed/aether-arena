@@ -18,6 +18,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  clearCommanderSpriteCache,
   clearHeroSpriteCache,
   CoinVectorIcon,
   CommanderVectorIcon,
@@ -25,6 +26,7 @@ import {
   FactionVectorIcon,
   MiniChessHeroVector,
   ParticipantVectorAvatar,
+  preloadAllCommanderSprites,
   preloadAllHeroSprites,
   RoleVectorIcon,
   SpecialUnitVector,
@@ -458,6 +460,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
   useEffect(() => {
     preloadAllHeroSprites();
+    preloadAllCommanderSprites();
   }, []);
 
   const [prepSecondsLeft, setPrepSecondsLeft] = useState(25);
@@ -2172,7 +2175,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     battleUnitsRef.current = [];
     tickCountRef.current = 0;
     clearHeroSpriteCache();
+    clearCommanderSpriteCache();
     preloadAllHeroSprites();
+    preloadAllCommanderSprites();
 
     const resetGold = INITIAL_GOLD + commanderEffects.startingGold;
     setRound(1);
@@ -3282,13 +3287,17 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         {/* Middle Floating Side Rails (empty center keeps 100% raycast access to 3D board) */}
         <div className="flex-1 min-h-0 flex items-start justify-between gap-1 overflow-hidden">
           {/* Left Floating Rail: Commander micro-chip, active buffs & Synergies */}
-          <div className="w-[102px] sm:w-[122px] lg:w-[144px] flex flex-col gap-1 max-h-full overflow-hidden">
+          <div className="w-[102px] sm:w-[122px] lg:w-[144px] pt-1 flex flex-col gap-1 max-h-full overflow-hidden">
             {/* Active Commander micro-chip */}
             <div
-              className={`pointer-events-auto rounded-lg border px-1.5 py-1 flex items-center gap-1.5 shadow-md ${
-                isLovelyExpired
-                  ? 'bg-stone-800/82 border-stone-500/60 text-stone-300'
-                  : 'bg-[#1a1510]/82 border-[#c8a97e]/50 text-[#f7f0e2]'
+              className={`pointer-events-auto rounded-lg border px-1.5 py-1 flex items-center gap-1.5 shadow-md transition-colors ${
+                phase === 'ROUND_RESULT' && roundSummary
+                  ? roundSummary.won
+                    ? 'bg-emerald-950/88 border-emerald-400/80 text-[#f7f0e2] ring-1 ring-emerald-300/60'
+                    : 'bg-rose-950/88 border-rose-400/80 text-[#f7f0e2] ring-1 ring-rose-300/50'
+                  : isLovelyExpired
+                    ? 'bg-stone-800/82 border-stone-500/60 text-stone-300'
+                    : 'bg-[#1a1510]/82 border-[#c8a97e]/50 text-[#f7f0e2]'
               }`}
               title={
                 isLovelyExpired
@@ -3298,7 +3307,18 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     : activeCommander.shortDesc
               }
             >
-              <CommanderVectorIcon commanderId={commanderId} size={20} />
+              <CommanderVectorIcon
+                commanderId={commanderId}
+                size={26}
+                framing="bust"
+                reaction={
+                  phase === 'ROUND_RESULT' && roundSummary
+                    ? roundSummary.won
+                      ? 'win'
+                      : 'loss'
+                    : 'idle'
+                }
+              />
               <div className="min-w-0 flex-1 leading-tight">
                 <p className="text-[9px] lg:text-[10px] font-extrabold truncate">
                   {activeCommander.name}
