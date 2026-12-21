@@ -393,6 +393,10 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const [goGoChoices, setGoGoChoices] = useState<GoGoCardDef[]>([]);
   const [offeredGoGoRounds, setOfferedGoGoRounds] = useState<number[]>([]);
   const [inspectedSynergyId, setInspectedSynergyId] = useState<string | null>(null);
+  const [synergyOpen, setSynergyOpen] = useState(false);
+  const synergyPanelRef = useRef<HTMLDivElement | null>(null);
+  const synergyToggleBtnRef = useRef<HTMLButtonElement | null>(null);
+  const pointerDownInsideSynergyRef = useRef(false);
   const [noticeText, setNoticeText] = useState<string | null>(null);
 
   // Drag & Drop State
@@ -488,7 +492,10 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     if (prevPhaseRef.current !== phase) {
       prevPhaseRef.current = phase;
       pointerDownInsideShopRef.current = false;
+      pointerDownInsideSynergyRef.current = false;
       setIsShopCollapsed(true);
+      setSynergyOpen(false);
+      setInspectedSynergyId(null);
     }
   }, [phase]);
   const ownedUnitsRef = useRef(ownedUnits);
@@ -609,6 +616,10 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     () => computeSynergies(boardUnits, language, summonedTowers, bonusFactions),
     [boardUnits, language, summonedTowers, bonusFactions]
   );
+  const activeSynergyCount = useMemo(
+    () => synergies.filter((s) => s.tier > 0).length,
+    [synergies]
+  );
   const inspectedSynergy = useMemo(
     () => synergies.find((s) => s.id === inspectedSynergyId) ?? null,
     [synergies, inspectedSynergyId]
@@ -681,7 +692,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       if (e.target instanceof Node && box.contains(e.target)) return;
       if (
         e.target instanceof Element &&
-        e.target.closest('[data-mc-synergy-item="1"]')
+        e.target.closest('[data-mc-synergy-item="1"], [data-mc-synergy-panel="1"], [data-mc-synergy-toggle="1"]')
       ) {
         return;
       }
@@ -698,16 +709,17 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   }, [inspectedSynergyId]);
 
   useEffect(() => {
-    const clearPointerInsideShop = () => {
+    const clearPointerInsidePanels = () => {
       pointerDownInsideShopRef.current = false;
+      pointerDownInsideSynergyRef.current = false;
     };
-    window.addEventListener('pointerup', clearPointerInsideShop, true);
-    window.addEventListener('pointercancel', clearPointerInsideShop, true);
-    window.addEventListener('blur', clearPointerInsideShop);
+    window.addEventListener('pointerup', clearPointerInsidePanels, true);
+    window.addEventListener('pointercancel', clearPointerInsidePanels, true);
+    window.addEventListener('blur', clearPointerInsidePanels);
     return () => {
-      window.removeEventListener('pointerup', clearPointerInsideShop, true);
-      window.removeEventListener('pointercancel', clearPointerInsideShop, true);
-      window.removeEventListener('blur', clearPointerInsideShop);
+      window.removeEventListener('pointerup', clearPointerInsidePanels, true);
+      window.removeEventListener('pointercancel', clearPointerInsidePanels, true);
+      window.removeEventListener('blur', clearPointerInsidePanels);
     };
   }, []);
 
@@ -771,6 +783,67 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       window.removeEventListener('pointerdown', handleOutsidePointerDown, true);
     };
   }, [shopOpen]);
+
+  useEffect(() => {
+    if (!synergyOpen) {
+      pointerDownInsideSynergyRef.current = false;
+      return;
+    }
+
+    const isPointInRect = (x: number, y: number, rect: DOMRect) =>
+      x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      // Never auto-close while dragging a hero/tower
+      if (isDraggingRef.current || dragStateRef.current?.active || board3DDragRef.current) {
+        return;
+      }
+
+      const target = e.target;
+      const panelEl = synergyPanelRef.current;
+      const toggleEl = synergyToggleBtnRef.current;
+
+      const hitToggle =
+        (toggleEl && target instanceof Node && toggleEl.contains(target)) ||
+        (target instanceof Element && Boolean(target.closest('[data-mc-synergy-toggle="1"]')));
+      if (hitToggle) {
+        pointerDownInsideSynergyRef.current = true;
+        return;
+      }
+
+      const hitPanelDom =
+        (panelEl && target instanceof Node && panelEl.contains(target)) ||
+        (target instanceof Element &&
+          Boolean(target.closest('[data-mc-synergy-panel="1"], [data-mc-synergy-item="1"]')));
+      if (hitPanelDom) {
+        pointerDownInsideSynergyRef.current = true;
+        return;
+      }
+
+      if (panelEl && target instanceof Element && target.tagName === 'CANVAS') {
+        if (isPointInRect(e.clientX, e.clientY, panelEl.getBoundingClientRect())) {
+          pointerDownInsideSynergyRef.current = true;
+          return;
+        }
+      }
+
+      if (pointerDownInsideSynergyRef.current) {
+        return;
+      }
+
+      dismissedSynergyOnPointerDownRef.current = true;
+      setSynergyOpen(false);
+      setInspectedSynergyId(null);
+      window.setTimeout(() => {
+        dismissedSynergyOnPointerDownRef.current = false;
+      }, 250);
+    };
+
+    window.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+    };
+  }, [synergyOpen]);
 
   const nextOpponentBot = useMemo(() => {
     const aliveOthers = participants.filter(
@@ -1961,6 +2034,11 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     clearAllTimers();
     stopMiniChessBgm();
     setIsRewardModalOpen(false);
+    pointerDownInsideShopRef.current = false;
+    pointerDownInsideSynergyRef.current = false;
+    setIsShopCollapsed(true);
+    setSynergyOpen(false);
+    setInspectedSynergyId(null);
     setParticipants((prev) =>
       prev.map((p) => (p.isPlayer ? { ...p, hp: 0, eliminated: true, eliminatedRound: round } : p))
     );
@@ -2007,7 +2085,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     setDragState(null);
     setBoard3DDrag(null);
     pointerDownInsideShopRef.current = false;
+    pointerDownInsideSynergyRef.current = false;
     setIsShopCollapsed(true);
+    setSynergyOpen(false);
     setParticipants(createInitialParticipants(playerName, mc.you));
     setOwnedUnits(createStarterOwnedUnits());
     setShopSlots(rollShopSlots(1));
@@ -2031,6 +2111,11 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const handleExit = () => {
     clearAllTimers();
     stopMiniChessBgm();
+    pointerDownInsideShopRef.current = false;
+    pointerDownInsideSynergyRef.current = false;
+    setIsShopCollapsed(true);
+    setSynergyOpen(false);
+    setInspectedSynergyId(null);
     void unlockMiniChessOrientation();
     onExitToModes();
   };
@@ -2800,15 +2885,6 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => setShowHeroMatrix(true)}
-                className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-[#2c241c]/85 hover:bg-[#3a2f24] border border-[#c8a97e]/55 text-[#f7f0e2] text-[10px] font-bold cursor-pointer whitespace-nowrap"
-              >
-                <Grid3x3 className="w-3 h-3 text-emerald-300" />
-                <span className="hidden sm:inline">{mc.heroTableBtn}</span>
-              </button>
-
               <AudioSettingsControl
                 language={language}
                 isBgmEnabled={bgmEnabled}
@@ -2904,6 +2980,56 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               </div>
             </div>
 
+            {/* Sinergi Toggle Button (under Commander chip) */}
+            <button
+              ref={synergyToggleBtnRef}
+              data-mc-synergy-toggle="1"
+              data-mc-hud-block="1"
+              type="button"
+              aria-expanded={synergyOpen}
+              aria-pressed={synergyOpen}
+              onClick={() => {
+                setSynergyOpen((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    setIsShopCollapsed(true);
+                  } else {
+                    setInspectedSynergyId(null);
+                  }
+                  return next;
+                });
+              }}
+              className={`pointer-events-auto w-full inline-flex items-center justify-between gap-1 px-1.5 py-1 rounded-lg border text-[9px] lg:text-[10px] font-bold cursor-pointer whitespace-nowrap shadow-md transition-colors shrink-0 ${
+                synergyOpen
+                  ? 'bg-emerald-700/95 border-emerald-300 text-white ring-1 ring-emerald-200/70'
+                  : 'bg-[#1a1510]/85 hover:bg-[#2c241c] border-[#c8a97e]/50 text-[#f7f0e2]'
+              }`}
+              title={language === 'en' ? 'Toggle synergy details' : 'Buka/tutup rincian sinergi'}
+            >
+              <span className="inline-flex items-center gap-1 min-w-0">
+                <Grid3x3 className={`w-3 h-3 shrink-0 ${synergyOpen ? 'text-emerald-100' : 'text-emerald-300'}`} />
+                <span className="truncate">{mc.heroTableBtn}</span>
+              </span>
+              <span className="inline-flex items-center gap-0.5 shrink-0">
+                {activeSynergyCount > 0 && (
+                  <span
+                    className={`px-1 rounded text-[8.5px] font-black tabular-nums leading-tight ${
+                      synergyOpen
+                        ? 'bg-emerald-950/60 text-emerald-100'
+                        : 'bg-emerald-500/25 text-emerald-200'
+                    }`}
+                  >
+                    {activeSynergyCount}
+                  </span>
+                )}
+                {synergyOpen ? (
+                  <ChevronUp className="w-3 h-3 text-emerald-100" />
+                ) : (
+                  <ChevronDown className="w-3 h-3 text-[#d8c7ad]" />
+                )}
+              </span>
+            </button>
+
             {/* Active Creep / Aether / Tower Buff Chips */}
             {(teamCreepBuffs.atkPct > 0 ||
               teamCreepBuffs.defPct > 0 ||
@@ -2964,117 +3090,159 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               </div>
             )}
 
-            {/* Compact Floating Synergies List */}
-            <div className="flex flex-col gap-0.5 overflow-hidden">
-              {synergies.length === 0 ? (
-                <div className="pointer-events-none rounded-lg bg-[#1a1510]/68 border border-[#c8a97e]/25 px-1.5 py-1 text-[8px] lg:text-[9px] leading-snug text-[#d8c7ad]">
-                  {mc.synergyHint}
-                </div>
-              ) : (
-                synergies.slice(0, 7).map((syn) => (
-                  <button
-                    key={syn.id}
-                    type="button"
-                    data-mc-synergy-item="1"
-                    data-mc-hud-block="1"
-                    onClick={() => setInspectedSynergyId((p) => (p === syn.id ? null : syn.id))}
-                    className={`pointer-events-auto inline-flex items-center justify-between gap-1 px-1.5 py-[3px] rounded-lg border text-[8.5px] lg:text-[10px] font-bold cursor-pointer w-full shadow-sm transition-colors ${
-                      syn.tier >= syn.maxCount
-                        ? 'bg-amber-900/88 border-amber-400 text-amber-100'
-                        : syn.tier > 0
-                          ? 'bg-emerald-950/88 border-emerald-400/80 text-emerald-100'
-                          : 'bg-[#1a1510]/78 border-[#c8a97e]/35 text-[#e6d7be]'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-1 min-w-0">
-                      {syn.kind === 'faction' ? (
-                        <FactionVectorIcon factionId={syn.id.replace('f_', '') as FactionId} size={10} />
-                      ) : (
-                        <RoleVectorIcon roleId={syn.id.replace('r_', '') as RoleId} size={10} />
-                      )}
-                      <span className="truncate">{syn.name}</span>
-                    </span>
-                    <span className="tabular-nums shrink-0 text-[8px] lg:text-[9px]">
-                      {syn.count}/{syn.maxCount}
-                      {syn.tier >= syn.maxCount ? '★' : ''}
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
-
-            {inspectedSynergy && (
+            {/* Collapsible Synergy Details Drawer (hidden by default for wider board view) */}
+            {synergyOpen && (
               <div
-                ref={synergyPopupRef}
+                ref={synergyPanelRef}
+                data-mc-synergy-panel="1"
                 data-mc-hud-block="1"
-                className="pointer-events-auto rounded-lg bg-[#fffbf4]/96 border border-[#b9a282] p-1.5 space-y-1 shadow-xl"
+                className="pointer-events-auto flex flex-col gap-1 max-h-full min-h-0 rounded-xl bg-[#1a1510]/88 border border-[#c8a97e]/50 p-1.5 shadow-2xl"
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[8.5px] font-extrabold text-[#211b16] truncate">
-                    {inspectedSynergy.name} ({inspectedSynergy.count}/{inspectedSynergy.maxCount})
+                <div className="flex items-center justify-between gap-1 shrink-0 pb-0.5 border-b border-[#c8a97e]/25">
+                  <span className="text-[9px] lg:text-[10px] font-extrabold text-emerald-200 inline-flex items-center gap-1 truncate">
+                    <Grid3x3 className="w-2.5 h-2.5 shrink-0" />
+                    <span className="truncate">{mc.heroTableBtn}</span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setInspectedSynergyId(null)}
-                    aria-label={language === 'en' ? 'Close synergy info' : 'Tutup info sinergi'}
-                    className="text-xs font-bold text-[#5a4e42] cursor-pointer leading-none px-0.5"
-                  >
-                    ×
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSynergyOpen(false);
+                        setInspectedSynergyId(null);
+                        setShowHeroMatrix(true);
+                      }}
+                      className="px-1 py-[1px] rounded bg-[#2c241c] hover:bg-[#3a2f24] border border-[#c8a97e]/50 text-[7.5px] font-bold text-[#f3e8d5] cursor-pointer whitespace-nowrap"
+                      title={mc.heroTableTitle}
+                    >
+                      {language === 'en' ? 'Matrix' : 'Tabel'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSynergyOpen(false);
+                        setInspectedSynergyId(null);
+                      }}
+                      aria-label={language === 'en' ? 'Close synergy panel' : 'Tutup panel sinergi'}
+                      className="text-xs font-bold text-[#d8c7ad] hover:text-white cursor-pointer leading-none px-0.5"
+                    >
+                      ×
+                    </button>
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-0.5">
-                  {inspectedSynergyHeroes.map((h) => {
-                    const onBoard = boardUnits.some((u) => u.heroId === h.id);
-                    const onBench = !onBoard && benchUnits.some((u) => u.heroId === h.id);
-                    return (
-                      <div
-                        key={h.id}
-                        className={`inline-flex items-center gap-0.5 px-1 py-[1px] rounded border text-[7.5px] font-bold ${
-                          onBoard
-                            ? 'bg-emerald-100 border-emerald-500 text-emerald-950'
-                            : onBench
-                              ? 'bg-amber-100 border-amber-400 text-amber-950'
-                              : 'bg-white border-stone-300 text-stone-600'
+
+                {/* Scrollable Synergies List */}
+                <div className="flex flex-col gap-0.5 overflow-y-auto overscroll-contain pr-0.5 max-h-[42dvh]">
+                  {synergies.length === 0 ? (
+                    <div className="rounded-lg bg-[#1a1510]/68 border border-[#c8a97e]/25 px-1.5 py-1 text-[8px] lg:text-[9px] leading-snug text-[#d8c7ad]">
+                      {mc.synergyHint}
+                    </div>
+                  ) : (
+                    synergies.map((syn) => (
+                      <button
+                        key={syn.id}
+                        type="button"
+                        data-mc-synergy-item="1"
+                        onClick={() => setInspectedSynergyId((p) => (p === syn.id ? null : syn.id))}
+                        className={`inline-flex items-center justify-between gap-1 px-1.5 py-[3px] rounded-lg border text-[8.5px] lg:text-[10px] font-bold cursor-pointer w-full shrink-0 shadow-sm transition-colors ${
+                          inspectedSynergyId === syn.id
+                            ? 'ring-1 ring-amber-200/80 border-amber-300 bg-teal-900/90 text-white'
+                            : syn.tier >= syn.maxCount
+                              ? 'bg-amber-900/88 border-amber-400 text-amber-100'
+                              : syn.tier > 0
+                                ? 'bg-emerald-950/88 border-emerald-400/80 text-emerald-100'
+                                : 'bg-[#1a1510]/78 border-[#c8a97e]/35 text-[#e6d7be]'
                         }`}
                       >
-                        <MiniChessHeroVector heroId={h.id} team={onBoard ? 'player' : 'neutral'} size={11} />
-                        <span className="truncate max-w-[42px]">{h.name}</span>
-                      </div>
-                    );
-                  })}
+                        <span className="inline-flex items-center gap-1 min-w-0">
+                          {syn.kind === 'faction' ? (
+                            <FactionVectorIcon factionId={syn.id.replace('f_', '') as FactionId} size={10} />
+                          ) : (
+                            <RoleVectorIcon roleId={syn.id.replace('r_', '') as RoleId} size={10} />
+                          )}
+                          <span className="truncate">{syn.name}</span>
+                        </span>
+                        <span className="tabular-nums shrink-0 text-[8px] lg:text-[9px]">
+                          {syn.count}/{syn.maxCount}
+                          {syn.tier >= syn.maxCount ? '★' : ''}
+                        </span>
+                      </button>
+                    ))
+                  )}
                 </div>
-                <p className="text-[8px] font-semibold text-[#0b4f4a] leading-snug">
-                  [{inspectedSynergy.thresholds.join('/')}]{' '}
-                  {inspectedSynergy.tier === 0
-                    ? mc.synergyNeedMore
-                        .replace('{n}', String(Math.max(1, (inspectedSynergy.nextThreshold ?? 2) - inspectedSynergy.count)))
-                        .replace('{desc}', inspectedSynergy.activeText)
-                    : inspectedSynergy.activeText}
-                </p>
-                {(() => {
-                  const facDef =
-                    inspectedSynergy.kind === 'faction'
-                      ? FACTIONS[inspectedSynergy.id.replace('f_', '') as FactionId]
-                      : null;
-                  const nextDesc =
-                    facDef?.desc3
-                      ? language === 'en'
-                        ? facDef.desc3En ?? facDef.desc3
-                        : facDef.desc3
-                      : null;
-                  if (
-                    nextDesc &&
-                    inspectedSynergy.id === 'f_summoner' &&
-                    inspectedSynergy.tier < 3
-                  ) {
-                    return (
-                      <p className="text-[7.5px] font-semibold text-violet-800 leading-snug">
-                        3/{inspectedSynergy.maxCount}: {nextDesc}
-                      </p>
-                    );
-                  }
-                  return null;
-                })()}
+
+                {inspectedSynergy && (
+                  <div
+                    ref={synergyPopupRef}
+                    className="rounded-lg bg-[#fffbf4]/96 border border-[#b9a282] p-1.5 space-y-1 shadow-xl shrink-0"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[8.5px] font-extrabold text-[#211b16] truncate">
+                        {inspectedSynergy.name} ({inspectedSynergy.count}/{inspectedSynergy.maxCount})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setInspectedSynergyId(null)}
+                        aria-label={language === 'en' ? 'Close synergy info' : 'Tutup info sinergi'}
+                        className="text-xs font-bold text-[#5a4e42] cursor-pointer leading-none px-0.5"
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-0.5">
+                      {inspectedSynergyHeroes.map((h) => {
+                        const onBoard = boardUnits.some((u) => u.heroId === h.id);
+                        const onBench = !onBoard && benchUnits.some((u) => u.heroId === h.id);
+                        return (
+                          <div
+                            key={h.id}
+                            className={`inline-flex items-center gap-0.5 px-1 py-[1px] rounded border text-[7.5px] font-bold ${
+                              onBoard
+                                ? 'bg-emerald-100 border-emerald-500 text-emerald-950'
+                                : onBench
+                                  ? 'bg-amber-100 border-amber-400 text-amber-950'
+                                  : 'bg-white border-stone-300 text-stone-600'
+                            }`}
+                          >
+                            <MiniChessHeroVector heroId={h.id} team={onBoard ? 'player' : 'neutral'} size={11} />
+                            <span className="truncate max-w-[42px]">{h.name}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[8px] font-semibold text-[#0b4f4a] leading-snug">
+                      [{inspectedSynergy.thresholds.join('/')}]{' '}
+                      {inspectedSynergy.tier === 0
+                        ? mc.synergyNeedMore
+                            .replace('{n}', String(Math.max(1, (inspectedSynergy.nextThreshold ?? 2) - inspectedSynergy.count)))
+                            .replace('{desc}', inspectedSynergy.activeText)
+                        : inspectedSynergy.activeText}
+                    </p>
+                    {(() => {
+                      const facDef =
+                        inspectedSynergy.kind === 'faction'
+                          ? FACTIONS[inspectedSynergy.id.replace('f_', '') as FactionId]
+                          : null;
+                      const nextDesc =
+                        facDef?.desc3
+                          ? language === 'en'
+                            ? facDef.desc3En ?? facDef.desc3
+                            : facDef.desc3
+                          : null;
+                      if (
+                        nextDesc &&
+                        inspectedSynergy.id === 'f_summoner' &&
+                        inspectedSynergy.tier < 3
+                      ) {
+                        return (
+                          <p className="text-[7.5px] font-semibold text-violet-800 leading-snug">
+                            3/{inspectedSynergy.maxCount}: {nextDesc}
+                          </p>
+                        );
+                      }
+                      return null;
+                    })()}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -3287,7 +3455,11 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                 ref={shopToggleBtnRef}
                 data-mc-shop-toggle="1"
                 type="button"
-                onClick={() => setIsShopCollapsed(false)}
+                onClick={() => {
+                  setSynergyOpen(false);
+                  setInspectedSynergyId(null);
+                  setIsShopCollapsed(false);
+                }}
                 className="h-6 px-1.5 rounded-lg bg-teal-900/90 hover:bg-teal-800 border border-teal-400/75 text-teal-100 text-[9.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
                 aria-label={language === 'en' ? 'Expand shop' : 'Buka toko'}
               >
