@@ -10,10 +10,13 @@ import {
 import { arena3dCache } from './sharedResources';
 import {
   createUnitMesh3D,
+  getUnitBillboardTexture,
+  registerUnitTextureRefreshListener,
   updateUnitMesh3D,
   type UnitMesh3DSpec,
   type UnitModelOverrideMap,
 } from './UnitMesh3D';
+import { resolveSpriteHeroId } from '../heroSpriteCache';
 import type {
   BattleUnit,
   FactionId,
@@ -323,9 +326,40 @@ export class Arena3DUnitAnimator {
   private parent: THREE.Group;
   private flashMat: THREE.MeshBasicMaterial | null = null;
   private castMat: THREE.MeshBasicMaterial | null = null;
+  private unsubTexRefresh: (() => void) | null = null;
 
   constructor(parent: THREE.Group) {
     this.parent = parent;
+    this.unsubTexRefresh = registerUnitTextureRefreshListener((loadedHeroId) => {
+      this.rebindSpriteTextures(loadedHeroId);
+    });
+  }
+
+  private rebindSpriteTextures(loadedHeroId: string | null): void {
+    this.entries.forEach((entry) => {
+      const targetHeroId = entry.spec.specialKind
+        ? resolveSpriteHeroId(entry.spec.specialKind)
+        : entry.spec.heroId;
+      if (loadedHeroId !== null && targetHeroId !== loadedHeroId) return;
+      const sprite = entry.group.getObjectByName('hero_sprite') as THREE.Sprite | undefined;
+      if (sprite && sprite.material instanceof THREE.SpriteMaterial) {
+        sprite.material.map = getUnitBillboardTexture(
+          entry.spec.heroId,
+          entry.spec.team,
+          entry.spec.star,
+          entry.spec.specialKind
+        );
+        sprite.material.needsUpdate = true;
+      }
+    });
+  }
+
+  dispose(): void {
+    this.reset();
+    if (this.unsubTexRefresh) {
+      this.unsubTexRefresh();
+      this.unsubTexRefresh = null;
+    }
   }
 
   private ensureFxMats() {

@@ -1107,7 +1107,7 @@ const ChessBoard3DInner: React.FC<
       vfxPool.dispose();
       vfxPoolRef.current = null;
       decorManager.dispose();
-      animator.reset();
+      animator.dispose();
       animatorRef.current = null;
       applyQualityRef.current = null;
       applyThemeRef.current = null;

@@ -6,10 +6,20 @@ import {
 import type { FactionId, HeroId, SpecialUnitId, UnitTeam } from './types';
 
 /**
- * Canonical single source of truth for all 26 PNG hero sprites served from
- * `public/assets/heroes/<heroId>.png` -> runtime URL `/assets/heroes/<heroId>.png`.
+ * Resolves the canonical URL prefix for all 26 PNG hero sprites served from
+ * `public/assets/heroes/<heroId>.png` while respecting Vite's `BASE_URL`
+ * (root `/`, relative `./`, or subpath deployments).
  */
-export const HERO_SPRITE_BASE_PATH = '/assets/heroes';
+function resolveHeroSpriteBasePath(): string {
+  const rawBase =
+    (typeof import.meta !== 'undefined' &&
+      (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL) ||
+    '/';
+  const normalized = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  return `${normalized}assets/heroes`;
+}
+
+export const HERO_SPRITE_BASE_PATH = resolveHeroSpriteBasePath();
 
 export const HERO_SPRITE_IDS: ReadonlySet<HeroId> = new Set<HeroId>([
   'armadillo',
@@ -90,15 +100,29 @@ export interface HeroSpriteCacheEntry {
   width: number;
   height: number;
   cropRect: HeroSpriteCropRect | null;
+  retryCount: number;
+  nextRetryAt: number;
 }
 
 type SpriteListener = (heroId: HeroId) => void;
 type CacheResetListener = () => void;
 
+const MAX_SPRITE_RETRIES = 2;
+const RETRY_DELAYS_MS = [1200, 3000];
+
 const spriteCache = new Map<HeroId, HeroSpriteCacheEntry>();
+const retryTimers = new Map<HeroId, ReturnType<typeof setTimeout>>();
 const spriteListeners = new Set<SpriteListener>();
 const resetListeners = new Set<CacheResetListener>();
 let cacheGeneration = 0;
+
+function clearRetryTimer(heroId: HeroId): void {
+  const timer = retryTimers.get(heroId);
+  if (timer !== undefined) {
+    clearTimeout(timer);
+    retryTimers.delete(heroId);
+  }
+}
 
 function notifyHeroListeners(heroId: HeroId): void {
   spriteListeners.forEach((fn) => {
@@ -121,7 +145,15 @@ export function getHeroSpriteUrl(heroId: HeroId): string | null {
 
 export function getHeroSpriteEntry(heroId: HeroId): HeroSpriteCacheEntry {
   if (!HERO_SPRITE_IDS.has(heroId)) {
-    return { status: 'error', image: null, width: 0, height: 0, cropRect: null };
+    return {
+      status: 'error',
+      image: null,
+      width: 0,
+      height: 0,
+      cropRect: null,
+      retryCount: MAX_SPRITE_RETRIES,
+      nextRetryAt: Infinity,
+    };
   }
   return (
     spriteCache.get(heroId) ?? {
@@ -130,6 +162,8 @@ export function getHeroSpriteEntry(heroId: HeroId): HeroSpriteCacheEntry {
       width: 0,
       height: 0,
       cropRect: null,
+      retryCount: 0,
+      nextRetryAt: 0,
     }
   );
 }
@@ -195,13 +229,27 @@ function computeAlphaCropRect(img: HTMLImageElement): HeroSpriteCropRect {
   }
 }
 
+function shouldTriggerLoad(entry: HeroSpriteCacheEntry): boolean {
+  if (entry.status === 'idle') return true;
+  if (
+    entry.status === 'error' &&
+    entry.retryCount <= MAX_SPRITE_RETRIES &&
+    Date.now() >= entry.nextRetryAt
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function loadHeroSprite(heroId: HeroId): void {
   if (typeof Image === 'undefined') return;
   if (!HERO_SPRITE_IDS.has(heroId)) return;
   const existing = spriteCache.get(heroId);
-  if (existing && (existing.status === 'loading' || existing.status === 'ready')) {
+  if (existing && !shouldTriggerLoad(existing)) {
     return;
   }
+
+  clearRetryTimer(heroId);
 
   const gen = cacheGeneration;
   const img = new Image();
@@ -213,32 +261,70 @@ export function loadHeroSprite(heroId: HeroId): void {
     width: 0,
     height: 0,
     cropRect: null,
+    retryCount: existing?.retryCount ?? 0,
+    nextRetryAt: 0,
   };
   spriteCache.set(heroId, entry);
 
-  img.onload = () => {
+  let settled = false;
+
+  const finalizeSuccess = () => {
+    if (settled) return;
     if (gen !== cacheGeneration) return;
     if (spriteCache.get(heroId) !== entry) return;
+    settled = true;
     const valid = img.naturalWidth > 0 && img.naturalHeight > 0;
-    entry.status = valid ? 'ready' : 'error';
+    if (!valid) {
+      finalizeError();
+      return;
+    }
+    entry.status = 'ready';
     entry.width = img.naturalWidth;
     entry.height = img.naturalHeight;
-    entry.cropRect = valid ? computeAlphaCropRect(img) : null;
+    entry.cropRect = computeAlphaCropRect(img);
+    entry.retryCount = 0;
+    entry.nextRetryAt = 0;
     notifyHeroListeners(heroId);
   };
 
-  img.onerror = () => {
+  const finalizeError = () => {
+    if (settled) return;
     if (gen !== cacheGeneration) return;
     if (spriteCache.get(heroId) !== entry) return;
+    settled = true;
+    const nextAttempt = entry.retryCount + 1;
     entry.status = 'error';
     entry.image = null;
     entry.width = 0;
     entry.height = 0;
     entry.cropRect = null;
+    entry.retryCount = nextAttempt;
+    if (nextAttempt <= MAX_SPRITE_RETRIES) {
+      const delayMs = RETRY_DELAYS_MS[nextAttempt - 1] ?? RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1];
+      entry.nextRetryAt = Date.now() + delayMs;
+      const timer = setTimeout(() => {
+        retryTimers.delete(heroId);
+        if (gen !== cacheGeneration) return;
+        const current = spriteCache.get(heroId);
+        if (current === entry && current.status === 'error') {
+          loadHeroSprite(heroId);
+        }
+      }, delayMs);
+      retryTimers.set(heroId, timer);
+    } else {
+      entry.nextRetryAt = Infinity;
+    }
     notifyHeroListeners(heroId);
   };
 
+  img.onload = finalizeSuccess;
+  img.onerror = finalizeError;
+
   img.src = `${HERO_SPRITE_BASE_PATH}/${heroId}.png`;
+
+  if (img.complete && img.naturalWidth > 0) {
+    finalizeSuccess();
+  }
 }
 
 export function preloadAllHeroSprites(): void {
@@ -270,6 +356,8 @@ export function getHeroSpriteCacheGeneration(): number {
  */
 export function clearHeroSpriteCache(): void {
   cacheGeneration += 1;
+  retryTimers.forEach((timer) => clearTimeout(timer));
+  retryTimers.clear();
   spriteCache.forEach((entry) => {
     if (entry.image) {
       entry.image.onload = null;
@@ -339,7 +427,7 @@ export function drawHeroSpriteOrFallback(
 ): boolean {
   const entry = getHeroSpriteEntry(heroId);
 
-  if (HERO_SPRITE_IDS.has(heroId) && entry.status === 'idle') {
+  if (HERO_SPRITE_IDS.has(heroId) && shouldTriggerLoad(entry)) {
     loadHeroSprite(heroId);
   }
 
@@ -428,7 +516,7 @@ export function drawSpecialUnitSpriteOrFallback(
   }
 
   const entry = getHeroSpriteEntry(parentHeroId);
-  if (HERO_SPRITE_IDS.has(parentHeroId) && entry.status === 'idle') {
+  if (HERO_SPRITE_IDS.has(parentHeroId) && shouldTriggerLoad(entry)) {
     loadHeroSprite(parentHeroId);
   }
 

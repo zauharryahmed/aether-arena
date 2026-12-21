@@ -9,6 +9,7 @@ import { arena3dCache, sharedUnitGeos } from './sharedResources';
 import {
   drawHeroSpriteOrFallback,
   drawSpecialUnitSpriteOrFallback,
+  getHeroSpriteEntry,
   registerHeroCacheResetListener,
   resolveSpriteHeroId,
   subscribeHeroSprite,
@@ -22,12 +23,38 @@ interface CachedUnitTextureEntry {
   specialKind?: SpecialUnitId;
   canvas: HTMLCanvasElement;
   tex: THREE.CanvasTexture;
+  hasRealSprite: boolean;
+  disposed: boolean;
 }
 
+type UnitTextureRefreshListener = (loadedHeroId: HeroId | null) => void;
+
 const unitSpriteTextureCache = new Map<string, CachedUnitTextureEntry>();
+const unitTextureRefreshListeners = new Set<UnitTextureRefreshListener>();
 let spriteListenersRegistered = false;
 
+function notifyUnitTextureRefresh(loadedHeroId: HeroId | null): void {
+  unitTextureRefreshListeners.forEach((fn) => {
+    try {
+      fn(loadedHeroId);
+    } catch {
+      // Ignore listener errors so cache refresh never disrupts rendering
+    }
+  });
+}
+
+export function registerUnitTextureRefreshListener(
+  listener: UnitTextureRefreshListener
+): () => void {
+  ensureSpriteCacheListeners();
+  unitTextureRefreshListeners.add(listener);
+  return () => {
+    unitTextureRefreshListeners.delete(listener);
+  };
+}
+
 function paintUnitTextureCanvas(entry: CachedUnitTextureEntry): void {
+  if (entry.disposed) return;
   const res = entry.canvas.width;
   const ctx = entry.canvas.getContext('2d');
   if (!ctx) return;
@@ -35,29 +62,36 @@ function paintUnitTextureCanvas(entry: CachedUnitTextureEntry): void {
   ctx.clearRect(0, 0, res, res);
   const scale = res / 128;
   ctx.scale(scale, scale);
+  let drewRealSprite = false;
   if (entry.specialKind) {
-    drawSpecialUnitSpriteOrFallback(ctx, entry.specialKind, {
+    drewRealSprite = drawSpecialUnitSpriteOrFallback(ctx, entry.specialKind, {
       team: entry.team,
       star: entry.star,
       facing: entry.team === 'bot' ? 'left' : 'right',
       shadow: false,
     });
   } else {
-    drawHeroSpriteOrFallback(ctx, entry.heroId, {
+    drewRealSprite = drawHeroSpriteOrFallback(ctx, entry.heroId, {
       team: entry.team,
       star: entry.star,
       facing: entry.team === 'bot' ? 'left' : 'right',
       shadow: false,
     });
   }
+  entry.hasRealSprite = drewRealSprite;
+  if (entry.tex.source) {
+    entry.tex.source.needsUpdate = true;
+  }
   entry.tex.needsUpdate = true;
 }
 
 export function clearUnitSpriteTextureCache3D(): void {
   unitSpriteTextureCache.forEach((entry) => {
+    entry.disposed = true;
     entry.tex.dispose();
   });
   unitSpriteTextureCache.clear();
+  notifyUnitTextureRefresh(null);
 }
 
 function ensureSpriteCacheListeners(): void {
@@ -65,15 +99,20 @@ function ensureSpriteCacheListeners(): void {
   spriteListenersRegistered = true;
 
   subscribeHeroSprite((loadedHeroId) => {
+    let repaintedAny = false;
     unitSpriteTextureCache.forEach((entry) => {
-      if (entry.specialKind) {
-        if (resolveSpriteHeroId(entry.specialKind) === loadedHeroId) {
-          paintUnitTextureCanvas(entry);
-        }
-      } else if (entry.heroId === loadedHeroId) {
+      if (entry.disposed) return;
+      const targetHeroId = entry.specialKind
+        ? resolveSpriteHeroId(entry.specialKind)
+        : entry.heroId;
+      if (targetHeroId === loadedHeroId) {
         paintUnitTextureCanvas(entry);
+        repaintedAny = true;
       }
     });
+    if (repaintedAny) {
+      notifyUnitTextureRefresh(loadedHeroId);
+    }
   });
 
   registerHeroCacheResetListener(() => {
@@ -81,7 +120,7 @@ function ensureSpriteCacheListeners(): void {
   });
 }
 
-function getUnitBillboardTexture(
+export function getUnitBillboardTexture(
   heroId: HeroId,
   team: UnitTeam,
   star: StarLevel,
@@ -90,7 +129,16 @@ function getUnitBillboardTexture(
   ensureSpriteCacheListeners();
   const key = `${specialKind ?? heroId}:${team}:${star}`;
   const cached = unitSpriteTextureCache.get(key);
-  if (cached) return cached.tex;
+  if (cached && !cached.disposed) {
+    const targetHeroId = specialKind ? resolveSpriteHeroId(specialKind) : heroId;
+    if (!cached.hasRealSprite && targetHeroId) {
+      const spriteEntry = getHeroSpriteEntry(targetHeroId);
+      if (spriteEntry.status === 'ready') {
+        paintUnitTextureCanvas(cached);
+      }
+    }
+    return cached.tex;
+  }
 
   const res = 256;
   const canvas = document.createElement('canvas');
@@ -110,6 +158,8 @@ function getUnitBillboardTexture(
     specialKind,
     canvas,
     tex,
+    hasRealSprite: false,
+    disposed: false,
   };
   paintUnitTextureCanvas(entry);
   unitSpriteTextureCache.set(key, entry);
@@ -236,24 +286,27 @@ export function updateUnitMesh3D(group: THREE.Group, spec: UnitMesh3DSpec): void
   group.rotation.y = getUnitFacingYaw(spec.team);
   group.userData.isSummonedMinion = Boolean(spec.isSummonedMinion);
 
-  if (group.userData.star !== spec.star) {
-    const body = group.getObjectByName('unit_body');
-    if (body) {
-      const sprite = body.getObjectByName('hero_sprite') as THREE.Sprite | undefined;
-      if (sprite && sprite.material instanceof THREE.SpriteMaterial) {
-        sprite.material.map = getUnitBillboardTexture(
-          spec.heroId,
-          spec.team,
-          spec.star,
-          spec.specialKind
-        );
+  const body = group.getObjectByName('unit_body');
+  if (body) {
+    const sprite = body.getObjectByName('hero_sprite') as THREE.Sprite | undefined;
+    if (sprite && sprite.material instanceof THREE.SpriteMaterial) {
+      const latestTex = getUnitBillboardTexture(
+        spec.heroId,
+        spec.team,
+        spec.star,
+        spec.specialKind
+      );
+      if (sprite.material.map !== latestTex) {
+        sprite.material.map = latestTex;
         sprite.material.needsUpdate = true;
       }
+    }
+    if (group.userData.star !== spec.star) {
       const starScale = getStarVisualScale(spec.star) * (spec.isSummonedMinion ? 0.78 : 1);
       body.scale.setScalar(starScale);
     }
-    group.userData.star = spec.star;
   }
+  group.userData.star = spec.star;
 }
 
 export interface UnitMesh3DProps {

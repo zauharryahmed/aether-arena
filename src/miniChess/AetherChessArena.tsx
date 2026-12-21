@@ -2072,6 +2072,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     battleUnitsRef.current = [];
     tickCountRef.current = 0;
     clearHeroSpriteCache();
+    preloadAllHeroSprites();
 
     const resetGold = INITIAL_GOLD + commanderEffects.startingGold;
     setRound(1);
