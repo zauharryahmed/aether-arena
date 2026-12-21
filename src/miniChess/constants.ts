@@ -14,9 +14,10 @@ import type {
   SpecialOfferDef,
 } from './types';
 
-export const BOARD_SIZE = 7;
-export const ENEMY_ZONE_MAX_ROW = Math.floor(BOARD_SIZE / 2) - 1;
-export const PLAYER_ZONE_MIN_ROW = Math.ceil(BOARD_SIZE / 2);
+export const BOARD_ROWS = 6;
+export const BOARD_COLS = 7;
+export const ENEMY_ZONE_MAX_ROW = Math.floor(BOARD_ROWS / 2) - 1;
+export const PLAYER_ZONE_MIN_ROW = Math.ceil(BOARD_ROWS / 2);
 export const BENCH_CAPACITY = 8;
 export const TACTICIAN_MAX_HP = 100;
 export const INITIAL_GOLD = 5;
@@ -1249,7 +1250,7 @@ export const MINI_CHESS_UI: Record<Language, Record<string, string>> = {
     playAgain: 'Main Lagi',
     backToLobby: 'Kembali ke Mode',
     modeTitle: 'Aether Chess Arena',
-    modeSubtitle: 'Auto-battler 7×7 Hand-Painted 2.5D dengan 26 hero, 8 faksi, 6 role, dan 4 commander.',
+    modeSubtitle: 'Auto-battler 6×7 Hand-Painted 2.5D dengan 26 hero, 8 faksi, 6 role, dan 4 commander.',
     modeVsBotBadge: 'Solo AI',
     modeVsBotTitle: 'Turnamen vs Bot',
     modeVsBotDesc: 'Tantang 3 taktikus AI dalam turnamen 4 pemain. Bisa dimainkan penuh kapan saja.',
@@ -1264,7 +1265,7 @@ export const MINI_CHESS_UI: Record<Language, Record<string, string>> = {
     commanderConfirmBtn: 'Lanjut ke Arena',
     commanderBackBtn: 'Kembali',
     commanderEnteringTitle: 'Menyiapkan Arena',
-    commanderEnteringSub: 'Commander {name} siap memimpin papan 7×7.',
+    commanderEnteringSub: 'Commander {name} siap memimpin papan 6×7.',
     enterArenaCountdown: 'Masuk arena dalam {sec} detik...',
     commanderStartNowBtn: 'Masuk Sekarang',
     commanderCancelEnterBtn: 'Batalkan',
@@ -1407,7 +1408,7 @@ export const MINI_CHESS_UI: Record<Language, Record<string, string>> = {
     playAgain: 'Play Again',
     backToLobby: 'Back to Modes',
     modeTitle: 'Aether Chess Arena',
-    modeSubtitle: 'Hand-Painted 2.5D 7×7 auto-battler with 26 heroes, 8 factions, 6 roles, and 4 commanders.',
+    modeSubtitle: 'Hand-Painted 2.5D 6×7 auto-battler with 26 heroes, 8 factions, 6 roles, and 4 commanders.',
     modeVsBotBadge: 'Solo AI',
     modeVsBotTitle: 'Tournament vs Bot',
     modeVsBotDesc: 'Challenge 3 smart AI tacticians in a 4-player tournament anytime.',
@@ -1422,7 +1423,7 @@ export const MINI_CHESS_UI: Record<Language, Record<string, string>> = {
     commanderConfirmBtn: 'Continue to Arena',
     commanderBackBtn: 'Back',
     commanderEnteringTitle: 'Preparing Arena',
-    commanderEnteringSub: 'Commander {name} is ready to lead the 7×7 board.',
+    commanderEnteringSub: 'Commander {name} is ready to lead the 6×7 board.',
     enterArenaCountdown: 'Entering arena in {sec}s...',
     commanderStartNowBtn: 'Enter Now',
     commanderCancelEnterBtn: 'Cancel',

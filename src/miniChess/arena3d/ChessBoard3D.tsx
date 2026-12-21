@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { BOARD_SIZE, PLAYER_ZONE_MIN_ROW } from '../constants';
+import { BOARD_COLS, BOARD_ROWS, PLAYER_ZONE_MIN_ROW } from '../constants';
 import {
-  BOARD_SPAN,
+  BOARD_SPAN_X,
+  BOARD_SPAN_Z,
   getThemeTileColorHex,
   gridToWorld,
   isPlayerZoneRow,
@@ -103,12 +104,12 @@ function buildBoardStructure(
   themeId: ArenaThemeId = 'emerald_meadow'
 ): BoardVisualRefs {
   const boardGroup = new THREE.Group();
-  boardGroup.name = 'chess_board_7x7';
+  boardGroup.name = 'chess_board_6x7';
   const ownedGeos: THREE.BufferGeometry[] = [];
   const ownedMats: THREE.Material[] = [];
   const tiles: Array<{ mesh: THREE.Mesh; row: number; col: number }> = [];
 
-  // Shared single tile geometry across all 49 cells
+  // Shared single tile geometry across all 42 cells
   const tileGeo = new THREE.BoxGeometry(
     TILE_SIZE - TILE_GAP,
     TILE_HEIGHT,
@@ -116,8 +117,8 @@ function buildBoardStructure(
   );
   ownedGeos.push(tileGeo);
 
-  for (let r = 0; r < BOARD_SIZE; r++) {
-    for (let c = 0; c < BOARD_SIZE; c++) {
+  for (let r = 0; r < BOARD_ROWS; r++) {
+    for (let c = 0; c < BOARD_COLS; c++) {
       const hex = getThemeTileColorHex(r, c, themeId);
       const mat = arena3dCache.getToonMaterial(hex);
       const tile = new THREE.Mesh(tileGeo, mat);
@@ -129,9 +130,10 @@ function buildBoardStructure(
     }
   }
 
-  // Carved stone rim framing the 7x7 board
-  const rimOuterSpan = BOARD_SPAN + 0.68;
-  const rimGeo = new THREE.BoxGeometry(rimOuterSpan, 0.36, rimOuterSpan);
+  // Carved stone rim framing the 6x7 board
+  const rimOuterSpanX = BOARD_SPAN_X + 0.68;
+  const rimOuterSpanZ = BOARD_SPAN_Z + 0.68;
+  const rimGeo = new THREE.BoxGeometry(rimOuterSpanX, 0.36, rimOuterSpanZ);
   const rimMat = arena3dCache.getToonMaterial('#6b513b');
   const rimMesh = new THREE.Mesh(rimGeo, rimMat);
   rimMesh.position.y = -TILE_HEIGHT - 0.17;
@@ -140,8 +142,9 @@ function buildBoardStructure(
   ownedGeos.push(rimGeo);
 
   // Inner brass bezel trim separating tiles from stone rim
-  const bezelSpan = BOARD_SPAN + 0.16;
-  const bezelGeo = new THREE.BoxGeometry(bezelSpan, 0.06, bezelSpan);
+  const bezelSpanX = BOARD_SPAN_X + 0.16;
+  const bezelSpanZ = BOARD_SPAN_Z + 0.16;
+  const bezelGeo = new THREE.BoxGeometry(bezelSpanX, 0.06, bezelSpanZ);
   const bezelMat = arena3dCache.getToonMaterial('#b58d52');
   const bezelMesh = new THREE.Mesh(bezelGeo, bezelMat);
   bezelMesh.position.y = -TILE_HEIGHT + 0.01;
@@ -151,7 +154,7 @@ function buildBoardStructure(
 
   // Zone edge accent strips (player edge vs enemy edge)
   const pal = THEME_TILE_PALETTE_3D[themeId] ?? THEME_TILE_PALETTE_3D.emerald_meadow;
-  const edgeStripGeo = new THREE.BoxGeometry(BOARD_SPAN + 0.24, 0.05, 0.12);
+  const edgeStripGeo = new THREE.BoxGeometry(BOARD_SPAN_X + 0.24, 0.05, 0.12);
   const playerEdgeMat = arena3dCache.getToonMaterial(pal.playerEdge, {
     emissive: pal.playerEdgeEmissive,
     emissiveIntensity: 0.35,
@@ -161,58 +164,62 @@ function buildBoardStructure(
     emissiveIntensity: 0.32,
   });
   const playerEdge = new THREE.Mesh(edgeStripGeo, playerEdgeMat);
-  playerEdge.position.set(0, 0.005, BOARD_SPAN / 2 + 0.14);
+  playerEdge.position.set(0, 0.005, BOARD_SPAN_Z / 2 + 0.14);
   boardGroup.add(playerEdge);
   const enemyEdge = new THREE.Mesh(edgeStripGeo, enemyEdgeMat);
-  enemyEdge.position.set(0, 0.005, -BOARD_SPAN / 2 - 0.14);
+  enemyEdge.position.set(0, 0.005, -BOARD_SPAN_Z / 2 - 0.14);
   boardGroup.add(enemyEdge);
   ownedGeos.push(edgeStripGeo);
 
-  // Stepped sanctuary terrace plinth so the board sits richly in the full-bleed viewport
+  // Stepped sanctuary terrace plinth conformed to the 6x7 aspect ratio
+  const zFootprintScale = (BOARD_SPAN_Z + 0.8) / (BOARD_SPAN_X + 0.8);
   const plinthGeo = new THREE.CylinderGeometry(
-    BOARD_SPAN * 0.82,
-    BOARD_SPAN * 0.96,
+    BOARD_SPAN_X * 0.82,
+    BOARD_SPAN_X * 0.96,
     0.44,
     8
   );
+  plinthGeo.rotateY(Math.PI / 8);
   const plinthMat = arena3dCache.getToonMaterial('#41382d');
   const plinth = new THREE.Mesh(plinthGeo, plinthMat);
   plinth.position.y = -TILE_HEIGHT - 0.56;
-  plinth.rotation.y = Math.PI / 8;
+  plinth.scale.z = zFootprintScale;
   plinth.receiveShadow = true;
   boardGroup.add(plinth);
   ownedGeos.push(plinthGeo);
 
   // Broad lower sanctuary skirt with mossy stone ring for grounded horizon depth
   const skirtGeo = new THREE.CylinderGeometry(
-    BOARD_SPAN * 1.12,
-    BOARD_SPAN * 1.48,
+    BOARD_SPAN_X * 1.12,
+    BOARD_SPAN_X * 1.48,
     0.58,
     12
   );
+  skirtGeo.rotateY(Math.PI / 12);
   const skirtMat = arena3dCache.getToonMaterial('#293630');
   const skirt = new THREE.Mesh(skirtGeo, skirtMat);
   skirt.position.y = -TILE_HEIGHT - 1.04;
-  skirt.rotation.y = Math.PI / 12;
+  skirt.scale.z = zFootprintScale;
   skirt.receiveShadow = true;
   boardGroup.add(skirt);
   ownedGeos.push(skirtGeo);
 
   // Outer carved glowing runic halo ring around the terrace
   const terraceRingGeo = new THREE.RingGeometry(
-    BOARD_SPAN * 0.84,
-    BOARD_SPAN * 0.885,
+    BOARD_SPAN_X * 0.84,
+    BOARD_SPAN_X * 0.885,
     32
   );
   const terraceRingMat = arena3dCache.getBasicMaterial('#5eead4', 0.28, true);
   const terraceRing = new THREE.Mesh(terraceRingGeo, terraceRingMat);
   terraceRing.rotation.x = -Math.PI / 2;
   terraceRing.position.y = -TILE_HEIGHT - 0.33;
+  terraceRing.scale.y = zFootprintScale;
   boardGroup.add(terraceRing);
   ownedGeos.push(terraceRingGeo);
 
-  // Crisp gold center battle divider line (polygonOffset avoids z-fighting)
-  const dividerGeo = new THREE.PlaneGeometry(BOARD_SPAN - 0.06, 0.075);
+  // Crisp gold center battle divider line (exact midline between row 2 & row 3)
+  const dividerGeo = new THREE.PlaneGeometry(BOARD_SPAN_X - 0.06, 0.075);
   const dividerMat = arena3dCache.getBasicMaterial('#fbbf24', 0.94, true);
   const divider = new THREE.Mesh(dividerGeo, dividerMat);
   divider.rotation.x = -Math.PI / 2;
@@ -239,27 +246,28 @@ function buildBoardStructure(
   });
   const lanternRingGeo = new THREE.TorusGeometry(0.21, 0.022, 6, 16);
   const lanternRingMat = arena3dCache.getBasicMaterial('#fbbf24', 0.55, true);
-  const halfCorner = BOARD_SPAN / 2 + 0.22;
+  const halfCornerX = BOARD_SPAN_X / 2 + 0.22;
+  const halfCornerZ = BOARD_SPAN_Z / 2 + 0.22;
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const pillar = new THREE.Mesh(pillarGeo, plinthMat);
-      pillar.position.set(sx * halfCorner, 0.04, sz * halfCorner);
+      pillar.position.set(sx * halfCornerX, 0.04, sz * halfCornerZ);
       pillar.castShadow = castShadow;
       pillar.receiveShadow = true;
       boardGroup.add(pillar);
 
       const pCap = new THREE.Mesh(pillarCapGeo, bezelMat);
-      pCap.position.set(sx * halfCorner, 0.42, sz * halfCorner);
+      pCap.position.set(sx * halfCornerX, 0.42, sz * halfCornerZ);
       pCap.castShadow = castShadow;
       boardGroup.add(pCap);
 
       const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.set(sx * halfCorner, 0.64, sz * halfCorner);
+      cap.position.set(sx * halfCornerX, 0.64, sz * halfCornerZ);
       boardGroup.add(cap);
 
       const lRing = new THREE.Mesh(lanternRingGeo, lanternRingMat);
       lRing.rotation.x = Math.PI / 2;
-      lRing.position.set(sx * halfCorner, 0.64, sz * halfCorner);
+      lRing.position.set(sx * halfCornerX, 0.64, sz * halfCornerZ);
       boardGroup.add(lRing);
     }
   }
@@ -407,16 +415,16 @@ const ChessBoard3DInner: React.FC<
       const safeH = Math.max(1, h);
       const aspect = Math.max(0.5, safeW / safeH);
       const isShortLandscape = safeH < 500 && aspect >= 1.35;
-      // Enlarge 7x7 3D board to fill center stage while keeping all 7 columns & board-attached bench unobstructed
-      const boardScale = BOARD_SPAN / 6;
+      // Frame the 6x7 3D board so all 7 columns fit comfortably in portrait & short landscape without overlapping the bench
+      const boardScale = BOARD_SPAN_X / 6;
       const portraitZoom = aspect < 1 ? Math.min(2.15, 1.08 / aspect) : 1.0;
-      const shortLandZoom = isShortLandscape ? 1.08 : 1.0;
-      const wideFit = aspect > 1.9 ? 1.04 : 1.0;
+      const shortLandZoom = isShortLandscape ? 1.02 : 1.0;
+      const wideFit = aspect > 1.9 ? 1.02 : 1.0;
       const zoom = portraitZoom * shortLandZoom * wideFit;
       camera.aspect = safeW / safeH;
-      camera.position.set(0, 8.4 * boardScale * zoom, 5.05 * boardScale * zoom);
-      // Shift look target toward player side so back-row units & badges clear the board-attached bench below
-      camera.lookAt(0, -0.08, aspect < 1 ? 0.58 : isShortLandscape ? 0.46 : 0.38);
+      camera.position.set(0, 8.2 * boardScale * zoom, 4.9 * boardScale * zoom);
+      // Shift look target slightly toward player side so back-row units & badges clear the board-attached bench below
+      camera.lookAt(0, -0.08, aspect < 1 ? 0.48 : isShortLandscape ? 0.36 : 0.28);
       camera.updateProjectionMatrix();
     };
     fitCamera(width, height);
@@ -432,7 +440,7 @@ const ChessBoard3DInner: React.FC<
       keyLight.shadow.mapSize.set(1024, 1024);
       keyLight.shadow.camera.near = 1;
       keyLight.shadow.camera.far = 28;
-      const d = BOARD_SPAN * 0.92;
+      const d = Math.max(BOARD_SPAN_X, BOARD_SPAN_Z) * 0.92;
       keyLight.shadow.camera.left = -d;
       keyLight.shadow.camera.right = d;
       keyLight.shadow.camera.top = d;
@@ -463,12 +471,12 @@ const ChessBoard3DInner: React.FC<
     );
     scene.add(decorManager.group);
 
-    // Subtle player-zone placement sheet aligned to player rows (PLAYER_ZONE_MIN_ROW..BOARD_SIZE-1)
-    const playerZoneRowCount = Math.max(1, BOARD_SIZE - PLAYER_ZONE_MIN_ROW);
+    // Subtle player-zone placement sheet aligned to player rows (PLAYER_ZONE_MIN_ROW..BOARD_ROWS-1)
+    const playerZoneRowCount = Math.max(1, BOARD_ROWS - PLAYER_ZONE_MIN_ROW);
     const playerZoneCenterZ =
-      ((PLAYER_ZONE_MIN_ROW + (BOARD_SIZE - 1)) / 2 - (BOARD_SIZE - 1) / 2) * TILE_SIZE;
+      ((PLAYER_ZONE_MIN_ROW + (BOARD_ROWS - 1)) / 2 - (BOARD_ROWS - 1) / 2) * TILE_SIZE;
     const zonePlateGeo = new THREE.PlaneGeometry(
-      BOARD_SPAN - 0.08,
+      BOARD_SPAN_X - 0.08,
       playerZoneRowCount * TILE_SIZE - 0.06
     );
     ownedGeos.push(zonePlateGeo);

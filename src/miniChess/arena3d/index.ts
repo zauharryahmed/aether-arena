@@ -1,6 +1,10 @@
 export {
   BOARD_HALF_SPAN,
+  BOARD_HALF_SPAN_X,
+  BOARD_HALF_SPAN_Z,
   BOARD_SPAN,
+  BOARD_SPAN_X,
+  BOARD_SPAN_Z,
   getStarVisualScale,
   getTileColorHex,
   getUnitFacingYaw,

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ArenaThemeId } from '../types';
-import { BOARD_SPAN, TILE_HEIGHT } from './BoardAdapter';
+import { BOARD_SPAN_X, BOARD_SPAN_Z, TILE_HEIGHT } from './BoardAdapter';
 import { arena3dCache } from './sharedResources';
 
 export interface ArenaDecorHandle {
@@ -254,7 +254,7 @@ function createMantaRayGroup(
  * - forest_grove: composite trees, berry bushes, boulders, fallen log & drifting leaves
  * - deep_ocean: coral clusters, swaying kelp/seaweed, rising bubbles & swimming fish/manta rays
  *
- * Strictly placed outside the playable 7x7 board and supports Eco (`low`) mode reduction.
+ * Strictly placed outside the playable 6x7 board and supports Eco (`low`) mode reduction.
  */
 export function createArenaDecorManager(
   initialTheme: ArenaThemeId,
@@ -287,7 +287,8 @@ export function createArenaDecorManager(
   const castShadow = !initialLow;
 
   // Shared outer natural horizon floor ring so arena never looks like a floating box
-  const horizonGeo = new THREE.CylinderGeometry(BOARD_SPAN * 2.1, BOARD_SPAN * 2.6, 0.28, 24);
+  const maxBoardSpan = Math.max(BOARD_SPAN_X, BOARD_SPAN_Z);
+  const horizonGeo = new THREE.CylinderGeometry(maxBoardSpan * 2.1, maxBoardSpan * 2.6, 0.28, 24);
   ownedGeos.push(horizonGeo);
   const meadowFloorMat = arena3dCache.getToonMaterial('#1d2e26');
   const meadowFloor = new THREE.Mesh(horizonGeo, meadowFloorMat);
@@ -325,7 +326,8 @@ export function createArenaDecorManager(
     emissiveIntensity: 0.35,
   });
 
-  const decorScale = BOARD_SPAN / 6;
+  const decorScaleX = BOARD_SPAN_X / 6;
+  const decorScaleZ = Math.max(1.02, BOARD_SPAN_Z / 6);
 
   const meadowOutcrops = [
     { x: -4.85, z: -2.9, s: 1.05 },
@@ -336,7 +338,7 @@ export function createArenaDecorManager(
   for (let i = 0; i < meadowOutcrops.length; i++) {
     const o = meadowOutcrops[i];
     const r = new THREE.Mesh(rockGeo, mRockMat);
-    r.position.set(o.x * decorScale, groundY + 0.16, o.z * decorScale);
+    r.position.set(o.x * decorScaleX, groundY + 0.16, o.z * decorScaleZ);
     r.scale.set(o.s * 1.2, o.s * 0.68, o.s);
     r.rotation.set(0.1, i * 1.4, 0.08);
     r.receiveShadow = true;
@@ -350,8 +352,8 @@ export function createArenaDecorManager(
   ];
   for (let i = 0; i < meadowTufts.length; i++) {
     const [rawX, rawZ] = meadowTufts[i];
-    const x = rawX * decorScale;
-    const z = rawZ * decorScale;
+    const x = rawX * decorScaleX;
+    const z = rawZ * decorScaleZ;
     const tuft = new THREE.Mesh(mGrassGeo, i % 2 === 0 ? mGrassMatA : mGrassMatB);
     tuft.position.set(x, groundY + 0.02, z);
     tuft.scale.setScalar(0.85 + (i % 3) * 0.25);
@@ -428,7 +430,7 @@ export function createArenaDecorManager(
       t.s,
       i * 1.7 + 0.3
     );
-    tree.position.set(t.x * decorScale, groundY - 0.14, t.z * decorScale);
+    tree.position.set(t.x * decorScaleX, groundY - 0.14, t.z * decorScaleZ);
     forestGroup.add(tree);
   }
 
@@ -456,7 +458,7 @@ export function createArenaDecorManager(
       t.s,
       i * 2.1 + 1.2
     );
-    tree.position.set(t.x * decorScale, groundY - 0.18, t.z * decorScale);
+    tree.position.set(t.x * decorScaleX, groundY - 0.18, t.z * decorScaleZ);
     forestDetailGroup.add(tree);
   }
 
@@ -480,7 +482,7 @@ export function createArenaDecorManager(
       b.s,
       b.berries
     );
-    bush.position.set(b.x * decorScale, groundY - 0.12, b.z * decorScale);
+    bush.position.set(b.x * decorScaleX, groundY - 0.12, b.z * decorScaleZ);
     if (b.core) forestGroup.add(bush);
     else forestDetailGroup.add(bush);
   }
@@ -488,7 +490,7 @@ export function createArenaDecorManager(
   // Fallen mossy log & boulders
   const fallenLog = new THREE.Mesh(logGeo, trunkMat);
   fallenLog.rotation.set(0.08, 0.55, Math.PI / 2);
-  fallenLog.position.set(-4.65 * decorScale, groundY - 0.02, -0.35 * decorScale);
+  fallenLog.position.set(-4.65 * decorScaleX, groundY - 0.02, -0.35 * decorScaleZ);
   forestDetailGroup.add(fallenLog);
 
   const fBoulderPositions = [
@@ -499,7 +501,7 @@ export function createArenaDecorManager(
   for (let i = 0; i < fBoulderPositions.length; i++) {
     const b = fBoulderPositions[i];
     const rock = new THREE.Mesh(rockGeo, mossRockMat);
-    rock.position.set(b.x * decorScale, groundY + 0.08, b.z * decorScale);
+    rock.position.set(b.x * decorScaleX, groundY + 0.08, b.z * decorScaleZ);
     rock.scale.set(b.s * 1.15, b.s * 0.65, b.s);
     rock.rotation.y = i * 1.2;
     forestDetailGroup.add(rock);
@@ -510,8 +512,8 @@ export function createArenaDecorManager(
   for (let i = 0; i < 14; i++) {
     const leaf = new THREE.Mesh(leafGeo, i % 3 === 0 ? leafMatB : leafMatA);
     const side = i % 2 === 0 ? -1 : 1;
-    const baseX = side * (3.9 + (i % 4) * 0.55) * decorScale;
-    const baseZ = (-3.8 + (i % 7) * 1.05) * decorScale;
+    const baseX = side * (3.9 + (i % 4) * 0.55) * decorScaleX;
+    const baseZ = (-3.8 + (i % 7) * 1.05) * decorScaleZ;
     const baseY = 0.6 + (i % 5) * 0.65;
     leaf.position.set(baseX, baseY, baseZ);
     forestDetailGroup.add(leaf);
@@ -613,7 +615,7 @@ export function createArenaDecorManager(
       c.s,
       i * 1.4
     );
-    cluster.position.set(c.x * decorScale, groundY - 0.14, c.z * decorScale);
+    cluster.position.set(c.x * decorScaleX, groundY - 0.14, c.z * decorScaleZ);
     oceanGroup.add(cluster);
   }
 
@@ -635,7 +637,7 @@ export function createArenaDecorManager(
       c.s,
       i * 2.2 + 0.5
     );
-    cluster.position.set(c.x * decorScale, groundY - 0.16, c.z * decorScale);
+    cluster.position.set(c.x * decorScaleX, groundY - 0.16, c.z * decorScaleZ);
     oceanDetailGroup.add(cluster);
   }
 
@@ -654,7 +656,7 @@ export function createArenaDecorManager(
   for (let i = 0; i < kelpSpots.length; i++) {
     const k = kelpSpots[i];
     const kg = new THREE.Group();
-    kg.position.set(k.x * decorScale, groundY - 0.1, k.z * decorScale);
+    kg.position.set(k.x * decorScaleX, groundY - 0.1, k.z * decorScaleZ);
     for (let s = 0; s < k.h; s++) {
       const seg = new THREE.Mesh(kelpSegGeo, (s + i) % 2 === 0 ? kelpMatA : kelpMatB);
       seg.position.set(Math.sin(s * 0.9) * 0.06, 0.28 + s * 0.5, 0);
@@ -677,8 +679,8 @@ export function createArenaDecorManager(
   for (let i = 0; i < 16; i++) {
     const mesh = new THREE.Mesh(bubbleGeo, bubbleMat);
     const side = i % 2 === 0 ? -1 : 1;
-    const baseX = side * (3.95 + (i % 4) * 0.45) * decorScale;
-    const baseZ = (-3.6 + (i % 6) * 1.1) * decorScale;
+    const baseX = side * (3.95 + (i % 4) * 0.45) * decorScaleX;
+    const baseZ = (-3.6 + (i % 6) * 1.1) * decorScaleZ;
     const scale = 0.55 + (i % 4) * 0.32;
     mesh.scale.setScalar(scale);
     const minY = groundY + 0.1;
@@ -712,8 +714,8 @@ export function createArenaDecorManager(
   oceanDetailGroup.add(manta.group);
   seaCreatures.push({
     group: manta.group,
-    orbitRadiusX: 5.35 * decorScale,
-    orbitRadiusZ: 4.55 * decorScale,
+    orbitRadiusX: 5.35 * decorScaleX,
+    orbitRadiusZ: 4.55 * decorScaleZ,
     baseY: 0.85,
     speed: 0.22,
     phase: 0.8,
@@ -742,8 +744,8 @@ export function createArenaDecorManager(
     oceanDetailGroup.add(fish.group);
     seaCreatures.push({
       group: fish.group,
-      orbitRadiusX: fc.rx * decorScale,
-      orbitRadiusZ: fc.rz * decorScale,
+      orbitRadiusX: fc.rx * decorScaleX,
+      orbitRadiusZ: fc.rz * decorScaleZ,
       baseY: fc.y,
       speed: fc.spd,
       phase: fc.ph,

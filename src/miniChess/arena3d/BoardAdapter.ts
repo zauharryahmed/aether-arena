@@ -1,5 +1,6 @@
 import {
-  BOARD_SIZE,
+  BOARD_COLS,
+  BOARD_ROWS,
   ENEMY_ZONE_MAX_ROW,
   FACTIONS,
   HERO_BY_ID,
@@ -19,7 +20,11 @@ import type {
 export const TILE_SIZE = 1.0;
 export const TILE_GAP = 0.06;
 export const TILE_HEIGHT = 0.16;
-export const BOARD_SPAN = BOARD_SIZE * TILE_SIZE;
+export const BOARD_SPAN_X = BOARD_COLS * TILE_SIZE;
+export const BOARD_SPAN_Z = BOARD_ROWS * TILE_SIZE;
+export const BOARD_HALF_SPAN_X = BOARD_SPAN_X / 2;
+export const BOARD_HALF_SPAN_Z = BOARD_SPAN_Z / 2;
+export const BOARD_SPAN = Math.max(BOARD_SPAN_X, BOARD_SPAN_Z);
 export const BOARD_HALF_SPAN = BOARD_SPAN / 2;
 export const TILE_TOP_Y = 0;
 
@@ -140,31 +145,31 @@ export const STAR_RIM_HEX: Record<StarLevel, string> = {
 };
 
 /**
- * Converts a 7x7 board cell (row, col) into centered Three.js world space.
- * row 0 = far (-Z) enemy side, row 6 = near (+Z) player side.
+ * Converts a 6x7 board cell (row, col) into centered Three.js world space.
+ * row 0 = far (-Z) enemy side, row 5 = near (+Z) player side.
  */
 export function gridToWorld(row: number, col: number, yOffset = 0): WorldPoint3D {
-  const x = (col - (BOARD_SIZE - 1) / 2) * TILE_SIZE;
-  const z = (row - (BOARD_SIZE - 1) / 2) * TILE_SIZE;
+  const x = (col - (BOARD_COLS - 1) / 2) * TILE_SIZE;
+  const z = (row - (BOARD_ROWS - 1) / 2) * TILE_SIZE;
   return { x, y: TILE_TOP_Y + yOffset, z };
 }
 
 /**
  * Inverse helper converting a Three.js ground point (x, z) back to grid coords.
- * Returns null if outside the 7x7 playable board.
+ * Returns null if outside the 6x7 playable board.
  */
 export function worldToGrid(x: number, z: number): GridCoord | null {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
-  const col = Math.floor((x + BOARD_HALF_SPAN) / TILE_SIZE);
-  const row = Math.floor((z + BOARD_HALF_SPAN) / TILE_SIZE);
-  if (row < 0 || row >= BOARD_SIZE || col < 0 || col >= BOARD_SIZE) {
+  const col = Math.floor((x + BOARD_HALF_SPAN_X) / TILE_SIZE);
+  const row = Math.floor((z + BOARD_HALF_SPAN_Z) / TILE_SIZE);
+  if (row < 0 || row >= BOARD_ROWS || col < 0 || col >= BOARD_COLS) {
     return null;
   }
   return { row, col };
 }
 
 export function isPlayerZoneRow(row: number): boolean {
-  return Number.isInteger(row) && row >= PLAYER_ZONE_MIN_ROW && row < BOARD_SIZE;
+  return Number.isInteger(row) && row >= PLAYER_ZONE_MIN_ROW && row < BOARD_ROWS;
 }
 
 export function isEnemyZoneRow(row: number): boolean {

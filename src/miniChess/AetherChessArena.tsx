@@ -37,7 +37,8 @@ import {
   ARCHER_TOWER_STATS,
   BATTLE_TICK_MS,
   BENCH_CAPACITY,
-  BOARD_SIZE,
+  BOARD_COLS,
+  BOARD_ROWS,
   BOSS_SPECIAL_OFFERS,
   BOT_PARTICIPANT_TEMPLATES,
   COMMANDER_BY_ID,
@@ -216,7 +217,7 @@ function createStarterOwnedUnits(): OwnedUnit[] {
       baseCost: starterHero.cost,
       star: 1,
       location: 'board',
-      row: 5,
+      row: 4,
       col: 3,
       benchIndex: -1,
     },
@@ -1252,8 +1253,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       );
       return;
     }
-    for (let r = PLAYER_ZONE_MIN_ROW; r < BOARD_SIZE; r++) {
-      for (let c = 0; c < BOARD_SIZE; c++) {
+    for (let r = PLAYER_ZONE_MIN_ROW; r < BOARD_ROWS; r++) {
+      for (let c = 0; c < BOARD_COLS; c++) {
         if (
           !curBoard.some((u) => u.row === r && u.col === c) &&
           !placedTowersRef.current.some((t) => t.row === r && t.col === c)
@@ -1277,7 +1278,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const moveTowerToBoard = useCallback(
     (towerId: string, row: number, col: number) => {
       if (phaseRef.current !== 'PREP') return;
-      if (!isPlayerZoneRow(row) || !Number.isInteger(col) || col < 0 || col >= BOARD_SIZE) {
+      if (!isPlayerZoneRow(row) || !Number.isInteger(col) || col < 0 || col >= BOARD_COLS) {
         showNotice(mc.towerEmptyTileOnly);
         return;
       }
@@ -1368,7 +1369,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         moveTowerToBoard(unitUid, row, col);
         return;
       }
-      if (!isPlayerZoneRow(row) || !Number.isInteger(col) || col < 0 || col >= BOARD_SIZE) {
+      if (!isPlayerZoneRow(row) || !Number.isInteger(col) || col < 0 || col >= BOARD_COLS) {
         showNotice(mc.noticePlayerZoneOnly);
         return;
       }
@@ -1434,7 +1435,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         return;
       }
       const curSelected = selectedUidRef.current;
-      if (!isPlayerZoneRow(row) || !Number.isInteger(col) || col < 0 || col >= BOARD_SIZE) {
+      if (!isPlayerZoneRow(row) || !Number.isInteger(col) || col < 0 || col >= BOARD_COLS) {
         if (curSelected) {
           showNotice(mc.noticePlayerZoneOnly);
         }
@@ -1532,7 +1533,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
           Number.isInteger(col) &&
           isPlayerZoneRow(row) &&
           col >= 0 &&
-          col < BOARD_SIZE
+          col < BOARD_COLS
         ) {
           return { kind: 'board' as const, row, col };
         }
@@ -2077,14 +2078,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       .sort((a, b) => a.benchIndex - b.benchIndex);
     if (initBoard.length === 0 && initBench.length > 0) {
       const first = initBench[0];
-      let spawnRow = 5;
+      let spawnRow = 4;
       let spawnCol = 3;
       const isOccupiedByTower = (r: number, c: number) =>
         placedTowersRef.current.some((t) => t.row === r && t.col === c) ||
         summonedTowersRef.current.some((tw) => tw.row === r && tw.col === c);
       if (isOccupiedByTower(spawnRow, spawnCol)) {
-        outer: for (let r = PLAYER_ZONE_MIN_ROW; r < BOARD_SIZE; r++) {
-          for (let c = 0; c < BOARD_SIZE; c++) {
+        outer: for (let r = PLAYER_ZONE_MIN_ROW; r < BOARD_ROWS; r++) {
+          for (let c = 0; c < BOARD_COLS; c++) {
             if (!isOccupiedByTower(r, c)) {
               spawnRow = r;
               spawnCol = c;
@@ -2454,9 +2455,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
                     const board2DFallback = (
                       <div className="relative z-10 grid grid-cols-7 gap-0.5 sm:gap-1">
-                    {Array.from({ length: BOARD_SIZE * BOARD_SIZE }).map((_, idx) => {
-                      const row = Math.floor(idx / BOARD_SIZE);
-                      const col = idx % BOARD_SIZE;
+                    {Array.from({ length: BOARD_ROWS * BOARD_COLS }).map((_, idx) => {
+                      const row = Math.floor(idx / BOARD_COLS);
+                      const col = idx % BOARD_COLS;
                       const isEnemyZone = isEnemyZoneRow(row);
                       const isNeutralZone = isNeutralZoneRow(row);
                       const isPlayerZone = isPlayerZoneRow(row);
@@ -2903,7 +2904,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     {(phase === 'BATTLE' || phase === 'ROUND_RESULT') && combatEffects.length > 0 && (
                       <svg
                         aria-hidden="true"
-                        viewBox={`0 0 ${BOARD_SIZE * 100} ${BOARD_SIZE * 100}`}
+                        viewBox={`0 0 ${BOARD_COLS * 100} ${BOARD_ROWS * 100}`}
                         preserveAspectRatio="none"
                         className="pointer-events-none absolute inset-0 w-full h-full z-[12] overflow-visible"
                       >
@@ -2959,7 +2960,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     {(phase === 'BATTLE' || phase === 'ROUND_RESULT') && combatEffects.length > 0 && (
                       <svg
                         aria-hidden="true"
-                        viewBox={`0 0 ${BOARD_SIZE * 100} ${BOARD_SIZE * 100}`}
+                        viewBox={`0 0 ${BOARD_COLS * 100} ${BOARD_ROWS * 100}`}
                         preserveAspectRatio="none"
                         className="pointer-events-none absolute inset-0 w-full h-full z-[19] overflow-visible"
                       >
@@ -3043,7 +3044,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
                     if (use3DView) {
                       const centeredFallback = (
-                        <div className={`relative w-full max-w-[min(97vw,calc((100dvh-7.8rem)*0.84),460px)] [@media(max-height:500px)]:max-w-[min(52vw,calc((100dvh-3.6rem)*0.84),330px)] sm:max-w-[min(54vw,calc((100dvh-5.2rem)*0.84),460px)] md:max-w-[min(56vw,calc((100dvh-5.2rem)*0.84),520px)] lg:max-w-[min(58vw,calc((100dvh-5.2rem)*0.84),600px)] mx-auto border-[3px] rounded-2xl p-1 sm:p-1.5 shadow-2xl ${arenaTheme.boardFrameClass}`}>
+                        <div className={`relative w-full max-w-[min(97vw,calc((100dvh-7.8rem)*0.94),460px)] [@media(max-height:500px)]:max-w-[min(52vw,calc((100dvh-3.6rem)*0.94),340px)] sm:max-w-[min(54vw,calc((100dvh-5.2rem)*0.94),460px)] md:max-w-[min(56vw,calc((100dvh-5.2rem)*0.94),520px)] lg:max-w-[min(58vw,calc((100dvh-5.2rem)*0.94),600px)] mx-auto border-[3px] rounded-2xl p-1 sm:p-1.5 shadow-2xl ${arenaTheme.boardFrameClass}`}>
                           {board2DFallback}
                         </div>
                       );
@@ -3103,7 +3104,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
                     return (
                       <>
-                        <div className={`relative z-10 w-full max-w-[min(97vw,calc((100dvh-7.8rem)*0.84),460px)] [@media(max-height:500px)]:max-w-[min(52vw,calc((100dvh-3.6rem)*0.84),330px)] sm:max-w-[min(54vw,calc((100dvh-5.2rem)*0.84),460px)] md:max-w-[min(56vw,calc((100dvh-5.2rem)*0.84),520px)] lg:max-w-[min(58vw,calc((100dvh-5.2rem)*0.84),600px)] mx-auto border-[3px] rounded-2xl p-1 sm:p-1.5 shadow-2xl transition-all duration-500 ${arenaTheme.boardFrameClass}`}>
+                        <div className={`relative z-10 w-full max-w-[min(97vw,calc((100dvh-7.8rem)*0.94),460px)] [@media(max-height:500px)]:max-w-[min(52vw,calc((100dvh-3.6rem)*0.94),340px)] sm:max-w-[min(54vw,calc((100dvh-5.2rem)*0.94),460px)] md:max-w-[min(56vw,calc((100dvh-5.2rem)*0.94),520px)] lg:max-w-[min(58vw,calc((100dvh-5.2rem)*0.94),600px)] mx-auto border-[3px] rounded-2xl p-1 sm:p-1.5 shadow-2xl transition-all duration-500 ${arenaTheme.boardFrameClass}`}>
                           <div
                             aria-hidden="true"
                             className="pointer-events-none absolute inset-0 rounded-xl overflow-hidden z-0"

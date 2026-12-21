@@ -1,7 +1,8 @@
 import {
   ARCHER_TOWER_STATS,
   BENCH_CAPACITY,
-  BOARD_SIZE,
+  BOARD_COLS,
+  BOARD_ROWS,
   DEPLOY_UPGRADE_COSTS,
   ENEMY_ZONE_MAX_ROW,
   FACTIONS,
@@ -589,8 +590,8 @@ export function grantTwoStarHeroReward(
   for (const tw of summonedTowers) {
     occupied.add(`${tw.row},${tw.col}`);
   }
-  for (let r = PLAYER_ZONE_MIN_ROW; r < BOARD_SIZE; r++) {
-    for (let c = 0; c < BOARD_SIZE; c++) {
+  for (let r = PLAYER_ZONE_MIN_ROW; r < BOARD_ROWS; r++) {
+    for (let c = 0; c < BOARD_COLS; c++) {
       if (!occupied.has(`${r},${c}`)) {
         const draft: OwnedUnit[] = [
           ...ownedUnits,
@@ -671,8 +672,8 @@ export function createRandomSummonedTower(roleOverride?: RoleId): SummonedTower 
   return {
     id: createUnitUid('twr'),
     role,
-    row: BOARD_SIZE - 1,
-    col: BOARD_SIZE - 1,
+    row: BOARD_ROWS - 1,
+    col: BOARD_COLS - 1,
   };
 }
 
@@ -683,7 +684,7 @@ export function getTowerPositions(
 ): Array<{ tower: SummonedTower; row: number; col: number }> {
   const occupied = new Set(units.map((u) => `${u.row},${u.col}`));
   const minRow = team === 'player' ? PLAYER_ZONE_MIN_ROW : 0;
-  const maxRow = team === 'player' ? BOARD_SIZE - 1 : ENEMY_ZONE_MAX_ROW;
+  const maxRow = team === 'player' ? BOARD_ROWS - 1 : ENEMY_ZONE_MAX_ROW;
   const result: Array<{ tower: SummonedTower; row: number; col: number }> = [];
 
   for (const tw of towers) {
@@ -691,8 +692,8 @@ export function getTowerPositions(
       team === 'player' ? Math.min(maxRow, Math.max(minRow, tw.row)) : 0;
     const desiredCol =
       team === 'player'
-        ? Math.min(BOARD_SIZE - 1, Math.max(0, tw.col))
-        : BOARD_SIZE - 1;
+        ? Math.min(BOARD_COLS - 1, Math.max(0, tw.col))
+        : BOARD_COLS - 1;
 
     if (!occupied.has(`${desiredRow},${desiredCol}`)) {
       occupied.add(`${desiredRow},${desiredCol}`);
@@ -702,7 +703,7 @@ export function getTowerPositions(
 
     let bestCell: { row: number; col: number; dist: number } | null = null;
     for (let r = minRow; r <= maxRow; r++) {
-      for (let c = 0; c < BOARD_SIZE; c++) {
+      for (let c = 0; c < BOARD_COLS; c++) {
         if (!occupied.has(`${r},${c}`)) {
           const dist = Math.hypot(r - desiredRow, c - desiredCol);
           if (
@@ -1093,7 +1094,7 @@ export function createBattleUnitsFromTeam(
       currentHp: ARCHER_TOWER_STATS.maxHp,
       shield: ARCHER_TOWER_STATS.shield,
       atk: ARCHER_TOWER_STATS.atk,
-      range: BOARD_SIZE * 2,
+      range: Math.max(BOARD_ROWS, BOARD_COLS) * 2,
       attackCooldownTicks: ARCHER_TOWER_STATS.attackCooldownTicks,
       cooldownLeft: 0,
       mana: 0,
@@ -1199,7 +1200,7 @@ export function generateCreepWave(
         currentHp: 1150,
         shield: 150,
         atk: 88,
-        range: BOARD_SIZE * 2,
+        range: Math.max(BOARD_ROWS, BOARD_COLS) * 2,
         attackCooldownTicks: 3,
         cooldownLeft: 0,
         mana: 0,
@@ -1397,7 +1398,7 @@ function findEmptySpawnCell(
     for (const [dr, dc] of MOVE_DIRS) {
       const nr = cur.row + dr;
       const nc = cur.col + dc;
-      if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+      if (nr < 0 || nr >= BOARD_ROWS || nc < 0 || nc >= BOARD_COLS) continue;
       const key = `${nr},${nc}`;
       if (visited.has(key)) continue;
       visited.add(key);
@@ -1445,7 +1446,7 @@ function findNextStepToward(
       for (const [dr, dc] of MOVE_DIRS) {
         const nr = cur.row + dr;
         const nc = cur.col + dc;
-        if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+        if (nr < 0 || nr >= BOARD_ROWS || nc < 0 || nc >= BOARD_COLS) continue;
         const key = `${nr},${nc}`;
         if (visited.has(key) || occupied.has(key)) continue;
         visited.add(key);
@@ -1471,7 +1472,7 @@ function findNextStepToward(
   for (const [dr, dc] of MOVE_DIRS) {
     const nr = unit.row + dr;
     const nc = unit.col + dc;
-    if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+    if (nr < 0 || nr >= BOARD_ROWS || nc < 0 || nc >= BOARD_COLS) continue;
     if (occupied.has(`${nr},${nc}`)) continue;
     const d = Math.min(...enemies.map((e) => Math.abs(nr - e.row) + Math.abs(nc - e.col)));
     if (d < bestDist) {
@@ -1582,7 +1583,7 @@ export function stepBattleTick(
     if (enemies.length === 0) break;
 
     const isTower = unit.specialKind === 'archer_tower';
-    const effectiveRange = isTower ? BOARD_SIZE * 2 : Math.max(1, unit.range);
+    const effectiveRange = isTower ? Math.max(BOARD_ROWS, BOARD_COLS) * 2 : Math.max(1, unit.range);
 
     const pickPreferred = (pool: BattleUnit[]): BattleUnit => {
       if (unit.targetPriority === 'lowest_hp') {

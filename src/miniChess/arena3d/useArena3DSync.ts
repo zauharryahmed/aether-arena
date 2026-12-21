@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { BOARD_SIZE, HERO_BY_ID } from '../constants';
+import { BOARD_COLS, BOARD_ROWS, HERO_BY_ID } from '../constants';
 import { getHeroFactions, getHeroRoles } from '../engine';
 import {
   getStarVisualScale,
@@ -163,9 +163,9 @@ export function useArena3DSync({
       Number.isInteger(row) &&
       Number.isInteger(col) &&
       row >= 0 &&
-      row < BOARD_SIZE &&
+      row < BOARD_ROWS &&
       col >= 0 &&
-      col < BOARD_SIZE;
+      col < BOARD_COLS;
 
     for (const u of boardUnits) {
       if (!isValidCell(u.row, u.col) || seenPrepUids.has(u.uid)) continue;
