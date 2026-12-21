@@ -135,6 +135,7 @@ import type {
 import type { Board3DDragState } from './arena3d/Arena3DStage';
 import { isPlayerZoneRow } from './arena3d/BoardAdapter';
 import { detectWebGLSupport } from './arena3d/WebGLGuard';
+import { CommanderPedestalOverlay } from './CommanderPedestalOverlay';
 
 const LazyArena3DStage = React.lazy(() => import('./arena3d/Arena3DStage'));
 
@@ -3009,6 +3010,19 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                             />
                           </Suspense>
 
+                          {/* Bottom-Left Commander Pedestal Overlay (3D mode, outside battle grid) */}
+                          <CommanderPedestalOverlay
+                            commanderId={commanderId}
+                            mode="3d"
+                            reaction={
+                              phase === 'ROUND_RESULT' && roundSummary
+                                ? roundSummary.won
+                                  ? 'win'
+                                  : 'loss'
+                                : 'idle'
+                            }
+                          />
+
                           {/* Board-Attached 8-Slot Bench Dock (3D mode) */}
                           <div className="pointer-events-none absolute inset-x-0 bottom-[44px] sm:bottom-1.5 [@media(max-height:500px)]:bottom-1 z-20 flex justify-center px-1">
                             {renderBenchBar(false)}
@@ -3018,19 +3032,33 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     }
 
                     return (
-                      <div className={`relative z-10 w-full max-w-[min(97vw,calc((100dvh-7.8rem)*0.84),460px)] [@media(max-height:500px)]:max-w-[min(52vw,calc((100dvh-3.6rem)*0.84),330px)] sm:max-w-[min(54vw,calc((100dvh-5.2rem)*0.84),460px)] md:max-w-[min(56vw,calc((100dvh-5.2rem)*0.84),520px)] lg:max-w-[min(58vw,calc((100dvh-5.2rem)*0.84),600px)] mx-auto border-[3px] rounded-2xl p-1 sm:p-1.5 shadow-2xl transition-all duration-500 ${arenaTheme.boardFrameClass}`}>
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 rounded-xl overflow-hidden z-0"
-                        >
-                          <div className={`absolute -top-6 -left-6 w-32 h-32 rounded-full blur-2xl ${arenaTheme.topGlowClass}`} />
-                          <div className={`absolute -bottom-6 -right-6 w-36 h-36 rounded-full blur-2xl ${arenaTheme.bottomGlowClass}`} />
+                      <>
+                        <div className={`relative z-10 w-full max-w-[min(97vw,calc((100dvh-7.8rem)*0.84),460px)] [@media(max-height:500px)]:max-w-[min(52vw,calc((100dvh-3.6rem)*0.84),330px)] sm:max-w-[min(54vw,calc((100dvh-5.2rem)*0.84),460px)] md:max-w-[min(56vw,calc((100dvh-5.2rem)*0.84),520px)] lg:max-w-[min(58vw,calc((100dvh-5.2rem)*0.84),600px)] mx-auto border-[3px] rounded-2xl p-1 sm:p-1.5 shadow-2xl transition-all duration-500 ${arenaTheme.boardFrameClass}`}>
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 rounded-xl overflow-hidden z-0"
+                          >
+                            <div className={`absolute -top-6 -left-6 w-32 h-32 rounded-full blur-2xl ${arenaTheme.topGlowClass}`} />
+                            <div className={`absolute -bottom-6 -right-6 w-36 h-36 rounded-full blur-2xl ${arenaTheme.bottomGlowClass}`} />
+                          </div>
+                          {board2DFallback}
+                          <div className="relative z-10 mt-1 pt-1 border-t-2 border-[#c8a97e]/75">
+                            {renderBenchBar(true)}
+                          </div>
                         </div>
-                        {board2DFallback}
-                        <div className="relative z-10 mt-1 pt-1 border-t-2 border-[#c8a97e]/75">
-                          {renderBenchBar(true)}
-                        </div>
-                      </div>
+                        {/* Bottom-Left Commander Pedestal Overlay (2D fallback mode, outside battle grid) */}
+                        <CommanderPedestalOverlay
+                          commanderId={commanderId}
+                          mode="2d"
+                          reaction={
+                            phase === 'ROUND_RESULT' && roundSummary
+                              ? roundSummary.won
+                                ? 'win'
+                                : 'loss'
+                              : 'idle'
+                          }
+                        />
+                      </>
                     );
                   })()}
       </div>

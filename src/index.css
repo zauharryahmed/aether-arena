@@ -442,6 +442,50 @@
   animation: cmdLossRecoil 0.46s ease-out forwards;
 }
 
+/* Bottom-left Arena Pedestal Commander lightweight idle & reaction motion */
+@keyframes cmdPedestalIdle {
+  0%, 100% { transform: translateY(0) scale(1, 1) rotate(-0.8deg); }
+  50% { transform: translateY(-2.5px) scale(1.012, 1.022) rotate(0.9deg); }
+}
+
+.ssm-cmd-pedestal-idle {
+  transform-origin: bottom center;
+  animation: cmdPedestalIdle 3.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes cmdPedestalAura {
+  0%, 100% { opacity: 0.45; transform: translateX(-50%) scale(0.92); }
+  50% { opacity: 0.85; transform: translateX(-50%) scale(1.08); }
+}
+
+.ssm-cmd-pedestal-aura {
+  animation: cmdPedestalAura 3.2s ease-in-out infinite;
+}
+
+@keyframes cmdPedestalWin {
+  0%, 100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+  24% { transform: translateY(1px) scale(1.06, 0.94) rotate(-1.5deg); }
+  50% { transform: translateY(-6px) scale(0.96, 1.05) rotate(2deg); }
+  76% { transform: translateY(-1px) scale(1.03, 0.97) rotate(-1deg); }
+}
+
+.ssm-cmd-pedestal-win {
+  transform-origin: bottom center;
+  animation: cmdPedestalWin 0.68s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes cmdPedestalLoss {
+  0% { transform: translateY(0) rotate(0deg) scale(1, 1); }
+  30% { transform: translateY(2px) rotate(-3deg) scale(1.04, 0.95); }
+  100% { transform: translateY(1px) rotate(-1.5deg) scale(1, 0.98); }
+}
+
+.ssm-cmd-pedestal-loss {
+  transform-origin: bottom center;
+  animation: cmdPedestalLoss 0.48s ease-out forwards;
+}
+
 /* Safe-area padding helper for mobile/WebView */
 .safe-pad-page {
   padding-top: max(12px, env(safe-area-inset-top));
@@ -577,6 +621,10 @@
   .ssm-cmd-selected,
   .ssm-cmd-win,
   .ssm-cmd-loss,
+  .ssm-cmd-pedestal-idle,
+  .ssm-cmd-pedestal-aura,
+  .ssm-cmd-pedestal-win,
+  .ssm-cmd-pedestal-loss,
   .mab-bob,
   .mab-bob-slow,
   .mab-bob-delay,
