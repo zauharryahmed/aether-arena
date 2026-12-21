@@ -340,12 +340,27 @@ export function getArenaRoundTheme(
   };
 }
 
-export function getUnitSellValue(unit: OwnedUnit): number {
-  const def = HERO_BY_ID[unit.heroId];
-  const base = def?.cost ?? 1;
-  if (unit.star === 1) return base;
-  if (unit.star === 2) return Math.max(base * 2, base * 3 - 1);
-  return Math.max(base * 6, base * 9 - 2);
+export const DEFAULT_SELL_REFUND_RATE = 1;
+
+export function getHeroSellPrice(
+  hero: { heroId: HeroId; star: number; baseCost?: number },
+  refundRate: number = DEFAULT_SELL_REFUND_RATE
+): number {
+  const def = HERO_BY_ID[hero.heroId];
+  const baseCost = hero.baseCost ?? def?.cost ?? 1;
+  const star = Math.max(1, Math.floor(hero.star || 1));
+  const safeRefund =
+    Number.isFinite(refundRate) && refundRate >= 0
+      ? refundRate
+      : DEFAULT_SELL_REFUND_RATE;
+  return Math.floor(baseCost * Math.pow(3, star - 1) * safeRefund);
+}
+
+export function getUnitSellValue(
+  unit: OwnedUnit,
+  refundRate: number = DEFAULT_SELL_REFUND_RATE
+): number {
+  return getHeroSellPrice(unit, refundRate);
 }
 
 export function findFreeBenchIndex(units: OwnedUnit[]): number {
@@ -474,6 +489,7 @@ export function tryBuyHeroFromShop(params: {
     {
       uid: boughtUid,
       heroId: params.heroId,
+      baseCost: hero.cost,
       star: 1,
       location: 'bench',
       row: -1,
@@ -529,6 +545,7 @@ export function grantTwoStarHeroReward(
       {
         uid: newUid,
         heroId,
+        baseCost: hero?.cost ?? 1,
         star: 2,
         location: 'bench',
         row: -1,
@@ -565,6 +582,7 @@ export function grantTwoStarHeroReward(
           {
             uid: newUid,
             heroId,
+            baseCost: hero?.cost ?? 1,
             star: 2,
             location: 'board',
             row: r,
@@ -593,7 +611,11 @@ export function grantTwoStarHeroReward(
     mergedUnitUids: [],
     grantedUid: null,
     placedOnBoardTemporarily: false,
-    fallbackGold: Math.max(4, (hero?.cost ?? 1) * 3),
+    fallbackGold: getHeroSellPrice({
+      heroId,
+      star: 2,
+      baseCost: hero?.cost ?? 1,
+    }),
   };
 }
 

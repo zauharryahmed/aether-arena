@@ -155,6 +155,7 @@ export interface CommanderDef {
 export interface OwnedUnit {
   uid: string;
   heroId: HeroId;
+  baseCost?: number;
   star: StarLevel;
   location: 'board' | 'bench';
   row: number;

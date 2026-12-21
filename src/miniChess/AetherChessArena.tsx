@@ -73,9 +73,9 @@ import {
   getCreepRoundKind,
   getHeroFactions,
   getHeroRoles,
+  getHeroSellPrice,
   getShopCostOdds,
   getTowerPositions,
-  getUnitSellValue,
   grantTwoStarHeroReward,
   heroHasFaction,
   heroHasRole,
@@ -207,6 +207,7 @@ function createStarterOwnedUnits(): OwnedUnit[] {
     {
       uid: createUnitUid('start'),
       heroId: starterHero.id,
+      baseCost: starterHero.cost,
       star: 1,
       location: 'board',
       row: 4,
@@ -410,6 +411,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   dragStateRef.current = dragState;
   const [board3DDrag, setBoard3DDrag] = useState<Board3DDragState | null>(null);
   const suppressClickRef = useRef(false);
+  const sellingUidsRef = useRef<Set<string>>(new Set());
 
   const isDraggingBenchHero = useMemo(() => {
     return Boolean(
@@ -888,21 +890,48 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     }
   };
 
+  const sellUnitByUid = useCallback(
+    (unitUid: string, options?: { benchOnly?: boolean }): boolean => {
+      if (!unitUid || isSummonedMinionUid(unitUid)) return false;
+      if (sellingUidsRef.current.has(unitUid)) return false;
+      const liveUnit = ownedUnitsRef.current.find((u) => u.uid === unitUid);
+      if (!liveUnit) return false;
+      if (options?.benchOnly && liveUnit.location !== 'bench') return false;
+      const curPhase = phaseRef.current;
+      if (curPhase !== 'PREP' && !(curPhase === 'BATTLE' && liveUnit.location === 'bench')) {
+        return false;
+      }
+
+      sellingUidsRef.current.add(unitUid);
+      try {
+        const sellVal = getHeroSellPrice(liveUnit);
+        const heroName = HERO_BY_ID[liveUnit.heroId].name;
+        const next = normalizeBenchSlots(
+          ownedUnitsRef.current.filter((u) => u.uid !== unitUid)
+        );
+        ownedUnitsRef.current = next;
+        setOwnedUnits(next);
+        applyGoldDelta(sellVal);
+        setSelectedUid((prev) => (prev === unitUid ? null : prev));
+        playMiniChessSfx('sell', soundEnabledRef.current);
+        showNotice(
+          mc.noticeSold
+            .replace('{hero}', heroName)
+            .replace('{val}', String(sellVal))
+        );
+        return true;
+      } finally {
+        sellingUidsRef.current.delete(unitUid);
+      }
+    },
+    [applyGoldDelta, isSummonedMinionUid, mc.noticeSold, showNotice]
+  );
+
   const handleSellSelected = () => {
-    if (!selectedUnit || isSummonedMinionUid(selectedUnit.uid)) return;
-    if (phase !== 'PREP' && !(phase === 'BATTLE' && selectedUnit.location === 'bench')) {
-      return;
-    }
+    const uid = selectedUidRef.current ?? selectedUnit?.uid;
+    if (!uid) return;
     unlockMiniChessAudio();
-    const sellVal = getUnitSellValue(selectedUnit);
-    const heroName = HERO_BY_ID[selectedUnit.heroId].name;
-    const next = normalizeBenchSlots(ownedUnits.filter((u) => u.uid !== selectedUnit.uid));
-    ownedUnitsRef.current = next;
-    setOwnedUnits(next);
-    applyGoldDelta(sellVal);
-    setSelectedUid(null);
-    playMiniChessSfx('sell', isSoundEnabled);
-    showNotice(mc.noticeSold.replace('{hero}', heroName).replace('{val}', String(sellVal)));
+    sellUnitByUid(uid);
   };
 
   const handleToggleDeploySelected = () => {
@@ -1277,20 +1306,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         }, 90);
         const dropTarget = detectDropTargetAtPoint(e.clientX, e.clientY) ?? cur.hoverTarget;
         if (dropTarget?.kind === 'sell' && cur.kind === 'hero') {
-          const unitToSell = ownedUnitsRef.current.find(
-            (u) => u.uid === cur.unitUid && u.location === 'bench' && !isSummonedMinionUid(u.uid)
-          );
-          if (unitToSell) {
-            const sellVal = getUnitSellValue(unitToSell);
-            const heroName = HERO_BY_ID[unitToSell.heroId].name;
-            const next = normalizeBenchSlots(ownedUnitsRef.current.filter((u) => u.uid !== unitToSell.uid));
-            ownedUnitsRef.current = next;
-            setOwnedUnits(next);
-            applyGoldDelta(sellVal);
-            setSelectedUid(null);
-            playMiniChessSfx('sell', soundEnabledRef.current);
-            showNotice(mc.noticeSold.replace('{hero}', heroName).replace('{val}', String(sellVal)));
-          }
+          sellUnitByUid(cur.unitUid, { benchOnly: true });
         } else if (cur.kind === 'tower') {
           if (phaseRef.current === 'PREP' && dropTarget?.kind === 'board') {
             moveTowerToBoard(cur.unitUid, dropTarget.row, dropTarget.col);
@@ -1315,7 +1331,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
     };
-  }, [Boolean(dragState), applyGoldDelta, detectDropTargetAtPoint, isSummonedMinionUid, mc.noticeSold, mc.towerEmptyTileOnly, moveOrSwapUnitToBench, moveOrSwapUnitToBoard, moveTowerToBoard, showNotice]);
+  }, [Boolean(dragState), detectDropTargetAtPoint, mc.towerEmptyTileOnly, moveOrSwapUnitToBench, moveOrSwapUnitToBoard, moveTowerToBoard, sellUnitByUid, showNotice]);
 
   // Aether Card & Creep Rewards
   const handlePickGoGoCard = (card: GoGoCardDef) => {
@@ -1896,6 +1912,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     setSummonedTowers([]);
     setPendingRewards([]);
     setIsRewardModalOpen(false);
+    sellingUidsRef.current.clear();
     setDragState(null);
     setParticipants(createInitialParticipants(playerName, mc.you));
     setOwnedUnits(createStarterOwnedUnits());
@@ -3026,7 +3043,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                   teamCreepBuffs,
                   commanderId
                 );
-                const sellVal = getUnitSellValue(selectedUnit);
+                const sellVal = getHeroSellPrice(selectedUnit);
                 const factions = getHeroFactions(def);
                 const roles = getHeroRoles(def);
                 return (
@@ -3112,6 +3129,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       <button
                         type="button"
                         onClick={handleSellSelected}
+                        title={mc.sellBtn.replace('{val}', String(sellVal))}
                         className="flex-1 px-1 py-0.5 rounded-md bg-amber-500/90 hover:bg-amber-400 border border-amber-200 text-[#1d160f] text-[8px] lg:text-[8.5px] font-extrabold cursor-pointer truncate"
                       >
                         {mc.sellBtn.replace('{val}', String(sellVal))}
@@ -3126,19 +3144,31 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
       {/* Standalone Bottom-Right Collapsible Shop & Sell Container (separate from board+bench) */}
       <div className="pointer-events-none fixed bottom-1.5 right-1.5 sm:bottom-2 sm:right-2 [@media(max-height:500px)]:bottom-1 [@media(max-height:500px)]:right-1 z-[26] flex flex-row sm:flex-col [@media(max-height:500px)]:flex-col items-center sm:items-end [@media(max-height:500px)]:items-end gap-1.5 sm:gap-1">
-        {isDraggingBenchHero && (
-          <div
-            data-mc-drop-sell="1"
-            className={`pointer-events-auto px-3 py-1.5 rounded-xl border font-black text-[11px] uppercase tracking-wider shadow-2xl transition-all flex items-center gap-1.5 ${
-              dragState?.hoverTarget?.kind === 'sell'
-                ? 'bg-rose-600 border-white text-white scale-105 ring-2 ring-rose-300'
-                : 'bg-rose-950/92 border-rose-400 text-rose-100 animate-pulse'
-            }`}
-          >
-            <Trash2 className="w-3.5 h-3.5 text-rose-300" />
-            <span>{language === 'en' ? 'Sell' : 'Jual'}</span>
-          </div>
-        )}
+        {isDraggingBenchHero && (() => {
+          const draggedUnit = dragState?.active
+            ? ownedUnits.find((u) => u.uid === dragState.unitUid) ?? null
+            : null;
+          const sellPrice = draggedUnit ? getHeroSellPrice(draggedUnit) : null;
+          return (
+            <div
+              data-mc-drop-sell="1"
+              className={`pointer-events-auto px-3 py-1.5 rounded-xl border font-black text-[11px] uppercase tracking-wider shadow-2xl transition-all flex items-center gap-1.5 ${
+                dragState?.hoverTarget?.kind === 'sell'
+                  ? 'bg-rose-600 border-white text-white scale-105 ring-2 ring-rose-300'
+                  : 'bg-rose-950/92 border-rose-400 text-rose-100 animate-pulse'
+              }`}
+            >
+              <Trash2 className="w-3.5 h-3.5 text-rose-300" />
+              <span>
+                {sellPrice !== null
+                  ? mc.sellBtn.replace('{val}', String(sellPrice))
+                  : language === 'en'
+                    ? 'Sell'
+                    : 'Jual'}
+              </span>
+            </div>
+          );
+        })()}
 
         <div
           data-mc-hud-block="1"
@@ -3386,7 +3416,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             </span>
             {hoveringSell ? (
               <span className="text-[8.5px] font-extrabold text-rose-700">
-                → {language === 'en' ? 'Sell' : 'Jual'} +{getUnitSellValue(unit)}G
+                → {language === 'en' ? 'Sell' : 'Jual'} +{getHeroSellPrice(unit)}G
               </span>
             ) : hoveringBench ? (
               <span className="text-[8.5px] font-extrabold text-[#0f766e]">
