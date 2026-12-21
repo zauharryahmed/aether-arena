@@ -1,4 +1,11 @@
-import { BOARD_SIZE, FACTIONS, HERO_BY_ID, ROLES } from '../constants';
+import {
+  BOARD_SIZE,
+  ENEMY_ZONE_MAX_ROW,
+  FACTIONS,
+  HERO_BY_ID,
+  PLAYER_ZONE_MIN_ROW,
+  ROLES,
+} from '../constants';
 import type {
   ArenaThemeId,
   FactionId,
@@ -61,6 +68,8 @@ export const THEME_TILE_PALETTE_3D: Record<
   {
     playerEven: string;
     playerOdd: string;
+    neutralEven: string;
+    neutralOdd: string;
     botEven: string;
     botOdd: string;
     playerEdge: string;
@@ -73,6 +82,8 @@ export const THEME_TILE_PALETTE_3D: Record<
   emerald_meadow: {
     playerEven: '#c8e8d4',
     playerOdd: '#9fd1b5',
+    neutralEven: '#ddd3b8',
+    neutralOdd: '#cfc2a0',
     botEven: '#e8c4b8',
     botOdd: '#cfa194',
     playerEdge: '#14b8a6',
@@ -84,6 +95,8 @@ export const THEME_TILE_PALETTE_3D: Record<
   forest_grove: {
     playerEven: '#c3e2b2',
     playerOdd: '#95c182',
+    neutralEven: '#dcd3b2',
+    neutralOdd: '#cabd95',
     botEven: '#e5d4b7',
     botOdd: '#cbb38e',
     playerEdge: '#4ade80',
@@ -95,6 +108,8 @@ export const THEME_TILE_PALETTE_3D: Record<
   deep_ocean: {
     playerEven: '#b4e4f5',
     playerOdd: '#82c6e0',
+    neutralEven: '#cbd9e8',
+    neutralOdd: '#b4c7dc',
     botEven: '#d0dced',
     botOdd: '#a8bdd9',
     playerEdge: '#22d3ee',
@@ -125,8 +140,8 @@ export const STAR_RIM_HEX: Record<StarLevel, string> = {
 };
 
 /**
- * Converts a 6x6 board cell (row, col) into centered Three.js world space.
- * row 0 = far (-Z) enemy side, row 5 = near (+Z) player side.
+ * Converts a 7x7 board cell (row, col) into centered Three.js world space.
+ * row 0 = far (-Z) enemy side, row 6 = near (+Z) player side.
  */
 export function gridToWorld(row: number, col: number, yOffset = 0): WorldPoint3D {
   const x = (col - (BOARD_SIZE - 1) / 2) * TILE_SIZE;
@@ -136,7 +151,7 @@ export function gridToWorld(row: number, col: number, yOffset = 0): WorldPoint3D
 
 /**
  * Inverse helper converting a Three.js ground point (x, z) back to grid coords.
- * Returns null if outside the 6x6 playable board.
+ * Returns null if outside the 7x7 playable board.
  */
 export function worldToGrid(x: number, z: number): GridCoord | null {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
@@ -149,7 +164,19 @@ export function worldToGrid(x: number, z: number): GridCoord | null {
 }
 
 export function isPlayerZoneRow(row: number): boolean {
-  return Number.isInteger(row) && row >= BOARD_SIZE / 2 && row < BOARD_SIZE;
+  return Number.isInteger(row) && row >= PLAYER_ZONE_MIN_ROW && row < BOARD_SIZE;
+}
+
+export function isEnemyZoneRow(row: number): boolean {
+  return Number.isInteger(row) && row >= 0 && row <= ENEMY_ZONE_MAX_ROW;
+}
+
+export function isNeutralZoneRow(row: number): boolean {
+  return (
+    Number.isInteger(row) &&
+    row > ENEMY_ZONE_MAX_ROW &&
+    row < PLAYER_ZONE_MIN_ROW
+  );
 }
 
 /**
@@ -161,8 +188,11 @@ export function getUnitFacingYaw(team: UnitTeam): number {
 }
 
 export function getTileColorHex(row: number, col: number): string {
-  const isPlayer = isPlayerZoneRow(row);
   const isEven = (row + col) % 2 === 0;
+  if (isNeutralZoneRow(row)) {
+    return isEven ? '#ddd3b8' : '#cfc2a0';
+  }
+  const isPlayer = isPlayerZoneRow(row);
   const side = isPlayer ? TEAM_PALETTE_3D.player : TEAM_PALETTE_3D.bot;
   return isEven ? side.tileEven : side.tileOdd;
 }
@@ -173,9 +203,11 @@ export function getThemeTileColorHex(
   themeId: ArenaThemeId = 'emerald_meadow'
 ): string {
   const pal = THEME_TILE_PALETTE_3D[themeId] ?? THEME_TILE_PALETTE_3D.emerald_meadow;
-  const isPlayer = isPlayerZoneRow(row);
   const isEven = (row + col) % 2 === 0;
-  if (isPlayer) {
+  if (isNeutralZoneRow(row)) {
+    return isEven ? pal.neutralEven : pal.neutralOdd;
+  }
+  if (isPlayerZoneRow(row)) {
     return isEven ? pal.playerEven : pal.playerOdd;
   }
   return isEven ? pal.botEven : pal.botOdd;

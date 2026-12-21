@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { BOARD_SIZE } from '../constants';
+import { BOARD_SIZE, PLAYER_ZONE_MIN_ROW } from '../constants';
 import {
   BOARD_SPAN,
   getThemeTileColorHex,
@@ -103,12 +103,12 @@ function buildBoardStructure(
   themeId: ArenaThemeId = 'emerald_meadow'
 ): BoardVisualRefs {
   const boardGroup = new THREE.Group();
-  boardGroup.name = 'chess_board_6x6';
+  boardGroup.name = 'chess_board_7x7';
   const ownedGeos: THREE.BufferGeometry[] = [];
   const ownedMats: THREE.Material[] = [];
   const tiles: Array<{ mesh: THREE.Mesh; row: number; col: number }> = [];
 
-  // Shared single tile geometry across all 36 cells
+  // Shared single tile geometry across all 49 cells
   const tileGeo = new THREE.BoxGeometry(
     TILE_SIZE - TILE_GAP,
     TILE_HEIGHT,
@@ -129,7 +129,7 @@ function buildBoardStructure(
     }
   }
 
-  // Carved stone rim framing the 6x6 board
+  // Carved stone rim framing the 7x7 board
   const rimOuterSpan = BOARD_SPAN + 0.68;
   const rimGeo = new THREE.BoxGeometry(rimOuterSpan, 0.36, rimOuterSpan);
   const rimMat = arena3dCache.getToonMaterial('#6b513b');
@@ -407,15 +407,16 @@ const ChessBoard3DInner: React.FC<
       const safeH = Math.max(1, h);
       const aspect = Math.max(0.5, safeW / safeH);
       const isShortLandscape = safeH < 500 && aspect >= 1.35;
-      // Enlarge 6x6 3D board to fill center stage while keeping all 6 columns & board-attached bench unobstructed
-      const portraitZoom = aspect < 1 ? Math.min(1.88, 1.05 / aspect) : 1.0;
+      // Enlarge 7x7 3D board to fill center stage while keeping all 7 columns & board-attached bench unobstructed
+      const boardScale = BOARD_SPAN / 6;
+      const portraitZoom = aspect < 1 ? Math.min(2.15, 1.08 / aspect) : 1.0;
       const shortLandZoom = isShortLandscape ? 1.08 : 1.0;
       const wideFit = aspect > 1.9 ? 1.04 : 1.0;
       const zoom = portraitZoom * shortLandZoom * wideFit;
       camera.aspect = safeW / safeH;
-      camera.position.set(0, 8.4 * zoom, 5.05 * zoom);
-      // Shift look target toward player side so row-5 units & badges clear the board-attached bench below
-      camera.lookAt(0, -0.08, aspect < 1 ? 0.52 : isShortLandscape ? 0.42 : 0.34);
+      camera.position.set(0, 8.4 * boardScale * zoom, 5.05 * boardScale * zoom);
+      // Shift look target toward player side so back-row units & badges clear the board-attached bench below
+      camera.lookAt(0, -0.08, aspect < 1 ? 0.58 : isShortLandscape ? 0.46 : 0.38);
       camera.updateProjectionMatrix();
     };
     fitCamera(width, height);
@@ -431,7 +432,7 @@ const ChessBoard3DInner: React.FC<
       keyLight.shadow.mapSize.set(1024, 1024);
       keyLight.shadow.camera.near = 1;
       keyLight.shadow.camera.far = 28;
-      const d = 5.6;
+      const d = BOARD_SPAN * 0.92;
       keyLight.shadow.camera.left = -d;
       keyLight.shadow.camera.right = d;
       keyLight.shadow.camera.top = d;
@@ -462,8 +463,14 @@ const ChessBoard3DInner: React.FC<
     );
     scene.add(decorManager.group);
 
-    // Subtle player-zone placement sheet visible when selecting/dragging in PREP
-    const zonePlateGeo = new THREE.PlaneGeometry(BOARD_SPAN - 0.08, BOARD_SPAN * 0.5 - 0.06);
+    // Subtle player-zone placement sheet aligned to player rows (PLAYER_ZONE_MIN_ROW..BOARD_SIZE-1)
+    const playerZoneRowCount = Math.max(1, BOARD_SIZE - PLAYER_ZONE_MIN_ROW);
+    const playerZoneCenterZ =
+      ((PLAYER_ZONE_MIN_ROW + (BOARD_SIZE - 1)) / 2 - (BOARD_SIZE - 1) / 2) * TILE_SIZE;
+    const zonePlateGeo = new THREE.PlaneGeometry(
+      BOARD_SPAN - 0.08,
+      playerZoneRowCount * TILE_SIZE - 0.06
+    );
     ownedGeos.push(zonePlateGeo);
     const initPal =
       THEME_TILE_PALETTE_3D[initialThemeId] ?? THEME_TILE_PALETTE_3D.emerald_meadow;
@@ -472,7 +479,7 @@ const ChessBoard3DInner: React.FC<
       arena3dCache.getBasicMaterial(initPal.zonePlate, 0.14, true)
     );
     zonePlate.rotation.x = -Math.PI / 2;
-    zonePlate.position.set(0, 0.008, BOARD_SPAN * 0.25);
+    zonePlate.position.set(0, 0.008, playerZoneCenterZ);
     zonePlate.visible = false;
     scene.add(zonePlate);
     zonePlateRef.current = zonePlate;
@@ -768,7 +775,7 @@ const ChessBoard3DInner: React.FC<
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       if (phaseRef.current !== 'PREP') return;
 
-      // Prefer exact 3D player hero mesh raycast so tall heads in row 3 don't hit row 2 behind them
+      // Prefer exact 3D player hero mesh raycast so tall heads don't hit tiles behind them
       const heroHit = getPlayerUnitHitAtClientPoint(e.clientX, e.clientY);
       const cell = heroHit ? heroHit.cell : getCellAtEvent(e);
       if (!cell) return;

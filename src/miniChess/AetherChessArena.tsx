@@ -42,7 +42,6 @@ import {
   BOT_PARTICIPANT_TEMPLATES,
   COMMANDER_BY_ID,
   CREEP_BUFF_CHOICES,
-  DEPLOY_UPGRADE_COSTS,
   FACTIONS,
   GO_GO_CARD_ROUNDS,
   HERO_BY_ID,
@@ -55,6 +54,7 @@ import {
   MAX_DEPLOY_CAP,
   MID_MONSTER_REWARD_CHOICES,
   MINI_CHESS_UI,
+  PLAYER_ZONE_MIN_ROW,
   REROLL_COST,
   ROLES,
   ROUND_BASE_GOLD_BOSS_WIN,
@@ -75,6 +75,7 @@ import {
   getArenaRoundTheme,
   getCommanderEffects,
   getCreepRoundKind,
+  getEffectiveDeployUpgradeCost,
   getHeroFactions,
   getHeroRoles,
   getHeroSellPrice,
@@ -133,7 +134,7 @@ import type {
   TeamCreepBuffs,
 } from './types';
 import type { Board3DDragState } from './arena3d/Arena3DStage';
-import { isPlayerZoneRow } from './arena3d/BoardAdapter';
+import { isEnemyZoneRow, isNeutralZoneRow, isPlayerZoneRow } from './arena3d/BoardAdapter';
 import { detectWebGLSupport } from './arena3d/WebGLGuard';
 import { CommanderPedestalOverlay } from './CommanderPedestalOverlay';
 
@@ -215,8 +216,8 @@ function createStarterOwnedUnits(): OwnedUnit[] {
       baseCost: starterHero.cost,
       star: 1,
       location: 'board',
-      row: 4,
-      col: 2,
+      row: 5,
+      col: 3,
       benchIndex: -1,
     },
   ];
@@ -623,6 +624,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   deployCapRef.current = deployCap;
   const extraSlotCardAppearedRef = useRef(extraSlotCardAppeared);
   extraSlotCardAppearedRef.current = extraSlotCardAppeared;
+  const extraSlotCardUsedRef = useRef(extraSlotCardUsed);
+  extraSlotCardUsedRef.current = extraSlotCardUsed;
+  const autoSlotGrantedRoundRef = useRef<number>(0);
   const participantsRef = useRef(participants);
   participantsRef.current = participants;
   const activeOpponentRef = useRef<ParticipantState | null>(null);
@@ -1033,7 +1037,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const isLocked = phase !== 'PREP' && phase !== 'BATTLE';
   const canInteractBenchAndShop = phase === 'PREP' || phase === 'BATTLE';
   const effectiveMaxDeployCap = MAX_DEPLOY_CAP + (extraSlotCardUsed ? 1 : 0);
-  const upgradeCost = DEPLOY_UPGRADE_COSTS[deployCap] ?? 10;
+  const upgradeCost = getEffectiveDeployUpgradeCost(deployCap, round);
   const isBoardFull = deployCap >= effectiveMaxDeployCap;
   const deployCapDisplay =
     deployCap > MAX_DEPLOY_CAP ? `${MAX_DEPLOY_CAP}+1` : String(deployCap);
@@ -1120,6 +1124,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     }
     const nextCap = Math.min(effectiveMaxDeployCap, deployCap + 1);
     applyGoldDelta(-upgradeCost);
+    deployCapRef.current = nextCap;
     setDeployCap(nextCap);
     playMiniChessSfx('place', isSoundEnabled);
     showNotice(mc.noticeCapUp.replace('{cap}', String(nextCap)));
@@ -1247,7 +1252,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       );
       return;
     }
-    for (let r = 3; r < BOARD_SIZE; r++) {
+    for (let r = PLAYER_ZONE_MIN_ROW; r < BOARD_SIZE; r++) {
       for (let c = 0; c < BOARD_SIZE; c++) {
         if (
           !curBoard.some((u) => u.row === r && u.col === c) &&
@@ -1522,7 +1527,13 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       if (boardCell) {
         const row = Number(boardCell.dataset.row);
         const col = Number(boardCell.dataset.col);
-        if (Number.isInteger(row) && Number.isInteger(col) && row >= 3 && row < BOARD_SIZE) {
+        if (
+          Number.isInteger(row) &&
+          Number.isInteger(col) &&
+          isPlayerZoneRow(row) &&
+          col >= 0 &&
+          col < BOARD_SIZE
+        ) {
           return { kind: 'board' as const, row, col };
         }
         return null;
@@ -1638,8 +1649,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       }
       case 'extra_slot':
         setExtraSlotCardAppeared(true);
+        extraSlotCardAppearedRef.current = true;
         setExtraSlotCardUsed(true);
-        setDeployCap((p) => Math.min(MAX_DEPLOY_CAP + 1, p + 1));
+        extraSlotCardUsedRef.current = true;
+        setDeployCap((p) => {
+          const next = Math.min(MAX_DEPLOY_CAP + 1, p + 1);
+          deployCapRef.current = next;
+          return next;
+        });
         applyGoldDelta(2);
         showNotice(mc.cardExtraSlot);
         break;
@@ -1761,10 +1778,16 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     playMiniChessSfx('cardPick', isSoundEnabled);
     switch (offer.id) {
       case 'offer_aether_crown':
-        if (!extraSlotCardUsed && deployCapRef.current <= MAX_DEPLOY_CAP) {
+        if (!extraSlotCardUsedRef.current && deployCapRef.current <= MAX_DEPLOY_CAP) {
           setExtraSlotCardAppeared(true);
+          extraSlotCardAppearedRef.current = true;
           setExtraSlotCardUsed(true);
-          setDeployCap((p) => Math.min(MAX_DEPLOY_CAP + 1, p + 1));
+          extraSlotCardUsedRef.current = true;
+          setDeployCap((p) => {
+            const next = Math.min(MAX_DEPLOY_CAP + 1, p + 1);
+            deployCapRef.current = next;
+            return next;
+          });
           applyGoldDelta(6);
           setBuffs((p) => ({ ...p, flatShield: p.flatShield + 220 }));
         } else {
@@ -1829,6 +1852,30 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       setRoundSummary(null);
       setPrepSecondsLeft(25);
 
+      const maxAllowedCap = MAX_DEPLOY_CAP + (extraSlotCardUsedRef.current ? 1 : 0);
+      if (autoSlotGrantedRoundRef.current < nextRound) {
+        autoSlotGrantedRoundRef.current = nextRound;
+        let nextCap = deployCapRef.current;
+        let autoAdded = 0;
+        let loopGuard = 0;
+        while (
+          nextCap < maxAllowedCap &&
+          getEffectiveDeployUpgradeCost(nextCap, nextRound) <= 0 &&
+          loopGuard < 3
+        ) {
+          nextCap += 1;
+          autoAdded += 1;
+          loopGuard += 1;
+        }
+        if (autoAdded > 0) {
+          deployCapRef.current = nextCap;
+          setDeployCap(nextCap);
+          const capText =
+            nextCap > MAX_DEPLOY_CAP ? `${MAX_DEPLOY_CAP}+1` : String(nextCap);
+          showNotice(mc.noticeAutoSlotAdded.replace('{cap}', capText));
+        }
+      }
+
       if (
         (GO_GO_CARD_ROUNDS as readonly number[]).includes(nextRound) &&
         !offeredGoGoRounds.includes(nextRound)
@@ -1841,7 +1888,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         setPhase('PREP');
       }
     },
-    [mc.noticeAutoMerge, offeredGoGoRounds, showNotice, triggerMergeHighlight]
+    [mc.noticeAutoMerge, mc.noticeAutoSlotAdded, offeredGoGoRounds, showNotice, triggerMergeHighlight]
   );
 
   const finalizeBattleRound = useCallback(
@@ -2030,8 +2077,24 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       .sort((a, b) => a.benchIndex - b.benchIndex);
     if (initBoard.length === 0 && initBench.length > 0) {
       const first = initBench[0];
+      let spawnRow = 5;
+      let spawnCol = 3;
+      const isOccupiedByTower = (r: number, c: number) =>
+        placedTowersRef.current.some((t) => t.row === r && t.col === c) ||
+        summonedTowersRef.current.some((tw) => tw.row === r && tw.col === c);
+      if (isOccupiedByTower(spawnRow, spawnCol)) {
+        outer: for (let r = PLAYER_ZONE_MIN_ROW; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            if (!isOccupiedByTower(r, c)) {
+              spawnRow = r;
+              spawnCol = c;
+              break outer;
+            }
+          }
+        }
+      }
       effectiveOwned = effectiveOwned.map((u) =>
-        u.uid === first.uid ? { ...u, location: 'board', row: 4, col: 2, benchIndex: -1 } : u
+        u.uid === first.uid ? { ...u, location: 'board', row: spawnRow, col: spawnCol, benchIndex: -1 } : u
       );
       ownedUnitsRef.current = effectiveOwned;
       setOwnedUnits(effectiveOwned);
@@ -2186,9 +2249,13 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     setPrepSecondsLeft(25);
     goldRef.current = resetGold;
     setGold(resetGold);
+    deployCapRef.current = INITIAL_DEPLOY_CAP;
     setDeployCap(INITIAL_DEPLOY_CAP);
+    extraSlotCardAppearedRef.current = false;
     setExtraSlotCardAppeared(false);
+    extraSlotCardUsedRef.current = false;
     setExtraSlotCardUsed(false);
+    autoSlotGrantedRoundRef.current = 0;
     setFreeRerolls(0);
     setBuffs({ hpPct: 0, atkPct: 0, flatShield: 0 });
     setTeamCreepBuffs({
@@ -2386,12 +2453,13 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     );
 
                     const board2DFallback = (
-                      <div className="relative z-10 grid grid-cols-6 gap-0.5 sm:gap-1">
+                      <div className="relative z-10 grid grid-cols-7 gap-0.5 sm:gap-1">
                     {Array.from({ length: BOARD_SIZE * BOARD_SIZE }).map((_, idx) => {
                       const row = Math.floor(idx / BOARD_SIZE);
                       const col = idx % BOARD_SIZE;
-                      const isEnemyZone = row <= 2;
-                      const isPlayerZone = row >= 3;
+                      const isEnemyZone = isEnemyZoneRow(row);
+                      const isNeutralZone = isNeutralZoneRow(row);
+                      const isPlayerZone = isPlayerZoneRow(row);
 
                       const activeBattleUnit =
                         phase === 'BATTLE' || phase === 'ROUND_RESULT'
@@ -2480,7 +2548,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                 ? 'border-[#0f766e] ring-2 ring-[#0f766e] bg-emerald-200/90 z-10'
                                 : isEnemyZone
                                   ? arenaTheme.enemyTileClass
-                                  : `${arenaTheme.playerTileClass} cursor-pointer`
+                                  : isNeutralZone
+                                    ? 'bg-[#d8ccb0]/80 border-[#b89758]/80'
+                                    : `${arenaTheme.playerTileClass} cursor-pointer`
                           } ${isDragSource ? 'opacity-35' : ''} disabled:cursor-default`}
                           aria-label={mc.tileAria.replace('{row}', String(row + 1)).replace('{col}', String(col + 1))}
                         >
@@ -2489,7 +2559,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                               {creepKind ? 'PvE' : mc.zoneBot}
                             </span>
                           )}
-                          {!activeBattleUnit && !prepPlayerUnit && !prepTower && !prepCreepUnit && !prepBotUnit && !prepBotTower && row === 3 && col === 0 && (
+                          {!activeBattleUnit && !prepPlayerUnit && !prepTower && !prepCreepUnit && !prepBotUnit && !prepBotTower && row === PLAYER_ZONE_MIN_ROW && col === 0 && (
                             <span className="text-[7px] lg:text-[8.5px] font-extrabold text-[#0b4f4a]/75">
                               {mc.zonePlayer}
                             </span>
@@ -2833,7 +2903,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     {(phase === 'BATTLE' || phase === 'ROUND_RESULT') && combatEffects.length > 0 && (
                       <svg
                         aria-hidden="true"
-                        viewBox="0 0 600 600"
+                        viewBox={`0 0 ${BOARD_SIZE * 100} ${BOARD_SIZE * 100}`}
                         preserveAspectRatio="none"
                         className="pointer-events-none absolute inset-0 w-full h-full z-[12] overflow-visible"
                       >
@@ -2889,7 +2959,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                     {(phase === 'BATTLE' || phase === 'ROUND_RESULT') && combatEffects.length > 0 && (
                       <svg
                         aria-hidden="true"
-                        viewBox="0 0 600 600"
+                        viewBox={`0 0 ${BOARD_SIZE * 100} ${BOARD_SIZE * 100}`}
                         preserveAspectRatio="none"
                         className="pointer-events-none absolute inset-0 w-full h-full z-[19] overflow-visible"
                       >

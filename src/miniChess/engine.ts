@@ -2,10 +2,14 @@ import {
   ARCHER_TOWER_STATS,
   BENCH_CAPACITY,
   BOARD_SIZE,
+  DEPLOY_UPGRADE_COSTS,
+  ENEMY_ZONE_MAX_ROW,
   FACTIONS,
   HERO_BY_ID,
   HERO_ROSTER,
   LOVELY_MAX_GOLD_ROUND,
+  MAX_DEPLOY_CAP,
+  PLAYER_ZONE_MIN_ROW,
   ROLES,
 } from './constants';
 import type {
@@ -128,6 +132,17 @@ export function getCommanderEffects(commanderId: CommanderId, round = 1) {
 
 export function calculateGoldInterest(currentGold: number): number {
   return Math.min(5, Math.max(0, Math.floor(currentGold / 10)));
+}
+
+export function getEffectiveDeployUpgradeCost(
+  currentDeployCap: number,
+  round: number
+): number {
+  const baseCost =
+    DEPLOY_UPGRADE_COSTS[currentDeployCap] ??
+    Math.ceil(Math.max(4, currentDeployCap * 8 - 20) * 1.25);
+  const roundDiscount = 2 * Math.max(0, round - 1);
+  return Math.max(0, baseCost - roundDiscount);
 }
 
 export function getShopCostOdds(round: number): {
@@ -574,7 +589,7 @@ export function grantTwoStarHeroReward(
   for (const tw of summonedTowers) {
     occupied.add(`${tw.row},${tw.col}`);
   }
-  for (let r = 3; r < BOARD_SIZE; r++) {
+  for (let r = PLAYER_ZONE_MIN_ROW; r < BOARD_SIZE; r++) {
     for (let c = 0; c < BOARD_SIZE; c++) {
       if (!occupied.has(`${r},${c}`)) {
         const draft: OwnedUnit[] = [
@@ -656,8 +671,8 @@ export function createRandomSummonedTower(roleOverride?: RoleId): SummonedTower 
   return {
     id: createUnitUid('twr'),
     role,
-    row: 5,
-    col: 5,
+    row: BOARD_SIZE - 1,
+    col: BOARD_SIZE - 1,
   };
 }
 
@@ -667,15 +682,17 @@ export function getTowerPositions(
   team: UnitTeam = 'player'
 ): Array<{ tower: SummonedTower; row: number; col: number }> {
   const occupied = new Set(units.map((u) => `${u.row},${u.col}`));
-  const minRow = team === 'player' ? 3 : 0;
-  const maxRow = team === 'player' ? 5 : 2;
+  const minRow = team === 'player' ? PLAYER_ZONE_MIN_ROW : 0;
+  const maxRow = team === 'player' ? BOARD_SIZE - 1 : ENEMY_ZONE_MAX_ROW;
   const result: Array<{ tower: SummonedTower; row: number; col: number }> = [];
 
   for (const tw of towers) {
     const desiredRow =
       team === 'player' ? Math.min(maxRow, Math.max(minRow, tw.row)) : 0;
     const desiredCol =
-      team === 'player' ? Math.min(5, Math.max(0, tw.col)) : 5;
+      team === 'player'
+        ? Math.min(BOARD_SIZE - 1, Math.max(0, tw.col))
+        : BOARD_SIZE - 1;
 
     if (!occupied.has(`${desiredRow},${desiredCol}`)) {
       occupied.add(`${desiredRow},${desiredCol}`);
@@ -1100,15 +1117,18 @@ export function generateBotArmy(
   round: number,
   botIndex: number
 ): Array<{ uid: string; heroId: HeroId; star: StarLevel; row: number; col: number }> {
-  const count = Math.min(6, Math.max(2, Math.floor((round + 3) / 2)));
+  const count = Math.min(MAX_DEPLOY_CAP, Math.max(2, Math.floor((round + 3) / 2)));
   const starLevel: StarLevel = round >= 11 ? 3 : round >= 5 ? 2 : 1;
   const slots: Array<{ row: number; col: number }> = [
-    { row: 2, col: 2 },
     { row: 2, col: 3 },
-    { row: 2, col: 1 },
-    { row: 1, col: 4 },
-    { row: 0, col: 2 },
-    { row: 0, col: 4 },
+    { row: 2, col: 2 },
+    { row: 2, col: 4 },
+    { row: 1, col: 5 },
+    { row: 1, col: 1 },
+    { row: 0, col: 3 },
+    { row: 0, col: 5 },
+    { row: 0, col: 1 },
+    { row: 2, col: 0 },
   ];
 
   const pool = HERO_ROSTER.filter((h) => (round <= 3 ? h.cost <= 2 : true));
@@ -1150,7 +1170,7 @@ export function generateCreepWave(
         team: 'bot',
         star: 3,
         row: 1,
-        col: 2,
+        col: 3,
         maxHp: 2650,
         currentHp: 2650,
         shield: 420,
@@ -1174,7 +1194,7 @@ export function generateCreepWave(
         team: 'bot',
         star: 2,
         row: 0,
-        col: 4,
+        col: 5,
         maxHp: 1150,
         currentHp: 1150,
         shield: 150,
@@ -1201,7 +1221,7 @@ export function generateCreepWave(
         team: 'bot',
         star: 2,
         row: 1,
-        col: 2,
+        col: 3,
         maxHp: 1650,
         currentHp: 1650,
         shield: 220,
@@ -1225,7 +1245,7 @@ export function generateCreepWave(
         team: 'bot',
         star: 2,
         row: 2,
-        col: 4,
+        col: 5,
         maxHp: 820,
         currentHp: 820,
         shield: 120,
@@ -1252,7 +1272,7 @@ export function generateCreepWave(
         team: 'bot',
         star: 1,
         row: 2,
-        col: 1,
+        col: 2,
         maxHp: Math.round(460 * scale),
         currentHp: Math.round(460 * scale),
         shield: 0,
@@ -1325,7 +1345,7 @@ export function generateCreepWave(
       team: 'bot',
       star: 1,
       row: 2,
-      col: 3,
+      col: 4,
       maxHp: Math.round(280 * scale),
       currentHp: Math.round(280 * scale),
       shield: 0,

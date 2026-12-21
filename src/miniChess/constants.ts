@@ -14,12 +14,14 @@ import type {
   SpecialOfferDef,
 } from './types';
 
-export const BOARD_SIZE = 6;
+export const BOARD_SIZE = 7;
+export const ENEMY_ZONE_MAX_ROW = Math.floor(BOARD_SIZE / 2) - 1;
+export const PLAYER_ZONE_MIN_ROW = Math.ceil(BOARD_SIZE / 2);
 export const BENCH_CAPACITY = 8;
 export const TACTICIAN_MAX_HP = 100;
 export const INITIAL_GOLD = 5;
 export const INITIAL_DEPLOY_CAP = 3;
-export const MAX_DEPLOY_CAP = 6;
+export const MAX_DEPLOY_CAP = 9;
 export const REROLL_COST = 2;
 export const BATTLE_TICK_MS = 380;
 export const MAX_BATTLE_TICKS = 95;
@@ -44,10 +46,13 @@ export const ARCHER_TOWER_STATS = {
 } as const;
 
 export const DEPLOY_UPGRADE_COSTS: Record<number, number> = {
-  3: 4,
-  4: 12,
-  5: 20,
-  6: 28,
+  3: 5,
+  4: 15,
+  5: 25,
+  6: 35,
+  7: 45,
+  8: 55,
+  9: 65,
 };
 
 export const ARENA_THEMES: Array<{
@@ -1173,7 +1178,7 @@ export const MINI_CHESS_UI: Record<Language, Record<string, string>> = {
     rerollPaid: 'Reroll {cost}G',
     addSlot: '+Slot {cost}G',
     teamMax: 'Tim Maks',
-    teamMaxPlus: 'Maks 6+1',
+    teamMaxPlus: 'Maks 9+1',
     lockShopBtn: 'Kunci',
     lockShopActive: 'Terkunci',
     shopOddsLabel: '{tier}: 1G {c1}% · 2G {c2}% · 3G {c3}%',
@@ -1188,6 +1193,7 @@ export const MINI_CHESS_UI: Record<Language, Record<string, string>> = {
     noticeCapMax: 'Kapasitas tim sudah maksimal ({max}).',
     noticeNeedGoldCap: 'Butuh {cost} Gold untuk tambah slot.',
     noticeCapUp: 'Kapasitas tim naik jadi {cap}!',
+    noticeAutoSlotAdded: 'Slot tim +1 otomatis (harga 0G) → {cap}!',
     noticeNoGoldHero: 'Gold tidak cukup untuk membeli {hero}.',
     noticeBenchFull: 'Cadangan penuh! Jual atau gabungkan hero dulu.',
     noticeBenchFullShort: 'Slot cadangan penuh!',
@@ -1243,7 +1249,7 @@ export const MINI_CHESS_UI: Record<Language, Record<string, string>> = {
     playAgain: 'Main Lagi',
     backToLobby: 'Kembali ke Mode',
     modeTitle: 'Aether Chess Arena',
-    modeSubtitle: 'Auto-battler 6×6 Hand-Painted 2.5D dengan 26 hero, 8 faksi, 6 role, dan 4 commander.',
+    modeSubtitle: 'Auto-battler 7×7 Hand-Painted 2.5D dengan 26 hero, 8 faksi, 6 role, dan 4 commander.',
     modeVsBotBadge: 'Solo AI',
     modeVsBotTitle: 'Turnamen vs Bot',
     modeVsBotDesc: 'Tantang 3 taktikus AI dalam turnamen 4 pemain. Bisa dimainkan penuh kapan saja.',
@@ -1258,7 +1264,7 @@ export const MINI_CHESS_UI: Record<Language, Record<string, string>> = {
     commanderConfirmBtn: 'Lanjut ke Arena',
     commanderBackBtn: 'Kembali',
     commanderEnteringTitle: 'Menyiapkan Arena',
-    commanderEnteringSub: 'Commander {name} siap memimpin papan 6×6.',
+    commanderEnteringSub: 'Commander {name} siap memimpin papan 7×7.',
     enterArenaCountdown: 'Masuk arena dalam {sec} detik...',
     commanderStartNowBtn: 'Masuk Sekarang',
     commanderCancelEnterBtn: 'Batalkan',
@@ -1330,7 +1336,7 @@ export const MINI_CHESS_UI: Record<Language, Record<string, string>> = {
     rerollPaid: 'Reroll {cost}G',
     addSlot: '+Slot {cost}G',
     teamMax: 'Max Team',
-    teamMaxPlus: 'Max 6+1',
+    teamMaxPlus: 'Max 9+1',
     lockShopBtn: 'Lock',
     lockShopActive: 'Locked',
     shopOddsLabel: '{tier}: 1G {c1}% · 2G {c2}% · 3G {c3}%',
@@ -1345,6 +1351,7 @@ export const MINI_CHESS_UI: Record<Language, Record<string, string>> = {
     noticeCapMax: 'Team capacity is already maxed ({max}).',
     noticeNeedGoldCap: 'Need {cost} Gold to upgrade slot.',
     noticeCapUp: 'Team capacity upgraded to {cap}!',
+    noticeAutoSlotAdded: 'Auto +1 team slot (0G reached) → {cap}!',
     noticeNoGoldHero: 'Not enough Gold to buy {hero}.',
     noticeBenchFull: 'Bench full! Sell or merge a hero first.',
     noticeBenchFullShort: 'Bench is full!',
@@ -1400,7 +1407,7 @@ export const MINI_CHESS_UI: Record<Language, Record<string, string>> = {
     playAgain: 'Play Again',
     backToLobby: 'Back to Modes',
     modeTitle: 'Aether Chess Arena',
-    modeSubtitle: 'Hand-Painted 2.5D 6×6 auto-battler with 26 heroes, 8 factions, 6 roles, and 4 commanders.',
+    modeSubtitle: 'Hand-Painted 2.5D 7×7 auto-battler with 26 heroes, 8 factions, 6 roles, and 4 commanders.',
     modeVsBotBadge: 'Solo AI',
     modeVsBotTitle: 'Tournament vs Bot',
     modeVsBotDesc: 'Challenge 3 smart AI tacticians in a 4-player tournament anytime.',
@@ -1415,7 +1422,7 @@ export const MINI_CHESS_UI: Record<Language, Record<string, string>> = {
     commanderConfirmBtn: 'Continue to Arena',
     commanderBackBtn: 'Back',
     commanderEnteringTitle: 'Preparing Arena',
-    commanderEnteringSub: 'Commander {name} is ready to lead the 6×6 board.',
+    commanderEnteringSub: 'Commander {name} is ready to lead the 7×7 board.',
     enterArenaCountdown: 'Entering arena in {sec}s...',
     commanderStartNowBtn: 'Enter Now',
     commanderCancelEnterBtn: 'Cancel',
