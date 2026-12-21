@@ -221,6 +221,15 @@ function renderStarsText(star: StarLevel): string {
   return star === 3 ? '★★★' : star === 2 ? '★★' : '★';
 }
 
+const ROLE_SHORT_LABELS_2D: Record<string, string> = {
+  defender: 'DEF',
+  bruiser: 'BRU',
+  swordsman: 'SWD',
+  marksman: 'MKS',
+  mage: 'MAG',
+  assassin: 'ASN',
+};
+
 export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   playerName,
   commanderId,
@@ -2244,9 +2253,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                               {unit && def ? (
                                 <>
                                   <span className="text-[6px] lg:text-[7.5px] font-black text-amber-300 leading-none">
-                                    {renderStarsText(unit.star)}
+                                    ★{unit.star}
                                   </span>
-                                  <MiniChessHeroVector heroId={unit.heroId} team="player" size={22} className="w-3.5 h-3.5 sm:w-4 sm:h-4 md:w-5 md:h-5 lg:w-6 lg:h-6" />
+                                  <MiniChessHeroVector heroId={unit.heroId} team="player" star={unit.star} size={24} className="w-4 h-4 sm:w-4.5 sm:h-4.5 md:w-5 md:h-5 lg:w-6 lg:h-6" />
                                   <span className="text-[5.5px] sm:text-[6px] lg:text-[7.5px] font-extrabold text-[#f7f0e2] truncate max-w-full leading-none">
                                     {def.name}
                                   </span>
@@ -2348,11 +2357,13 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                               setSelectedUid(null);
                             }
                           }}
-                          className={`relative aspect-square rounded-lg border flex flex-col items-center justify-center transition-all select-none overflow-hidden ${
+                          className={`relative aspect-square rounded-lg border flex flex-col items-center justify-end transition-all select-none overflow-visible ${
+                            activeBattleUnit || prepPlayerUnit || prepTower || prepCreepUnit || prepBotUnit || prepBotTower ? 'hover:z-30' : ''
+                          } ${
                             isHoverTarget
-                              ? 'border-[#0f766e] ring-2 ring-amber-400 bg-emerald-200 scale-[1.04]'
+                              ? 'border-[#0f766e] ring-2 ring-amber-400 bg-emerald-200 scale-[1.04] z-20'
                               : isSelected
-                                ? 'border-[#0f766e] ring-2 ring-[#0f766e] bg-emerald-200/90'
+                                ? 'border-[#0f766e] ring-2 ring-[#0f766e] bg-emerald-200/90 z-10'
                                 : isEnemyZone
                                   ? arenaTheme.enemyTileClass
                                   : `${arenaTheme.playerTileClass} cursor-pointer`
@@ -2371,161 +2382,252 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                           )}
 
                           {/* Battle Unit */}
-                          {activeBattleUnit && (
-                            <div
-                              className={`relative w-full h-full flex flex-col items-center justify-center pt-0.5 pb-[6px] ${
-                                activeBattleUnit.isHitFlash ? 'ssm-mc-hit-shake' : ''
-                              }`}
-                            >
-                              <span
-                                className={`absolute top-[1px] left-[2px] text-[6px] lg:text-[8px] font-black leading-none z-10 ${
-                                  activeBattleUnit.isBoss
-                                    ? 'text-red-700'
-                                    : activeBattleUnit.star === 3
-                                      ? 'text-amber-600'
-                                      : activeBattleUnit.star === 2
-                                        ? 'text-sky-700'
-                                        : 'text-[#3a2d21]'
+                          {activeBattleUnit && (() => {
+                            const primaryRole = bDef ? getHeroRoles(bDef)[0] : undefined;
+                            const subRoleLabel = primaryRole
+                              ? ROLE_SHORT_LABELS_2D[primaryRole] ?? primaryRole.slice(0, 3).toUpperCase()
+                              : '';
+                            const starTag = activeBattleUnit.isBoss
+                              ? 'BOSS'
+                              : activeBattleUnit.specialKind === 'archer_tower'
+                                ? 'TWR'
+                                : `★${activeBattleUnit.star}`;
+                            const isPlayerTeam = activeBattleUnit.team === 'player';
+                            const starTone = activeBattleUnit.isBoss
+                              ? 'text-red-300'
+                              : activeBattleUnit.specialKind === 'archer_tower'
+                                ? 'text-amber-300'
+                                : activeBattleUnit.star === 3
+                                  ? 'text-amber-300'
+                                  : activeBattleUnit.star === 2
+                                    ? 'text-sky-200'
+                                    : 'text-[#f6efe2]';
+                            return (
+                              <div
+                                className={`relative w-full h-full flex flex-col items-center justify-end pb-[2px] ${
+                                  activeBattleUnit.isHitFlash ? 'ssm-mc-hit-shake' : ''
                                 }`}
                               >
-                                {activeBattleUnit.isBoss
-                                  ? 'BOSS'
-                                  : activeBattleUnit.specialKind === 'archer_tower'
-                                    ? 'TWR'
-                                    : renderStarsText(activeBattleUnit.star)}
-                              </span>
-                              {activeBattleUnit.specialKind ? (
-                                <SpecialUnitVector
-                                  kind={activeBattleUnit.specialKind}
-                                  team={activeBattleUnit.team}
-                                  size={28}
-                                  className="relative z-[16] w-5 h-5 lg:w-8 lg:h-8"
-                                />
-                              ) : (
-                                <MiniChessHeroVector
-                                  heroId={activeBattleUnit.heroId}
-                                  team={activeBattleUnit.team}
-                                  size={28}
-                                  className="relative z-[16] w-5 h-5 lg:w-8 lg:h-8"
-                                />
-                              )}
-                              {bDef && !activeBattleUnit.specialKind && (
-                                <div className="relative z-[16] flex items-center gap-0.5">
-                                  {getHeroFactions(bDef).map((fid) => (
-                                    <FactionVectorIcon key={fid} factionId={fid} size={8} />
-                                  ))}
-                                  {getHeroRoles(bDef).map((rid) => (
-                                    <RoleVectorIcon key={rid} roleId={rid} size={8} />
-                                  ))}
-                                </div>
-                              )}
-                              <div className="pointer-events-none absolute bottom-[2px] inset-x-[3px] z-20 flex flex-col gap-[1px]">
-                                {activeBattleUnit.shield > 0 && (
-                                  <div className="h-[2px] w-full bg-black/20 rounded-full overflow-hidden">
-                                    <div
-                                      className="h-full bg-sky-400"
-                                      style={{
-                                        width: `${Math.min(100, Math.round((activeBattleUnit.shield / activeBattleUnit.maxHp) * 100))}%`,
-                                      }}
-                                    />
+                                <div className="pointer-events-none absolute -top-3 sm:-top-3.5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-[2px] rounded-sm bg-[#0f1722]/90 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm">
+                                    <span className={`text-[5.5px] lg:text-[7px] font-black leading-none ${starTone}`}>
+                                      {starTag}
+                                    </span>
+                                    {subRoleLabel && (
+                                      <span className="text-[5px] lg:text-[6px] font-bold text-[#cbd5e1] uppercase leading-none">
+                                        {subRoleLabel}
+                                      </span>
+                                    )}
                                   </div>
-                                )}
-                                <div className="h-[3px] w-full bg-black/25 rounded-full overflow-hidden">
                                   <div
-                                    className={`h-full transition-[width] duration-150 ${
-                                      activeBattleUnit.team === 'player' ? 'bg-emerald-500' : 'bg-red-500'
+                                    className={`flex flex-col items-center rounded border px-1 py-[1px] shadow-[0_1px_3px_rgba(0,0,0,0.5)] ${
+                                      isPlayerTeam
+                                        ? 'border-emerald-400/70 bg-[#10221e]/90'
+                                        : 'border-rose-400/70 bg-[#291416]/90'
                                     }`}
-                                    style={{
-                                      width: `${Math.max(0, Math.min(100, Math.round((activeBattleUnit.currentHp / activeBattleUnit.maxHp) * 100)))}%`,
-                                    }}
-                                  />
+                                  >
+                                    <div className="flex items-center gap-[2px] leading-none">
+                                      {primaryRole && <RoleVectorIcon roleId={primaryRole} size={7} />}
+                                      <span className="text-[5.5px] lg:text-[7px] font-extrabold text-[#f8f1e4] max-w-[38px] lg:max-w-[46px] truncate leading-none">
+                                        {activeBattleUnit.specialKind
+                                          ? activeBattleUnit.customName || starTag
+                                          : bDef?.name}
+                                      </span>
+                                    </div>
+                                    <div className="w-8 sm:w-9 lg:w-11 mt-[1.5px] flex flex-col gap-[1px]">
+                                      {activeBattleUnit.shield > 0 && (
+                                        <div className="h-[2px] w-full bg-[#0b1016]/85 rounded-full overflow-hidden">
+                                          <div
+                                            className="h-full bg-sky-300"
+                                            style={{
+                                              width: `${Math.min(100, Math.round((activeBattleUnit.shield / activeBattleUnit.maxHp) * 100))}%`,
+                                            }}
+                                          />
+                                        </div>
+                                      )}
+                                      <div className="relative h-[3.5px] w-full bg-[#0b1016]/90 border border-[#1b222c] rounded-[2px] overflow-hidden">
+                                        <div
+                                          className={`h-full transition-[width] duration-150 ${
+                                            isPlayerTeam ? 'bg-emerald-400' : 'bg-rose-400'
+                                          }`}
+                                          style={{
+                                            width: `${Math.max(0, Math.min(100, Math.round((activeBattleUnit.currentHp / activeBattleUnit.maxHp) * 100)))}%`,
+                                          }}
+                                        />
+                                        <div
+                                          className="pointer-events-none absolute inset-0"
+                                          style={{
+                                            backgroundImage:
+                                              'repeating-linear-gradient(to right, transparent 0, transparent calc(20% - 1px), rgba(15,23,34,0.8) calc(20% - 1px), rgba(15,23,34,0.8) 20%)',
+                                          }}
+                                        />
+                                      </div>
+                                    </div>
+                                  </div>
                                 </div>
+
+                                {activeBattleUnit.specialKind ? (
+                                  <SpecialUnitVector
+                                    kind={activeBattleUnit.specialKind}
+                                    team={activeBattleUnit.team}
+                                    star={activeBattleUnit.star}
+                                    isHitFlash={activeBattleUnit.isHitFlash}
+                                    size={32}
+                                    className="relative z-[16] w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10"
+                                  />
+                                ) : (
+                                  <MiniChessHeroVector
+                                    heroId={activeBattleUnit.heroId}
+                                    team={activeBattleUnit.team}
+                                    star={activeBattleUnit.star}
+                                    isHitFlash={activeBattleUnit.isHitFlash}
+                                    size={32}
+                                    className="relative z-[16] w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10"
+                                  />
+                                )}
                               </div>
-                            </div>
-                          )}
+                            );
+                          })()}
 
                           {/* Prep Player Hero */}
-                          {prepPlayerUnit && pDef && (
-                            <div className={`relative w-full h-full flex flex-col items-center justify-between py-0.5 ${isMergedPop ? 'ssm-mc-merge-pop' : ''}`}>
-                              <span
-                                className={`absolute top-[1px] left-[2px] text-[6px] lg:text-[8.5px] font-black leading-none z-10 ${
-                                  prepPlayerUnit.star === 3 ? 'text-amber-600' : prepPlayerUnit.star === 2 ? 'text-sky-700' : 'text-[#0b4f4a]'
-                                }`}
-                              >
-                                {renderStarsText(prepPlayerUnit.star)}
-                              </span>
-                              <MiniChessHeroVector heroId={prepPlayerUnit.heroId} team="player" size={28} className="mt-0.5 w-5 h-5 lg:w-9 lg:h-9" />
-                              <div className="flex items-center gap-0.5 leading-none">
-                                {getHeroFactions(pDef).map((fid) => (
-                                  <FactionVectorIcon key={fid} factionId={fid} size={8} />
-                                ))}
-                                {getHeroRoles(pDef).map((rid) => (
-                                  <RoleVectorIcon key={rid} roleId={rid} size={8} />
-                                ))}
+                          {prepPlayerUnit && pDef && (() => {
+                            const primaryRole = getHeroRoles(pDef)[0];
+                            const subRoleLabel = primaryRole
+                              ? ROLE_SHORT_LABELS_2D[primaryRole] ?? primaryRole.slice(0, 3).toUpperCase()
+                              : '';
+                            const starTone =
+                              prepPlayerUnit.star === 3
+                                ? 'text-amber-300'
+                                : prepPlayerUnit.star === 2
+                                  ? 'text-sky-200'
+                                  : 'text-[#f6efe2]';
+                            return (
+                              <div className={`relative w-full h-full flex flex-col items-center justify-end pb-[2px] ${isMergedPop ? 'ssm-mc-merge-pop' : ''}`}>
+                                <div className="pointer-events-none absolute -top-2.5 sm:-top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-[2px] rounded-sm bg-[#0f1722]/90 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm">
+                                    <span className={`text-[5.5px] lg:text-[7px] font-black leading-none ${starTone}`}>
+                                      ★{prepPlayerUnit.star}
+                                    </span>
+                                    {subRoleLabel && (
+                                      <span className="text-[5px] lg:text-[6px] font-bold text-[#cbd5e1] uppercase leading-none">
+                                        {subRoleLabel}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-[2px] rounded border border-emerald-400/70 bg-[#10221e]/90 px-1 py-[1px] leading-none shadow-sm">
+                                    {primaryRole && <RoleVectorIcon roleId={primaryRole} size={7} />}
+                                    <span className="text-[5.5px] lg:text-[7px] font-extrabold text-[#f8f1e4] max-w-[38px] lg:max-w-[46px] truncate leading-none">
+                                      {pDef.name}
+                                    </span>
+                                  </div>
+                                </div>
+                                <MiniChessHeroVector
+                                  heroId={prepPlayerUnit.heroId}
+                                  team="player"
+                                  star={prepPlayerUnit.star}
+                                  size={34}
+                                  className="w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10"
+                                />
                               </div>
-                              <span className="text-[6.5px] lg:text-[8.5px] font-extrabold text-[#211b16] leading-none truncate max-w-full">
-                                {pDef.name}
-                              </span>
-                            </div>
-                          )}
+                            );
+                          })()}
 
                           {/* Prep Player Tower */}
                           {prepTower && (
-                            <div className="relative w-full h-full flex flex-col items-center justify-between py-0.5 bg-amber-100/50 pointer-events-none">
-                              <span className="absolute top-[1px] left-[2px] text-[6px] lg:text-[8px] font-black text-amber-800">TWR</span>
-                              <SpecialUnitVector kind="archer_tower" team="player" size={28} className="mt-0.5 w-5 h-5 lg:w-9 lg:h-9" />
-                              <div className="flex items-center gap-0.5">
-                                {prepTower.tower.faction && (
-                                  <FactionVectorIcon factionId={prepTower.tower.faction} size={8} />
-                                )}
-                                <RoleVectorIcon roleId={prepTower.tower.role} size={8} />
+                            <div className="relative w-full h-full flex flex-col items-center justify-end pb-[2px] bg-amber-100/35 pointer-events-none">
+                              <div className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
+                                <div className="inline-flex items-center gap-[2px] rounded-sm bg-[#0f1722]/90 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm">
+                                  <span className="text-[5.5px] lg:text-[7px] font-black text-amber-300">TWR</span>
+                                </div>
+                                <div className="flex items-center gap-[2px] rounded border border-amber-400/70 bg-[#2c1f10]/90 px-1 py-[1px] leading-none shadow-sm">
+                                  <RoleVectorIcon roleId={prepTower.tower.role} size={7} />
+                                  <span className="text-[5.5px] lg:text-[7px] font-extrabold text-[#f8f1e4] truncate leading-none">
+                                    {mc.towerShortLabel}
+                                  </span>
+                                </div>
                               </div>
-                              <span className="text-[6.5px] lg:text-[8px] font-extrabold text-amber-950 truncate">{mc.towerShortLabel}</span>
+                              <SpecialUnitVector kind="archer_tower" team="player" size={32} className="w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10" />
                             </div>
                           )}
 
                           {/* Prep Creep */}
                           {prepCreepUnit?.specialKind && (
-                            <div className="relative w-full h-full flex flex-col items-center justify-between py-0.5">
-                              <span className="absolute top-[1px] left-[2px] text-[6px] lg:text-[8px] font-black text-red-700">
-                                {prepCreepUnit.isBoss ? 'BOSS' : 'PvE'}
-                              </span>
-                              <SpecialUnitVector kind={prepCreepUnit.specialKind} team="bot" size={28} className="mt-0.5 w-5 h-5 lg:w-9 lg:h-9" />
-                              <span className="text-[6.5px] lg:text-[8.5px] font-bold text-rose-950 truncate max-w-full">
-                                {prepCreepUnit.customName}
-                              </span>
+                            <div className="relative w-full h-full flex flex-col items-center justify-end pb-[2px]">
+                              <div className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
+                                <div className="inline-flex items-center gap-[2px] rounded-sm bg-[#0f1722]/90 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm">
+                                  <span className="text-[5.5px] lg:text-[7px] font-black text-red-300">
+                                    {prepCreepUnit.isBoss ? 'BOSS' : 'PvE'}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-[2px] rounded border border-rose-400/70 bg-[#291416]/90 px-1 py-[1px] leading-none shadow-sm">
+                                  <span className="text-[5.5px] lg:text-[7px] font-extrabold text-[#f8f1e4] max-w-[40px] truncate leading-none">
+                                    {prepCreepUnit.customName}
+                                  </span>
+                                </div>
+                              </div>
+                              <SpecialUnitVector kind={prepCreepUnit.specialKind} team="bot" size={32} className="w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10" />
                             </div>
                           )}
 
                           {/* Prep Bot Tower */}
                           {prepBotTower && (
-                            <div className="relative w-full h-full flex flex-col items-center justify-between py-0.5 bg-rose-100/50">
-                              <span className="absolute top-[1px] left-[2px] text-[6px] font-black text-rose-800">TWR</span>
-                              <SpecialUnitVector kind="archer_tower" team="bot" size={28} className="mt-0.5 w-5 h-5 lg:w-9 lg:h-9" />
-                              <span className="text-[6.5px] font-bold text-rose-950">{mc.towerShortLabel}</span>
+                            <div className="relative w-full h-full flex flex-col items-center justify-end pb-[2px] bg-rose-100/35">
+                              <div className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
+                                <div className="inline-flex items-center gap-[2px] rounded-sm bg-[#0f1722]/90 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm">
+                                  <span className="text-[5.5px] lg:text-[7px] font-black text-rose-300">TWR</span>
+                                </div>
+                                <div className="flex items-center gap-[2px] rounded border border-rose-400/70 bg-[#291416]/90 px-1 py-[1px] leading-none shadow-sm">
+                                  <span className="text-[5.5px] lg:text-[7px] font-extrabold text-[#f8f1e4] leading-none">
+                                    {mc.towerShortLabel}
+                                  </span>
+                                </div>
+                              </div>
+                              <SpecialUnitVector kind="archer_tower" team="bot" size={32} className="w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10" />
                             </div>
                           )}
 
                           {/* Prep Bot Hero */}
-                          {prepBotUnit && eDef && (
-                            <div className="relative w-full h-full flex flex-col items-center justify-between py-0.5 opacity-95">
-                              <span className="absolute top-[1px] left-[2px] text-[6px] lg:text-[8.5px] font-black text-rose-800">
-                                {renderStarsText(prepBotUnit.star)}
-                              </span>
-                              <MiniChessHeroVector heroId={prepBotUnit.heroId} team="bot" size={28} className="mt-0.5 w-5 h-5 lg:w-9 lg:h-9" />
-                              <div className="flex items-center gap-0.5 leading-none">
-                                {getHeroFactions(eDef).map((fid) => (
-                                  <FactionVectorIcon key={fid} factionId={fid} size={8} />
-                                ))}
-                                {getHeroRoles(eDef).map((rid) => (
-                                  <RoleVectorIcon key={rid} roleId={rid} size={8} />
-                                ))}
+                          {prepBotUnit && eDef && (() => {
+                            const primaryRole = getHeroRoles(eDef)[0];
+                            const subRoleLabel = primaryRole
+                              ? ROLE_SHORT_LABELS_2D[primaryRole] ?? primaryRole.slice(0, 3).toUpperCase()
+                              : '';
+                            const starTone =
+                              prepBotUnit.star === 3
+                                ? 'text-amber-300'
+                                : prepBotUnit.star === 2
+                                  ? 'text-sky-200'
+                                  : 'text-[#f6efe2]';
+                            return (
+                              <div className="relative w-full h-full flex flex-col items-center justify-end pb-[2px] opacity-95">
+                                <div className="pointer-events-none absolute -top-2.5 sm:-top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-[2px] rounded-sm bg-[#0f1722]/90 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm">
+                                    <span className={`text-[5.5px] lg:text-[7px] font-black leading-none ${starTone}`}>
+                                      ★{prepBotUnit.star}
+                                    </span>
+                                    {subRoleLabel && (
+                                      <span className="text-[5px] lg:text-[6px] font-bold text-[#cbd5e1] uppercase leading-none">
+                                        {subRoleLabel}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-[2px] rounded border border-rose-400/70 bg-[#291416]/90 px-1 py-[1px] leading-none shadow-sm">
+                                    {primaryRole && <RoleVectorIcon roleId={primaryRole} size={7} />}
+                                    <span className="text-[5.5px] lg:text-[7px] font-extrabold text-[#f8f1e4] max-w-[38px] lg:max-w-[46px] truncate leading-none">
+                                      {eDef.name}
+                                    </span>
+                                  </div>
+                                </div>
+                                <MiniChessHeroVector
+                                  heroId={prepBotUnit.heroId}
+                                  team="bot"
+                                  star={prepBotUnit.star}
+                                  size={34}
+                                  className="w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10"
+                                />
                               </div>
-                              <span className="text-[6.5px] lg:text-[8.5px] font-bold text-rose-950 leading-none truncate max-w-full">
-                                {eDef.name}
-                              </span>
-                            </div>
-                          )}
+                            );
+                          })()}
 
                           {/* Floating Damage / Heal / Dodge Popups */}
                           {cellPopups.map((pop) => (
@@ -3669,9 +3771,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             }`}
             style={{ left: posX, top: posY }}
           >
-            <MiniChessHeroVector heroId={unit.heroId} team="player" size={38} />
+            <MiniChessHeroVector heroId={unit.heroId} team="player" star={unit.star} size={42} />
             <span className="text-[9.5px] font-black">
-              {HERO_BY_ID[unit.heroId].name} {renderStarsText(unit.star)}
+              {HERO_BY_ID[unit.heroId].name} ★{unit.star}
             </span>
             {hoveringSell ? (
               <span className="text-[8.5px] font-extrabold text-rose-700">
@@ -3944,43 +4046,43 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       {/* Hero Synergy Matrix Modal */}
       {showHeroMatrix && (
         <div
-          className="fixed inset-0 z-[85] flex items-center justify-center p-2 bg-black/65"
+          className="fixed inset-0 z-[85] flex items-center justify-center p-3 bg-black/50"
           role="dialog"
           aria-modal="true"
           onClick={() => setShowHeroMatrix(false)}
         >
           <div
-            className="painted-card w-[97vw] max-w-[1080px] max-h-[95dvh] rounded-2xl flex flex-col overflow-hidden"
+            className="painted-card w-fit max-w-[min(92vw,680px)] max-h-[78dvh] [@media(max-height:500px)]:max-h-[86dvh] rounded-xl flex flex-col overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-2.5 sm:px-3 py-1.5 sm:py-2 border-b border-[#cbb797] shrink-0">
-              <h3 className="font-display text-xs sm:text-sm font-black text-[#211b16] inline-flex items-center gap-1.5 truncate">
-                <Grid3x3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#0f766e] shrink-0" />
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-[#cbb797] shrink-0">
+              <h3 className="font-display text-[11px] sm:text-xs font-black text-[#211b16] inline-flex items-center gap-1.5 truncate">
+                <Grid3x3 className="w-3.5 h-3.5 text-[#0f766e] shrink-0" />
                 <span className="truncate">{mc.heroTableTitle}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setShowHeroMatrix(false)}
-                className="w-7 h-7 rounded-lg painted-btn-secondary flex items-center justify-center cursor-pointer shrink-0"
+                className="w-6 h-6 rounded-md painted-btn-secondary flex items-center justify-center cursor-pointer shrink-0"
                 aria-label={mc.heroTableClose}
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-hidden p-1.5 sm:p-2">
-              <table className="w-full h-full table-fixed border-collapse text-[8px] sm:text-[10px]">
+            <div className="min-h-0 overflow-auto overscroll-contain p-1.5">
+              <table className="w-full table-auto border-collapse text-[8px] sm:text-[9.5px] leading-tight">
                 <thead>
                   <tr>
-                    <th className="border border-[#cbb797] bg-[#efe4cf] p-0.5 sm:p-1.5 text-left font-bold text-[#4e4236] truncate w-[16%] sm:w-[14%]">
+                    <th className="border border-[#cbb797] bg-[#efe4cf] px-1.5 py-1 text-left font-bold text-[#4e4236] whitespace-nowrap">
                       <span className="hidden sm:inline">{mc.heroTableCorner}</span>
                       <span className="sm:hidden">F\R</span>
                     </th>
                     {(Object.keys(ROLES) as RoleId[]).map((rid) => (
-                      <th key={rid} className="border border-[#cbb797] bg-[#efe4cf] p-0.5 sm:p-1.5 text-center">
-                        <div className="inline-flex items-center justify-center gap-0.5 sm:gap-1 font-extrabold max-w-full" style={{ color: ROLES[rid].colorHex }}>
-                          <RoleVectorIcon roleId={rid} size={11} />
-                          <span className="hidden sm:inline truncate">{ROLES[rid].name}</span>
+                      <th key={rid} className="border border-[#cbb797] bg-[#efe4cf] px-1 py-1 text-center align-middle">
+                        <div className="inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 font-extrabold" style={{ color: ROLES[rid].colorHex }}>
+                          <RoleVectorIcon roleId={rid} size={10} />
+                          <span className="hidden sm:inline whitespace-nowrap">{ROLES[rid].name}</span>
                         </div>
                       </th>
                     ))}
@@ -3989,20 +4091,20 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                 <tbody>
                   {(Object.keys(FACTIONS) as FactionId[]).map((fid) => (
                     <tr key={fid}>
-                      <td className="border border-[#cbb797] bg-[#f8f1e4] p-0.5 sm:p-1.5 font-extrabold text-[#211b16]">
-                        <div className="inline-flex items-center gap-0.5 sm:gap-1 max-w-full">
-                          <FactionVectorIcon factionId={fid} size={11} />
-                          <span className="truncate text-[7.5px] sm:text-[10px]">{FACTIONS[fid].name}</span>
+                      <td className="border border-[#cbb797] bg-[#f8f1e4] px-1.5 py-1 font-extrabold text-[#211b16] whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <FactionVectorIcon factionId={fid} size={10} />
+                          <span className="text-[7.5px] sm:text-[9px]">{FACTIONS[fid].name}</span>
                         </div>
                       </td>
                       {(Object.keys(ROLES) as RoleId[]).map((rid) => {
                         const matches = HERO_ROSTER.filter((h) => heroHasFaction(h, fid) && heroHasRole(h, rid));
                         return (
-                          <td key={`${fid}-${rid}`} className="border border-[#cbb797] bg-[#fffdf8] p-0.5 sm:p-1 align-middle text-center">
+                          <td key={`${fid}-${rid}`} className="border border-[#cbb797] bg-[#fffdf8] px-1 py-1 align-middle text-center">
                             {matches.length === 0 ? (
                               <span className="text-stone-300">·</span>
                             ) : (
-                              <div className="flex flex-wrap gap-0.5 sm:gap-1 justify-center">
+                              <div className="flex flex-wrap gap-0.5 justify-center">
                                 {matches.map((h) => {
                                   const owned = (copyCountByHero[h.id] ?? 0) > 0;
                                   return (
@@ -4010,17 +4112,18 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                       key={h.id}
                                       type="button"
                                       onClick={() => setHeroTableSelectedId(h.id)}
-                                      className={`rounded-md sm:rounded-lg border p-0.5 sm:px-1.5 sm:py-0.5 inline-flex items-center gap-0.5 sm:gap-1 cursor-pointer max-w-full ${
+                                      className={`rounded border p-0.5 sm:px-1 sm:py-0.5 inline-flex items-center gap-0.5 cursor-pointer ${
                                         heroTableSelectedId === h.id
-                                          ? 'bg-violet-100 border-violet-500'
+                                          ? 'bg-violet-100 border-violet-500 ring-1 ring-violet-300'
                                           : owned
                                             ? 'bg-emerald-100 border-emerald-600'
                                             : 'bg-[#f8f1e4] border-[#cbb797]'
                                       }`}
                                       aria-label={h.name}
+                                      title={`${h.name} (${h.cost}G)`}
                                     >
-                                      <MiniChessHeroVector heroId={h.id} team={owned ? 'player' : 'neutral'} size={15} />
-                                      <span className="hidden lg:inline font-bold text-[#211b16] truncate">{h.name}</span>
+                                      <MiniChessHeroVector heroId={h.id} team={owned ? 'player' : 'neutral'} size={14} />
+                                      <span className="hidden md:inline font-bold text-[#211b16] text-[8.5px] whitespace-nowrap">{h.name}</span>
                                     </button>
                                   );
                                 })}
@@ -4038,8 +4141,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             {(() => {
               const h = HERO_BY_ID[heroTableSelectedId] ?? HERO_ROSTER[0];
               return (
-                <div className="border-t border-[#cbb797] bg-[#efe4cf] px-2.5 sm:px-3 py-1.5 sm:py-2 flex items-center gap-2 text-[10.5px] sm:text-xs shrink-0">
-                  <MiniChessHeroVector heroId={h.id} team="neutral" size={22} />
+                <div className="border-t border-[#cbb797] bg-[#efe4cf] px-2.5 py-1.5 flex items-center gap-1.5 text-[9.5px] sm:text-[10.5px] leading-snug shrink-0">
+                  <MiniChessHeroVector heroId={h.id} team="neutral" size={18} />
                   <div className="min-w-0 line-clamp-2">
                     <span className="font-black text-[#211b16]">{h.name} ({h.cost}G)</span>
                     <span className="mx-1 opacity-45">·</span>

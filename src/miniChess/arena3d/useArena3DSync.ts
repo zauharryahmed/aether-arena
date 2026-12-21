@@ -354,12 +354,20 @@ export class Arena3DUnitAnimator {
     entry.originalMats.forEach((mat, mesh) => {
       mesh.material = mat;
     });
+    const sprite = entry.group.getObjectByName('hero_sprite') as THREE.Sprite | undefined;
+    if (sprite && sprite.material instanceof THREE.SpriteMaterial) {
+      sprite.material.color.set('#ffffff');
+    }
   }
 
   private tintBody(entry: UnitAnimEntry, mat: THREE.Material) {
     entry.originalMats.forEach((_, mesh) => {
       mesh.material = mat;
     });
+    const sprite = entry.group.getObjectByName('hero_sprite') as THREE.Sprite | undefined;
+    if (sprite && sprite.material instanceof THREE.SpriteMaterial) {
+      sprite.material.color.set(mat === this.castMat ? '#fef08a' : '#ffc4c4');
+    }
   }
 
   sync(

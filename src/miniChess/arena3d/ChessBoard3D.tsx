@@ -19,7 +19,7 @@ import type { UnitModelOverrideMap } from './UnitMesh3D';
 import { Arena3DUnitAnimator, type Arena3DSyncUnit } from './useArena3DSync';
 import { CombatVfxPool } from './CombatVfxPool';
 import { Arena3DErrorBoundary, detectWebGLSupport } from './WebGLGuard';
-import { FactionVectorIcon, RoleVectorIcon } from '../assets';
+import { RoleVectorIcon } from '../assets';
 import type {
   ArenaRoundTheme,
   ArenaThemeId,
@@ -71,8 +71,17 @@ const _hitPoint = new THREE.Vector3();
 const _projVec = new THREE.Vector3();
 
 function renderStarsBadge(star: 1 | 2 | 3): string {
-  return star === 3 ? '★★★' : star === 2 ? '★★' : '★';
+  return `★${star}`;
 }
+
+const ROLE_SHORT_LABELS: Record<string, string> = {
+  defender: 'DEF',
+  bruiser: 'BRU',
+  swordsman: 'SWD',
+  marksman: 'MKS',
+  mage: 'MAG',
+  assassin: 'ASN',
+};
 
 interface BoardVisualRefs {
   boardGroup: THREE.Group;
@@ -923,10 +932,10 @@ const ChessBoard3DInner: React.FC<
         const el = unitHudRefs.current.get(entry.spec.uid);
         if (!el) return;
         const headHeight = entry.spec.specialKind === 'creep_boss'
-          ? 1.32
+          ? 1.52
           : entry.spec.specialKind === 'archer_tower'
-            ? 1.26
-            : 1.04 * (entry.spec.star === 3 ? 1.14 : entry.spec.star === 2 ? 1.05 : entry.spec.isSummonedMinion ? 0.82 : 1);
+            ? 1.4
+            : 1.24 * (entry.spec.star === 3 ? 1.14 : entry.spec.star === 2 ? 1.06 : entry.spec.isSummonedMinion ? 0.84 : 1);
         _projVec.set(entry.curX, headHeight, entry.curZ);
         _projVec.project(camera);
         if (_projVec.z < -1 || _projVec.z > 1) {
@@ -1001,7 +1010,7 @@ const ChessBoard3DInner: React.FC<
 
     const tick = () => {
       if (disposed) return;
-      const dt = clock.getDelta();
+      const dt = Math.min(0.05, Math.max(0, clock.getDelta()));
       const elapsed = clock.elapsedTime;
       animator.step(dt, elapsed);
       vfxPool.step(dt);
@@ -1176,6 +1185,8 @@ const ChessBoard3DInner: React.FC<
               ? 'TWR'
               : renderStarsBadge(u.star);
 
+          const subRoleLabel = u.roles[0] ? ROLE_SHORT_LABELS[u.roles[0]] ?? u.roles[0].slice(0, 3).toUpperCase() : '';
+
           return (
             <div
               key={u.uid}
@@ -1183,41 +1194,61 @@ const ChessBoard3DInner: React.FC<
                 if (el) unitHudRefs.current.set(u.uid, el);
                 else unitHudRefs.current.delete(u.uid);
               }}
-              className="absolute top-0 left-0 flex flex-col items-center will-change-transform"
+              className="absolute top-0 left-0 flex flex-col items-center will-change-transform pb-0.5"
               style={{ opacity: 0 }}
             >
+              {/* Star + Sub-role line cleanly above hero head */}
+              <div className="mb-[1px] inline-flex items-center gap-[3px] rounded-sm bg-[#0f1722]/85 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm whitespace-nowrap">
+                <span className={`text-[6.5px] lg:text-[7.5px] font-black leading-none shrink-0 ${starColor}`}>
+                  {starTag}
+                </span>
+                {subRoleLabel && (
+                  <span className="text-[6px] lg:text-[6.5px] font-bold text-[#cbd5e1] tracking-wide uppercase">
+                    {subRoleLabel}
+                  </span>
+                )}
+              </div>
+
               <div
-                className={`flex flex-col items-center rounded border px-1 py-[1px] shadow-[0_1px_4px_rgba(0,0,0,0.65)] ${badgeTone}`}
+                className={`flex flex-col items-center rounded border px-1 py-[1.5px] shadow-[0_2px_5px_rgba(0,0,0,0.6)] ${badgeTone}`}
               >
                 <div className="flex items-center gap-[2px] leading-none whitespace-nowrap">
-                  <span className="text-[6.5px] lg:text-[7.5px] font-extrabold text-[#f8f1e4] tracking-tight max-w-[38px] truncate">
+                  {u.roles[0] && (
+                    <RoleVectorIcon roleId={u.roles[0]} size={7} />
+                  )}
+                  <span className="text-[6.5px] lg:text-[7.5px] font-extrabold text-[#f8f1e4] tracking-tight max-w-[44px] truncate">
                     {u.shortName}
-                  </span>
-                  <span className={`text-[6.5px] lg:text-[7.5px] font-black leading-none shrink-0 ${starColor}`}>
-                    {starTag}
                   </span>
                 </div>
 
                 {u.showBars && (
-                  <div className="w-7 sm:w-8 lg:w-9 mt-[1.5px] flex flex-col gap-[1px]">
+                  <div className="w-9 sm:w-10 lg:w-12 mt-[2px] flex flex-col gap-[1px]">
                     {u.shieldRatio > 0 && (
-                      <div className="h-[1.5px] w-full bg-black/55 rounded-full overflow-hidden">
+                      <div className="h-[2px] w-full bg-[#0b1016]/80 rounded-full overflow-hidden">
                         <div
                           className="h-full bg-sky-300"
                           style={{ width: `${Math.round(u.shieldRatio * 100)}%` }}
                         />
                       </div>
                     )}
-                    <div className="h-[2.5px] w-full bg-black/65 rounded-full overflow-hidden">
+                    {/* Segmented HP Bar */}
+                    <div className="relative h-[4px] w-full bg-[#0b1016]/85 border border-[#1b222c] rounded-[2px] overflow-hidden">
                       <div
                         className={`h-full transition-[width] duration-100 ${
                           isPlayerUnit ? 'bg-emerald-400' : 'bg-rose-400'
                         }`}
                         style={{ width: `${Math.round(u.hpRatio * 100)}%` }}
                       />
+                      <div
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                          backgroundImage:
+                            'repeating-linear-gradient(to right, transparent 0, transparent calc(20% - 1px), rgba(15,23,34,0.8) calc(20% - 1px), rgba(15,23,34,0.8) 20%)',
+                        }}
+                      />
                     </div>
                     {u.manaRatio > 0 && (
-                      <div className="h-[1.5px] w-full bg-black/55 rounded-full overflow-hidden">
+                      <div className="h-[2px] w-full bg-[#0b1016]/80 rounded-full overflow-hidden">
                         <div
                           className="h-full bg-violet-400"
                           style={{ width: `${Math.round(u.manaRatio * 100)}%` }}
@@ -1227,17 +1258,6 @@ const ChessBoard3DInner: React.FC<
                   </div>
                 )}
               </div>
-
-              {(u.factions[0] || u.roles[0]) && (
-                <div className="mt-[1px] inline-flex items-center gap-[2px] rounded bg-[#14100c]/75 border border-[#c8a97e]/35 px-1 py-[0.5px] leading-none">
-                  {u.factions[0] && (
-                    <FactionVectorIcon factionId={u.factions[0]} size={7} />
-                  )}
-                  {u.roles[0] && (
-                    <RoleVectorIcon roleId={u.roles[0]} size={7} />
-                  )}
-                </div>
-              )}
             </div>
           );
         })}
