@@ -1152,10 +1152,11 @@ const ChessBoard3DInner: React.FC<
     );
   }, [roundKey]);
 
-  // Ingest new combat visual effects into the pooled 3D VFX system
+  // Ingest new combat visual effects into the pooled 3D VFX system & unit motion animator
   useEffect(() => {
     if (phase === 'BATTLE' || phase === 'ROUND_RESULT') {
       vfxPoolRef.current?.ingestEffects(combatEffects);
+      animatorRef.current?.ingestEffects(combatEffects);
     } else if (combatEffects.length === 0) {
       vfxPoolRef.current?.reset();
     }

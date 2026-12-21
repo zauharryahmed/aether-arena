@@ -310,19 +310,38 @@ interface UnitAnimEntry {
   currentFxState: 'none' | 'flash' | 'cast';
   hasOverride: boolean;
   originalMats: Map<THREE.Mesh, THREE.Material>;
+  lungeTimer: number;
+  lungeDuration: number;
+  lungeDirX: number;
+  lungeDirZ: number;
+  lungeAmp: number;
+  lungeKind: 'basic' | 'skill';
+  recoilTimer: number;
+  recoilDirX: number;
+  recoilDirZ: number;
+  squashTimer: number;
+  squashDuration: number;
+  squashIntensity: number;
+  spawnDropTimer: number;
 }
 
 const FLASH_DURATION = 0.16;
 const CAST_DURATION = 0.34;
 const KO_DURATION = 0.42;
+const LUNGE_BASIC_DURATION = 0.22;
+const LUNGE_SKILL_DURATION = 0.34;
+const RECOIL_DURATION = 0.22;
+const SPAWN_SQUASH_DURATION = 0.32;
+const LAND_SQUASH_DURATION = 0.20;
 
 /**
  * Zero-GC imperative animation controller for 3D board units.
- * Handles smooth move/dash lerp, idle bob, hit flash tint, cast pulse,
- * and KO sink/shrink without allocating geometries or materials per frame.
+ * Handles smooth move/dash lerp, attack/skill lunge, hit recoil, landing
+ * squash-and-stretch, idle bob, hit flash tint, cast pulse, and KO sink/shrink.
  */
 export class Arena3DUnitAnimator {
   private entries = new Map<string, UnitAnimEntry>();
+  private seenEffectIds = new Set<string>();
   private parent: THREE.Group;
   private flashMat: THREE.MeshBasicMaterial | null = null;
   private castMat: THREE.MeshBasicMaterial | null = null;
@@ -383,6 +402,80 @@ export class Arena3DUnitAnimator {
       }
     });
     return map;
+  }
+
+  private findClosestActiveAtCell(row: number, col: number): UnitAnimEntry | undefined {
+    let best: UnitAnimEntry | undefined;
+    let bestDist = 0.85;
+    this.entries.forEach((entry) => {
+      if (entry.isKo) return;
+      const d = Math.hypot(entry.spec.row - row, entry.spec.col - col);
+      if (d < bestDist) {
+        bestDist = d;
+        best = entry;
+      }
+    });
+    return best;
+  }
+
+  /**
+   * Drives directional attacker lunge & target hit recoil from CombatVisualEffect vectors.
+   */
+  ingestEffects(effects: ReadonlyArray<{ id: string; kind: 'basic' | 'skill' | 'aoe_splash'; fromRow: number; fromCol: number; toRow: number; toCol: number }>): void {
+    if (!effects.length) return;
+    for (let i = effects.length - 1; i >= 0; i--) {
+      const fx = effects[i];
+      if (this.seenEffectIds.has(fx.id)) continue;
+      this.seenEffectIds.add(fx.id);
+
+      const fromW = gridToWorld(fx.fromRow, fx.fromCol);
+      const toW = gridToWorld(fx.toRow, fx.toCol);
+      let dx = toW.x - fromW.x;
+      let dz = toW.z - fromW.z;
+      const len = Math.hypot(dx, dz);
+
+      const attacker = this.findClosestActiveAtCell(fx.fromRow, fx.fromCol);
+      const target = this.findClosestActiveAtCell(fx.toRow, fx.toCol);
+
+      if (len > 0.05) {
+        dx /= len;
+        dz /= len;
+      } else {
+        dx = 0;
+        dz = attacker?.spec.team === 'bot' ? 1 : -1;
+      }
+
+      if (attacker && fx.kind !== 'aoe_splash') {
+        const isSkill = fx.kind === 'skill';
+        const isStronger =
+          attacker.lungeTimer <= 0 || (isSkill && attacker.lungeKind !== 'skill');
+        if (isStronger) {
+          attacker.lungeKind = isSkill ? 'skill' : 'basic';
+          attacker.lungeDuration = isSkill ? LUNGE_SKILL_DURATION : LUNGE_BASIC_DURATION;
+          attacker.lungeTimer = attacker.lungeDuration;
+          attacker.lungeDirX = dx;
+          attacker.lungeDirZ = dz;
+          attacker.lungeAmp = isSkill ? 0.44 : 0.28;
+        }
+        if (isSkill) {
+          attacker.castPulseTimer = Math.max(attacker.castPulseTimer, CAST_DURATION);
+        }
+      }
+
+      if (target && target !== attacker) {
+        target.recoilDirX = dx;
+        target.recoilDirZ = dz;
+        target.recoilTimer = RECOIL_DURATION;
+        target.hitFlashTimer = Math.max(target.hitFlashTimer, FLASH_DURATION);
+      }
+    }
+
+    if (this.seenEffectIds.size > 160) {
+      this.seenEffectIds.clear();
+      for (let i = 0; i < effects.length; i++) {
+        this.seenEffectIds.add(effects[i].id);
+      }
+    }
   }
 
   private restoreMaterials(entry: UnitAnimEntry) {
@@ -450,6 +543,11 @@ export class Arena3DUnitAnimator {
 
         if (spec.isHitFlash) {
           existing.hitFlashTimer = FLASH_DURATION;
+          if (existing.recoilTimer <= 0.04) {
+            existing.recoilDirX = 0;
+            existing.recoilDirZ = spec.team === 'bot' ? -1 : 1;
+            existing.recoilTimer = RECOIL_DURATION * 0.85;
+          }
         }
 
         // Detect skill cast: mana dropped significantly from high threshold
@@ -519,6 +617,19 @@ export class Arena3DUnitAnimator {
           currentFxState: 'none',
           hasOverride,
           originalMats: body ? this.captureOriginalMaterials(body) : new Map(),
+          lungeTimer: 0,
+          lungeDuration: LUNGE_BASIC_DURATION,
+          lungeDirX: 0,
+          lungeDirZ: spec.team === 'bot' ? 1 : -1,
+          lungeAmp: 0,
+          lungeKind: 'basic',
+          recoilTimer: spec.isHitFlash ? RECOIL_DURATION * 0.85 : 0,
+          recoilDirX: 0,
+          recoilDirZ: spec.team === 'bot' ? -1 : 1,
+          squashTimer: preservePos ? 0 : SPAWN_SQUASH_DURATION,
+          squashDuration: SPAWN_SQUASH_DURATION,
+          squashIntensity: spec.isBoss ? 0.25 : 0.2,
+          spawnDropTimer: preservePos ? 0 : isBattlePhase ? 0.2 : 0.14,
         };
         this.entries.set(spec.uid, entry);
         this.parent.add(group);
@@ -578,26 +689,67 @@ export class Arena3DUnitAnimator {
       entry.group.scale.setScalar(1);
 
       if (body) {
+        const sprite = body.getObjectByName('hero_sprite') as THREE.Sprite | undefined;
         // Gentle idle bob
         let yOffset = Math.sin(elapsedSec * 2.5 + entry.bobSeed) * 0.024;
         let scaleMult = 1;
+        let offsetX = 0;
+        let offsetZ = 0;
+        let tiltZ = 0;
 
         entry.dashTilt *= tiltDamp;
         body.rotation.x = entry.dashTilt;
+
+        // Spawn drop-in offset
+        if (entry.spawnDropTimer > 0) {
+          entry.spawnDropTimer = Math.max(0, entry.spawnDropTimer - dt);
+          const sp = entry.spawnDropTimer / 0.2;
+          yOffset += sp * sp * 0.22;
+        }
+
+        // Attack / Skill lunge toward target vector then back, triggering landing squash
+        if (entry.lungeTimer > 0) {
+          const prevT = entry.lungeTimer;
+          entry.lungeTimer = Math.max(0, entry.lungeTimer - dt);
+          const p = 1 - entry.lungeTimer / Math.max(0.001, entry.lungeDuration);
+          // Fast thrust out (first 34%), smooth springy recovery
+          const lungeCurve =
+            p < 0.34
+              ? Math.sin((p / 0.34) * (Math.PI / 2))
+              : Math.cos(((p - 0.34) / 0.66) * (Math.PI / 2));
+          offsetX += entry.lungeDirX * entry.lungeAmp * lungeCurve;
+          offsetZ += entry.lungeDirZ * entry.lungeAmp * lungeCurve;
+          yOffset += (entry.lungeKind === 'skill' ? 0.14 : 0.07) * lungeCurve;
+          tiltZ -= Math.sign(entry.lungeDirX || (entry.spec.team === 'bot' ? -1 : 1)) * (entry.lungeKind === 'skill' ? 0.14 : 0.09) * lungeCurve;
+          if (entry.lungeTimer === 0 && prevT > 0) {
+            entry.squashDuration = LAND_SQUASH_DURATION;
+            entry.squashTimer = LAND_SQUASH_DURATION;
+            entry.squashIntensity = entry.lungeKind === 'skill' ? 0.18 : 0.11;
+          }
+        }
+
+        // Hit recoil push away from attacker + subtle shake & tilt
+        if (entry.recoilTimer > 0) {
+          entry.recoilTimer = Math.max(0, entry.recoilTimer - dt);
+          const rp = entry.recoilTimer / RECOIL_DURATION;
+          const shake = Math.sin(elapsedSec * 58 + entry.bobSeed) * 0.045 * rp;
+          offsetX += entry.recoilDirX * 0.19 * rp + shake;
+          offsetZ += entry.recoilDirZ * 0.19 * rp;
+          tiltZ += Math.sign(entry.recoilDirX || (entry.spec.team === 'bot' ? 1 : -1)) * 0.15 * rp;
+        }
 
         // Cast pulse bounce
         if (entry.castPulseTimer > 0) {
           entry.castPulseTimer = Math.max(0, entry.castPulseTimer - dt);
           const p = Math.sin((entry.castPulseTimer / CAST_DURATION) * Math.PI);
-          yOffset += p * 0.14;
-          scaleMult += p * 0.16;
+          yOffset += p * 0.12;
+          scaleMult += p * 0.12;
         }
 
-        // Hit flash recoil & material swap (only reassign on state change)
+        // Hit flash material swap (only reassign on state change)
         let nextFxState: 'none' | 'flash' | 'cast' = 'none';
         if (entry.hitFlashTimer > 0) {
           entry.hitFlashTimer = Math.max(0, entry.hitFlashTimer - dt);
-          scaleMult += 0.07;
           if (this.flashMat) nextFxState = 'flash';
         } else if (entry.castPulseTimer > CAST_DURATION * 0.55 && this.castMat) {
           nextFxState = 'cast';
@@ -614,8 +766,29 @@ export class Arena3DUnitAnimator {
           }
         }
 
+        // Landing / spawn squash & stretch preserving baseBodyScale
+        let sqXZ = 1;
+        let sqY = 1;
+        if (entry.squashTimer > 0) {
+          entry.squashTimer = Math.max(0, entry.squashTimer - dt);
+          const sp = 1 - entry.squashTimer / Math.max(0.001, entry.squashDuration);
+          // Damped bounce: wide-flat on impact (sp=0.2), slight tall rebound (sp=0.65), settle (sp=1)
+          const wave = Math.sin(sp * Math.PI * 1.65) * (1 - sp);
+          const k = entry.squashIntensity * wave;
+          sqXZ = 1 + k * 0.85;
+          sqY = Math.max(0.72, 1 - k * 0.78);
+        }
+
+        entry.group.position.set(entry.curX + offsetX, 0, entry.curZ + offsetZ);
         body.position.y = yOffset;
-        body.scale.setScalar(entry.baseBodyScale * scaleMult);
+        body.scale.set(
+          entry.baseBodyScale * scaleMult * sqXZ,
+          entry.baseBodyScale * scaleMult * sqY,
+          entry.baseBodyScale * scaleMult * sqXZ
+        );
+        if (sprite && sprite.material instanceof THREE.SpriteMaterial) {
+          sprite.material.rotation = tiltZ;
+        }
       }
     });
 
@@ -648,7 +821,12 @@ export class Arena3DUnitAnimator {
   }
 
   reset(): void {
+    this.seenEffectIds.clear();
     this.entries.forEach((entry) => {
+      const sprite = entry.group.getObjectByName('hero_sprite') as THREE.Sprite | undefined;
+      if (sprite && sprite.material instanceof THREE.SpriteMaterial) {
+        sprite.material.rotation = 0;
+      }
       this.restoreMaterials(entry);
       this.disposeEntrySpriteMaterial(entry);
       this.parent.remove(entry.group);

@@ -482,6 +482,11 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const [battleUnits, setBattleUnits] = useState<BattleUnit[]>([]);
   const [popups, setPopups] = useState<FloatingCombatPopup[]>([]);
   const [combatEffects, setCombatEffects] = useState<CombatVisualEffect[]>([]);
+  const [unit2DMotion, setUnit2DMotion] = useState<
+    Record<string, { kind: 'lunge' | 'lunge-skill' | 'recoil' | 'spawn'; key: string; dx: number; dy: number }>
+  >({});
+  const seen2DEffectIdsRef = useRef<Set<string>>(new Set());
+  const seen2DUnitUidsRef = useRef<Set<string>>(new Set());
   const [roundSummary, setRoundSummary] = useState<RoundBannerSummary | null>(null);
   const [activeOpponentBotId, setActiveOpponentBotId] = useState<string>(
     BOT_PARTICIPANT_TEMPLATES[0].id
@@ -511,8 +516,103 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       setIsShopCollapsed(true);
       setSynergyOpen(false);
       setInspectedSynergyId(null);
+      if (phase !== 'BATTLE' && phase !== 'ROUND_RESULT') {
+        seen2DEffectIdsRef.current.clear();
+        seen2DUnitUidsRef.current.clear();
+        setUnit2DMotion({});
+      }
     }
   }, [phase]);
+
+  // Reset transient 2D motion state whenever round or match changes
+  useEffect(() => {
+    seen2DEffectIdsRef.current.clear();
+    seen2DUnitUidsRef.current.clear();
+    setUnit2DMotion({});
+  }, [round, matchResetKey]);
+
+  // Track newly spawned 2D units (including summons & creeps) for landing squash-and-stretch
+  useEffect(() => {
+    if (phase !== 'BATTLE' && phase !== 'ROUND_RESULT') return;
+    const spawned: Array<{ uid: string; key: string }> = [];
+    for (const u of battleUnits) {
+      if (u.currentHp <= 0) continue;
+      if (!seen2DUnitUidsRef.current.has(u.uid)) {
+        seen2DUnitUidsRef.current.add(u.uid);
+        spawned.push({ uid: u.uid, key: `spawn-${u.uid}` });
+      }
+    }
+    if (!spawned.length) return;
+    setUnit2DMotion((prev) => {
+      const next = { ...prev };
+      for (const s of spawned) {
+        if (!next[s.uid]) {
+          next[s.uid] = { kind: 'spawn', key: s.key, dx: 0, dy: 0 };
+        }
+      }
+      return next;
+    });
+  }, [battleUnits, phase]);
+
+  // Derive 2D directional attacker lunge & target hit recoil from CombatVisualEffect vectors
+  useEffect(() => {
+    if ((phase !== 'BATTLE' && phase !== 'ROUND_RESULT') || combatEffects.length === 0) return;
+    const updates: Record<string, { kind: 'lunge' | 'lunge-skill' | 'recoil'; key: string; dx: number; dy: number }> = {};
+    const liveUnits = battleUnitsRef.current;
+
+    for (const fx of combatEffects) {
+      if (seen2DEffectIdsRef.current.has(fx.id)) continue;
+      seen2DEffectIdsRef.current.add(fx.id);
+
+      let dx = fx.toCol - fx.fromCol;
+      let dy = fx.toRow - fx.fromRow;
+      const len = Math.hypot(dx, dy);
+      if (len > 0.05) {
+        dx /= len;
+        dy /= len;
+      } else {
+        dx = 0;
+        dy = -1;
+      }
+
+      const attacker = liveUnits.find(
+        (u) => u.currentHp > 0 && u.row === fx.fromRow && u.col === fx.fromCol
+      );
+      const target = liveUnits.find(
+        (u) => u.currentHp > 0 && u.row === fx.toRow && u.col === fx.toCol
+      );
+
+      if (attacker && fx.kind !== 'aoe_splash') {
+        const isSkill = fx.kind === 'skill';
+        const amp = isSkill ? 11 : 7;
+        updates[attacker.uid] = {
+          kind: isSkill ? 'lunge-skill' : 'lunge',
+          key: `${fx.id}-atk`,
+          dx: Math.round(dx * amp * 10) / 10,
+          dy: Math.round(dy * amp * 10) / 10,
+        };
+      }
+      if (target && target !== attacker) {
+        updates[target.uid] = {
+          kind: 'recoil',
+          key: `${fx.id}-hit`,
+          dx: Math.round(dx * 6 * 10) / 10,
+          dy: Math.round(dy * 6 * 10) / 10,
+        };
+      }
+    }
+
+    if (seen2DEffectIdsRef.current.size > 160) {
+      seen2DEffectIdsRef.current.clear();
+      for (const fx of combatEffects) {
+        seen2DEffectIdsRef.current.add(fx.id);
+      }
+    }
+
+    if (Object.keys(updates).length > 0) {
+      setUnit2DMotion((prev) => ({ ...prev, ...updates }));
+    }
+  }, [combatEffects, phase]);
   const ownedUnitsRef = useRef(ownedUnits);
   ownedUnitsRef.current = ownedUnits;
   const deployCapRef = useRef(deployCap);
@@ -2410,12 +2510,34 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                   : activeBattleUnit.star === 2
                                     ? 'text-sky-200'
                                     : 'text-[#f6efe2]';
+                            const motion = unit2DMotion[activeBattleUnit.uid];
+                            const motionClass =
+                              motion?.kind === 'lunge-skill'
+                                ? 'ssm-mc-unit-lunge-skill'
+                                : motion?.kind === 'lunge'
+                                  ? 'ssm-mc-unit-lunge'
+                                  : motion?.kind === 'recoil'
+                                    ? 'ssm-mc-unit-recoil'
+                                    : motion?.kind === 'spawn'
+                                      ? 'ssm-mc-unit-spawn'
+                                      : activeBattleUnit.isHitFlash
+                                        ? 'ssm-mc-hit-shake'
+                                        : '';
+                            const motionStyle: React.CSSProperties | undefined =
+                              motion?.kind === 'lunge' || motion?.kind === 'lunge-skill'
+                                ? ({
+                                    '--mc-lunge-x': `${motion.dx}px`,
+                                    '--mc-lunge-y': `${motion.dy}px`,
+                                  } as React.CSSProperties)
+                                : motion?.kind === 'recoil'
+                                  ? ({
+                                      '--mc-recoil-x': `${motion.dx}px`,
+                                      '--mc-recoil-y': `${motion.dy}px`,
+                                      '--mc-recoil-rot': `${motion.dx >= 0 ? 6 : -6}deg`,
+                                    } as React.CSSProperties)
+                                  : undefined;
                             return (
-                              <div
-                                className={`relative w-full h-full flex flex-col items-center justify-end pb-[2px] ${
-                                  activeBattleUnit.isHitFlash ? 'ssm-mc-hit-shake' : ''
-                                }`}
-                              >
+                              <div className="relative w-full h-full flex flex-col items-center justify-end pb-[2px]">
                                 {activeBattleUnit.isSummonedMinion ? (
                                   <div className="pointer-events-none absolute bottom-[84%] left-1/2 -translate-x-1/2 z-20 w-7 sm:w-8 flex flex-col gap-[1px]">
                                     {activeBattleUnit.shield > 0 && (
@@ -2499,31 +2621,37 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                   </div>
                                 )}
 
-                                {activeBattleUnit.specialKind ? (
-                                  <SpecialUnitVector
-                                    kind={activeBattleUnit.specialKind}
-                                    team={activeBattleUnit.team}
-                                    star={activeBattleUnit.star}
-                                    facing={activeBattleUnit.team === 'bot' ? 'left' : 'right'}
-                                    isHitFlash={activeBattleUnit.isHitFlash}
-                                    size={activeBattleUnit.isSummonedMinion ? 26 : 32}
-                                    className={
-                                      activeBattleUnit.isSummonedMinion
-                                        ? 'relative z-[16] w-5 h-5 sm:w-6 sm:h-6 lg:w-7 lg:h-7'
-                                        : 'relative z-[16] w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10'
-                                    }
-                                  />
-                                ) : (
-                                  <MiniChessHeroVector
-                                    heroId={activeBattleUnit.heroId}
-                                    team={activeBattleUnit.team}
-                                    star={activeBattleUnit.star}
-                                    facing={activeBattleUnit.team === 'bot' ? 'left' : 'right'}
-                                    isHitFlash={activeBattleUnit.isHitFlash}
-                                    size={32}
-                                    className="relative z-[16] w-6 h-6 sm:w-7 sm:h-7 lg:w-9 lg:h-9"
-                                  />
-                                )}
+                                <div
+                                  key={motion?.key ?? 'idle'}
+                                  className={`relative z-[16] flex items-end justify-center ${motionClass}`}
+                                  style={motionStyle}
+                                >
+                                  {activeBattleUnit.specialKind ? (
+                                    <SpecialUnitVector
+                                      kind={activeBattleUnit.specialKind}
+                                      team={activeBattleUnit.team}
+                                      star={activeBattleUnit.star}
+                                      facing={activeBattleUnit.team === 'bot' ? 'left' : 'right'}
+                                      isHitFlash={activeBattleUnit.isHitFlash}
+                                      size={activeBattleUnit.isSummonedMinion ? 26 : 32}
+                                      className={
+                                        activeBattleUnit.isSummonedMinion
+                                          ? 'w-5 h-5 sm:w-6 sm:h-6 lg:w-7 lg:h-7'
+                                          : 'w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10'
+                                      }
+                                    />
+                                  ) : (
+                                    <MiniChessHeroVector
+                                      heroId={activeBattleUnit.heroId}
+                                      team={activeBattleUnit.team}
+                                      star={activeBattleUnit.star}
+                                      facing={activeBattleUnit.team === 'bot' ? 'left' : 'right'}
+                                      isHitFlash={activeBattleUnit.isHitFlash}
+                                      size={32}
+                                      className="w-6 h-6 sm:w-7 sm:h-7 lg:w-9 lg:h-9"
+                                    />
+                                  )}
+                                </div>
                               </div>
                             );
                           })()}
@@ -2695,13 +2823,13 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                       );
                     })}
 
-                    {/* Cel-Shaded Combat VFX Overlay */}
+                    {/* Layer 1 (UNDER unit sprites z-16): Ground Skill Aura & AoE Splash Ripples */}
                     {(phase === 'BATTLE' || phase === 'ROUND_RESULT') && combatEffects.length > 0 && (
                       <svg
                         aria-hidden="true"
                         viewBox="0 0 600 600"
                         preserveAspectRatio="none"
-                        className="pointer-events-none absolute inset-0 w-full h-full z-[18] overflow-visible"
+                        className="pointer-events-none absolute inset-0 w-full h-full z-[12] overflow-visible"
                       >
                         {combatEffects.map((fx) => {
                           const sx = fx.fromCol * 100 + 50;
@@ -2709,49 +2837,29 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                           const tx = fx.toCol * 100 + 50;
                           const ty = fx.toRow * 100 + 50;
                           return (
-                            <g key={fx.id}>
-                              <line
-                                x1={sx}
-                                y1={sy}
-                                x2={tx}
-                                y2={ty}
-                                stroke="#1E1813"
-                                strokeWidth={fx.kind === 'basic' ? 5 : 6.5}
-                                strokeLinecap="round"
-                                strokeOpacity={0.35}
-                                className="ssm-mc-fx-line"
-                              />
-                              <line
-                                x1={sx}
-                                y1={sy}
-                                x2={tx}
-                                y2={ty}
-                                stroke={fx.accentHex}
-                                strokeWidth={fx.kind === 'basic' ? 3 : 4}
-                                strokeLinecap="round"
-                                strokeDasharray={fx.kind === 'skill' ? '10 6' : undefined}
-                                className="ssm-mc-fx-line"
-                              />
-                              {fx.kind === 'basic' && (
-                                <path
-                                  d={`M ${tx - 24} ${ty - 14} Q ${tx} ${ty - 28} ${tx + 24} ${ty + 14}`}
-                                  fill="none"
-                                  stroke={fx.accentHex}
-                                  strokeWidth="5"
-                                  strokeLinecap="round"
-                                  className="ssm-mc-fx-slash"
-                                />
-                              )}
+                            <g key={`ground-${fx.id}`}>
                               {fx.kind === 'skill' && (
-                                <circle
-                                  cx={tx}
-                                  cy={ty}
-                                  r={30}
-                                  fill="none"
-                                  stroke={fx.accentHex}
-                                  strokeWidth={3.5}
-                                  className="ssm-mc-fx-ring"
-                                />
+                                <>
+                                  <circle
+                                    cx={sx}
+                                    cy={sy}
+                                    r={40}
+                                    fill={fx.accentHex}
+                                    fillOpacity={0.18}
+                                    stroke={fx.accentHex}
+                                    strokeWidth={4}
+                                    className="ssm-mc-fx-aura"
+                                  />
+                                  <circle
+                                    cx={tx}
+                                    cy={ty}
+                                    r={34}
+                                    fill="none"
+                                    stroke={fx.accentHex}
+                                    strokeWidth={3.5}
+                                    className="ssm-mc-fx-ring"
+                                  />
+                                </>
                               )}
                               {fx.kind === 'aoe_splash' && (
                                 <circle
@@ -2764,6 +2872,90 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                   strokeWidth={4}
                                   className="ssm-mc-fx-aoe-ripple"
                                 />
+                              )}
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    )}
+
+                    {/* Layer 2 (OVER unit sprites z-16): Directional Slash Arcs & Traveling Projectiles */}
+                    {(phase === 'BATTLE' || phase === 'ROUND_RESULT') && combatEffects.length > 0 && (
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 600 600"
+                        preserveAspectRatio="none"
+                        className="pointer-events-none absolute inset-0 w-full h-full z-[19] overflow-visible"
+                      >
+                        {combatEffects.map((fx) => {
+                          if (fx.kind === 'aoe_splash') return null;
+                          const sx = fx.fromCol * 100 + 50;
+                          const sy = fx.fromRow * 100 + 50;
+                          const tx = fx.toCol * 100 + 50;
+                          const ty = fx.toRow * 100 + 50;
+                          const dx = tx - sx;
+                          const dy = ty - sy;
+                          const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+                          const isMelee = Math.hypot(fx.toRow - fx.fromRow, fx.toCol - fx.fromCol) <= 1.55;
+                          return (
+                            <g key={`air-${fx.id}`}>
+                              <line
+                                x1={sx}
+                                y1={sy}
+                                x2={tx}
+                                y2={ty}
+                                stroke="#1E1813"
+                                strokeWidth={fx.kind === 'basic' ? 4.5 : 6}
+                                strokeLinecap="round"
+                                strokeOpacity={0.32}
+                                className="ssm-mc-fx-line"
+                              />
+                              <line
+                                x1={sx}
+                                y1={sy}
+                                x2={tx}
+                                y2={ty}
+                                stroke={fx.accentHex}
+                                strokeWidth={fx.kind === 'basic' ? 2.8 : 4}
+                                strokeLinecap="round"
+                                strokeDasharray={fx.kind === 'skill' ? '10 6' : undefined}
+                                className="ssm-mc-fx-line"
+                              />
+                              {!isMelee && (
+                                <g
+                                  className="ssm-mc-fx-proj"
+                                  style={
+                                    {
+                                      '--mc-proj-dx': `${dx}px`,
+                                      '--mc-proj-dy': `${dy}px`,
+                                    } as React.CSSProperties
+                                  }
+                                >
+                                  <circle
+                                    cx={sx}
+                                    cy={sy}
+                                    r={fx.kind === 'skill' ? 11 : 7.5}
+                                    fill={fx.accentHex}
+                                    stroke="#ffffff"
+                                    strokeWidth={2}
+                                  />
+                                </g>
+                              )}
+                              {(isMelee || fx.kind === 'skill') && (
+                                <g transform={`translate(${tx} ${ty}) rotate(${angleDeg})`}>
+                                  <path
+                                    d={
+                                      fx.kind === 'skill'
+                                        ? 'M -22 -28 Q 16 0 -22 28'
+                                        : 'M -16 -22 Q 12 0 -16 22'
+                                    }
+                                    fill="none"
+                                    stroke={fx.accentHex}
+                                    strokeWidth={fx.kind === 'skill' ? 6.5 : 5}
+                                    strokeLinecap="round"
+                                    className="ssm-mc-fx-slash"
+                                  />
+                                </g>
                               )}
                             </g>
                           );
