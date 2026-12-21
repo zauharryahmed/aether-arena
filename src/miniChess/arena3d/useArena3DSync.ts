@@ -370,6 +370,13 @@ export class Arena3DUnitAnimator {
     }
   }
 
+  private disposeEntrySpriteMaterial(entry: UnitAnimEntry) {
+    const sprite = entry.group.getObjectByName('hero_sprite') as THREE.Sprite | undefined;
+    if (sprite && sprite.material instanceof THREE.SpriteMaterial) {
+      sprite.material.dispose();
+    }
+  }
+
   sync(
     units: Arena3DSyncUnit[],
     isBattlePhase: boolean,
@@ -440,6 +447,7 @@ export class Arena3DUnitAnimator {
         const prevCast = preservePos ? existing.castPulseTimer : 0;
         if (existing) {
           this.restoreMaterials(existing);
+          this.disposeEntrySpriteMaterial(existing);
           this.parent.remove(existing.group);
           this.entries.delete(spec.uid);
         }
@@ -490,6 +498,7 @@ export class Arena3DUnitAnimator {
           entry.hitFlashTimer = 0.08;
         } else if (!isBattlePhase) {
           this.restoreMaterials(entry);
+          this.disposeEntrySpriteMaterial(entry);
           this.parent.remove(entry.group);
           this.entries.delete(uid);
         }
@@ -579,6 +588,7 @@ export class Arena3DUnitAnimator {
       const entry = this.entries.get(uid);
       if (entry) {
         this.restoreMaterials(entry);
+        this.disposeEntrySpriteMaterial(entry);
         this.parent.remove(entry.group);
         this.entries.delete(uid);
       }
@@ -604,6 +614,7 @@ export class Arena3DUnitAnimator {
   reset(): void {
     this.entries.forEach((entry) => {
       this.restoreMaterials(entry);
+      this.disposeEntrySpriteMaterial(entry);
       this.parent.remove(entry.group);
     });
     this.entries.clear();

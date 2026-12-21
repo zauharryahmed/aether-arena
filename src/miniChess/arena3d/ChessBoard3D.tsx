@@ -931,11 +931,28 @@ const ChessBoard3DInner: React.FC<
       animator.forEachActive((entry) => {
         const el = unitHudRefs.current.get(entry.spec.uid);
         if (!el) return;
+        const isExtraTallHero =
+          !entry.spec.specialKind &&
+          (entry.spec.heroId === 'peacock' || entry.spec.heroId === 'beetle');
+        const isWingedHero =
+          !entry.spec.specialKind &&
+          (entry.spec.heroId === 'phoenix' ||
+            entry.spec.heroId === 'griffin' ||
+            entry.spec.heroId === 'drake' ||
+            entry.spec.heroId === 'falcon' ||
+            entry.spec.heroId === 'sylph' ||
+            entry.spec.heroId === 'swallow' ||
+            entry.spec.heroId === 'raven' ||
+            entry.spec.heroId === 'kitsune');
+        const starMult =
+          entry.spec.star === 3 ? 1.14 : entry.spec.star === 2 ? 1.06 : entry.spec.isSummonedMinion ? 0.84 : 1;
         const headHeight = entry.spec.specialKind === 'creep_boss'
-          ? 1.52
+          ? 1.56
           : entry.spec.specialKind === 'archer_tower'
-            ? 1.4
-            : 1.24 * (entry.spec.star === 3 ? 1.14 : entry.spec.star === 2 ? 1.06 : entry.spec.isSummonedMinion ? 0.84 : 1);
+            ? 1.44
+            : entry.spec.isSummonedMinion
+              ? 0.92
+              : (isExtraTallHero ? 1.38 : isWingedHero ? 1.32 : 1.24) * starMult;
         _projVec.set(entry.curX, headHeight, entry.curZ);
         _projVec.project(camera);
         if (_projVec.z < -1 || _projVec.z > 1) {
@@ -1186,6 +1203,39 @@ const ChessBoard3DInner: React.FC<
               : renderStarsBadge(u.star);
 
           const subRoleLabel = u.roles[0] ? ROLE_SHORT_LABELS[u.roles[0]] ?? u.roles[0].slice(0, 3).toUpperCase() : '';
+
+          if (u.isSummonedMinion) {
+            return (
+              <div
+                key={u.uid}
+                ref={(el) => {
+                  if (el) unitHudRefs.current.set(u.uid, el);
+                  else unitHudRefs.current.delete(u.uid);
+                }}
+                className="absolute top-0 left-0 flex flex-col items-center will-change-transform pb-0.5"
+                style={{ opacity: 0 }}
+              >
+                <div className="w-7 sm:w-8 flex flex-col gap-[1px]">
+                  {u.shieldRatio > 0 && (
+                    <div className="h-[1.5px] w-full bg-[#0b1016]/85 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-sky-300"
+                        style={{ width: `${Math.round(u.shieldRatio * 100)}%` }}
+                      />
+                    </div>
+                  )}
+                  <div className="h-[3px] w-full bg-[#0b1016]/90 border border-[#4c1d95]/85 rounded-[2px] overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.55)]">
+                    <div
+                      className={`h-full transition-[width] duration-100 ${
+                        isPlayerUnit ? 'bg-purple-400' : 'bg-rose-400'
+                      }`}
+                      style={{ width: `${Math.round(u.hpRatio * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          }
 
           return (
             <div

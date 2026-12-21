@@ -1,10 +1,13 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FACTIONS, ROLES } from './constants';
+import { getHeroCanvasSize } from './heroVectorCanvas';
 import {
-  drawHeroVector,
-  drawSpecialUnitVector,
-  getHeroCanvasSize,
-} from './heroVectorCanvas';
+  drawHeroSpriteOrFallback,
+  drawSpecialUnitSpriteOrFallback,
+  getHeroSpriteCacheGeneration,
+  resolveSpriteHeroId,
+  subscribeHeroSprite,
+} from './heroSpriteCache';
 import type {
   CommanderId,
   FactionId,
@@ -16,6 +19,17 @@ import type {
 } from './types';
 
 export { drawHeroVector, drawSpecialUnitVector } from './heroVectorCanvas';
+export {
+  clearHeroSpriteCache,
+  drawHeroSpriteOrFallback,
+  drawSpecialUnitSpriteOrFallback,
+  hasHeroSprite,
+  HERO_SPRITE_IDS,
+  preloadAllHeroSprites,
+  resolveSpriteHeroId,
+  SUMMON_SPRITE_HERO_MAP,
+  VECTOR_FALLBACK_HERO_IDS,
+} from './heroSpriteCache';
 
 export const CoinVectorIcon: React.FC<{ className?: string }> = ({
   className = 'w-4 h-4',
@@ -270,6 +284,7 @@ export const SpecialUnitVector: React.FC<{
   team?: UnitTeam | 'neutral';
   factionId?: FactionId;
   star?: StarLevel;
+  facing?: 'right' | 'left';
   isHitFlash?: boolean;
   size?: number;
   className?: string;
@@ -278,11 +293,23 @@ export const SpecialUnitVector: React.FC<{
   team = 'neutral',
   factionId,
   star = 1,
+  facing,
   isHitFlash = false,
   size = 44,
   className = '',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [spriteTick, setSpriteTick] = useState(0);
+  const parentHeroId = resolveSpriteHeroId(kind);
+
+  useEffect(() => {
+    if (!parentHeroId) return;
+    return subscribeHeroSprite((loadedHeroId) => {
+      if (loadedHeroId === parentHeroId) {
+        setSpriteTick((t) => t + 1);
+      }
+    });
+  }, [parentHeroId]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -298,14 +325,15 @@ export const SpecialUnitVector: React.FC<{
     ctx.clearRect(0, 0, pixelSize, pixelSize);
     const scale = pixelSize / 128;
     ctx.scale(scale, scale);
-    drawSpecialUnitVector(ctx, kind, {
+    drawSpecialUnitSpriteOrFallback(ctx, kind, {
       team,
       factionId,
       star,
+      facing,
       isHitFlash,
       shadow: true,
     });
-  }, [kind, team, factionId, star, isHitFlash, size]);
+  }, [kind, team, factionId, star, facing, isHitFlash, size, spriteTick, getHeroSpriteCacheGeneration()]);
 
   const hasExplicitSizeClass = /(?:^|\s)(?:[a-z0-9]+:)*[wh]-/.test(className);
   return (
@@ -324,6 +352,7 @@ export const MiniChessHeroVector: React.FC<{
   heroId: HeroId;
   team?: UnitTeam | 'neutral';
   star?: StarLevel;
+  facing?: 'right' | 'left';
   isHitFlash?: boolean;
   size?: number;
   className?: string;
@@ -331,11 +360,21 @@ export const MiniChessHeroVector: React.FC<{
   heroId,
   team = 'neutral',
   star = 1,
+  facing,
   isHitFlash = false,
   size = 44,
   className = '',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [spriteTick, setSpriteTick] = useState(0);
+
+  useEffect(() => {
+    return subscribeHeroSprite((loadedHeroId) => {
+      if (loadedHeroId === heroId) {
+        setSpriteTick((t) => t + 1);
+      }
+    });
+  }, [heroId]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -351,13 +390,14 @@ export const MiniChessHeroVector: React.FC<{
     ctx.clearRect(0, 0, pixelSize, pixelSize);
     const scale = pixelSize / 128;
     ctx.scale(scale, scale);
-    drawHeroVector(ctx, heroId, {
+    drawHeroSpriteOrFallback(ctx, heroId, {
       team,
       star,
+      facing,
       isHitFlash,
       shadow: true,
     });
-  }, [heroId, team, star, isHitFlash, size]);
+  }, [heroId, team, star, facing, isHitFlash, size, spriteTick, getHeroSpriteCacheGeneration()]);
 
   const hasExplicitSizeClass = /(?:^|\s)(?:[a-z0-9]+:)*[wh]-/.test(className);
   return (

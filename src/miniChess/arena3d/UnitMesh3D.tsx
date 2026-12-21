@@ -7,60 +7,118 @@ import {
 } from './BoardAdapter';
 import { arena3dCache, sharedUnitGeos } from './sharedResources';
 import {
-  drawHeroVector,
-  drawSpecialUnitVector,
-} from '../heroVectorCanvas';
+  drawHeroSpriteOrFallback,
+  drawSpecialUnitSpriteOrFallback,
+  registerHeroCacheResetListener,
+  resolveSpriteHeroId,
+  subscribeHeroSprite,
+} from '../heroSpriteCache';
 import type { HeroId, SpecialUnitId, StarLevel, UnitTeam } from '../types';
 
-const vectorTextureCache = new Map<string, THREE.CanvasTexture>();
+interface CachedUnitTextureEntry {
+  heroId: HeroId;
+  team: UnitTeam;
+  star: StarLevel;
+  specialKind?: SpecialUnitId;
+  canvas: HTMLCanvasElement;
+  tex: THREE.CanvasTexture;
+}
 
-function getVectorUnitTexture(
+const unitSpriteTextureCache = new Map<string, CachedUnitTextureEntry>();
+let spriteListenersRegistered = false;
+
+function paintUnitTextureCanvas(entry: CachedUnitTextureEntry): void {
+  const res = entry.canvas.width;
+  const ctx = entry.canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, res, res);
+  const scale = res / 128;
+  ctx.scale(scale, scale);
+  if (entry.specialKind) {
+    drawSpecialUnitSpriteOrFallback(ctx, entry.specialKind, {
+      team: entry.team,
+      star: entry.star,
+      facing: entry.team === 'bot' ? 'left' : 'right',
+      shadow: false,
+    });
+  } else {
+    drawHeroSpriteOrFallback(ctx, entry.heroId, {
+      team: entry.team,
+      star: entry.star,
+      facing: entry.team === 'bot' ? 'left' : 'right',
+      shadow: false,
+    });
+  }
+  entry.tex.needsUpdate = true;
+}
+
+export function clearUnitSpriteTextureCache3D(): void {
+  unitSpriteTextureCache.forEach((entry) => {
+    entry.tex.dispose();
+  });
+  unitSpriteTextureCache.clear();
+}
+
+function ensureSpriteCacheListeners(): void {
+  if (spriteListenersRegistered) return;
+  spriteListenersRegistered = true;
+
+  subscribeHeroSprite((loadedHeroId) => {
+    unitSpriteTextureCache.forEach((entry) => {
+      if (entry.specialKind) {
+        if (resolveSpriteHeroId(entry.specialKind) === loadedHeroId) {
+          paintUnitTextureCanvas(entry);
+        }
+      } else if (entry.heroId === loadedHeroId) {
+        paintUnitTextureCanvas(entry);
+      }
+    });
+  });
+
+  registerHeroCacheResetListener(() => {
+    clearUnitSpriteTextureCache3D();
+  });
+}
+
+function getUnitBillboardTexture(
   heroId: HeroId,
   team: UnitTeam,
   star: StarLevel,
   specialKind?: SpecialUnitId
 ): THREE.CanvasTexture {
+  ensureSpriteCacheListeners();
   const key = `${specialKind ?? heroId}:${team}:${star}`;
-  const cached = vectorTextureCache.get(key);
-  if (cached) return cached;
+  const cached = unitSpriteTextureCache.get(key);
+  if (cached) return cached.tex;
 
   const res = 256;
   const canvas = document.createElement('canvas');
   canvas.width = res;
   canvas.height = res;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, res, res);
-    const scale = res / 128;
-    ctx.scale(scale, scale);
-    if (specialKind) {
-      drawSpecialUnitVector(ctx, specialKind, {
-        team,
-        star,
-        shadow: false,
-      });
-    } else {
-      drawHeroVector(ctx, heroId, {
-        team,
-        star,
-        shadow: false,
-      });
-    }
-  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  vectorTextureCache.set(key, tex);
+
+  const entry: CachedUnitTextureEntry = {
+    heroId,
+    team,
+    star,
+    specialKind,
+    canvas,
+    tex,
+  };
+  paintUnitTextureCanvas(entry);
+  unitSpriteTextureCache.set(key, entry);
   return tex;
 }
 
 function buildVectorBillboardBody(spec: UnitMesh3DSpec): THREE.Group {
   const body = new THREE.Group();
-  const tex = getVectorUnitTexture(spec.heroId, spec.team, spec.star, spec.specialKind);
+  const tex = getUnitBillboardTexture(spec.heroId, spec.team, spec.star, spec.specialKind);
   const mat = new THREE.SpriteMaterial({
     map: tex,
     transparent: true,
@@ -74,10 +132,10 @@ function buildVectorBillboardBody(spec: UnitMesh3DSpec): THREE.Group {
     : spec.specialKind === 'archer_tower'
       ? 1.24
       : spec.isSummonedMinion
-        ? 0.9
-        : 1.16;
+        ? 0.98
+        : 1.18;
   sprite.scale.set(baseSize, baseSize, 1);
-  sprite.center.set(0.5, 0.08);
+  sprite.center.set(0.5, 0.1);
   sprite.position.y = 0.02;
   sprite.renderOrder = 10;
   body.add(sprite);
@@ -183,7 +241,7 @@ export function updateUnitMesh3D(group: THREE.Group, spec: UnitMesh3DSpec): void
     if (body) {
       const sprite = body.getObjectByName('hero_sprite') as THREE.Sprite | undefined;
       if (sprite && sprite.material instanceof THREE.SpriteMaterial) {
-        sprite.material.map = getVectorUnitTexture(
+        sprite.material.map = getUnitBillboardTexture(
           spec.heroId,
           spec.team,
           spec.star,

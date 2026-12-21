@@ -18,12 +18,14 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  clearHeroSpriteCache,
   CoinVectorIcon,
   CommanderVectorIcon,
   EliminatedVectorIcon,
   FactionVectorIcon,
   MiniChessHeroVector,
   ParticipantVectorAvatar,
+  preloadAllHeroSprites,
   RoleVectorIcon,
   SpecialUnitVector,
   SwordVectorIcon,
@@ -453,6 +455,10 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       setBoard3DDrag(null);
     }
   }, [phase, use3DView]);
+
+  useEffect(() => {
+    preloadAllHeroSprites();
+  }, []);
 
   const [prepSecondsLeft, setPrepSecondsLeft] = useState(25);
   const [showForfeitConfirm, setShowForfeitConfirm] = useState(false);
@@ -2065,6 +2071,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     awardedFinalRef.current = false;
     battleUnitsRef.current = [];
     tickCountRef.current = 0;
+    clearHeroSpriteCache();
 
     const resetGold = INITIAL_GOLD + commanderEffects.startingGold;
     setRound(1);
@@ -2408,81 +2415,112 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                   activeBattleUnit.isHitFlash ? 'ssm-mc-hit-shake' : ''
                                 }`}
                               >
-                                <div className="pointer-events-none absolute -top-3 sm:-top-3.5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
-                                  <div className="inline-flex items-center gap-[2px] rounded-sm bg-[#0f1722]/90 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm">
-                                    <span className={`text-[5.5px] lg:text-[7px] font-black leading-none ${starTone}`}>
-                                      {starTag}
-                                    </span>
-                                    {subRoleLabel && (
-                                      <span className="text-[5px] lg:text-[6px] font-bold text-[#cbd5e1] uppercase leading-none">
-                                        {subRoleLabel}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div
-                                    className={`flex flex-col items-center rounded border px-1 py-[1px] shadow-[0_1px_3px_rgba(0,0,0,0.5)] ${
-                                      isPlayerTeam
-                                        ? 'border-emerald-400/70 bg-[#10221e]/90'
-                                        : 'border-rose-400/70 bg-[#291416]/90'
-                                    }`}
-                                  >
-                                    <div className="flex items-center gap-[2px] leading-none">
-                                      {primaryRole && <RoleVectorIcon roleId={primaryRole} size={7} />}
-                                      <span className="text-[5.5px] lg:text-[7px] font-extrabold text-[#f8f1e4] max-w-[38px] lg:max-w-[46px] truncate leading-none">
-                                        {activeBattleUnit.specialKind
-                                          ? activeBattleUnit.customName || starTag
-                                          : bDef?.name}
-                                      </span>
-                                    </div>
-                                    <div className="w-8 sm:w-9 lg:w-11 mt-[1.5px] flex flex-col gap-[1px]">
-                                      {activeBattleUnit.shield > 0 && (
-                                        <div className="h-[2px] w-full bg-[#0b1016]/85 rounded-full overflow-hidden">
-                                          <div
-                                            className="h-full bg-sky-300"
-                                            style={{
-                                              width: `${Math.min(100, Math.round((activeBattleUnit.shield / activeBattleUnit.maxHp) * 100))}%`,
-                                            }}
-                                          />
-                                        </div>
-                                      )}
-                                      <div className="relative h-[3.5px] w-full bg-[#0b1016]/90 border border-[#1b222c] rounded-[2px] overflow-hidden">
+                                {activeBattleUnit.isSummonedMinion ? (
+                                  <div className="pointer-events-none absolute bottom-[84%] left-1/2 -translate-x-1/2 z-20 w-7 sm:w-8 flex flex-col gap-[1px]">
+                                    {activeBattleUnit.shield > 0 && (
+                                      <div className="h-[1.5px] w-full bg-[#0b1016]/85 rounded-full overflow-hidden">
                                         <div
-                                          className={`h-full transition-[width] duration-150 ${
-                                            isPlayerTeam ? 'bg-emerald-400' : 'bg-rose-400'
-                                          }`}
+                                          className="h-full bg-sky-300"
                                           style={{
-                                            width: `${Math.max(0, Math.min(100, Math.round((activeBattleUnit.currentHp / activeBattleUnit.maxHp) * 100)))}%`,
-                                          }}
-                                        />
-                                        <div
-                                          className="pointer-events-none absolute inset-0"
-                                          style={{
-                                            backgroundImage:
-                                              'repeating-linear-gradient(to right, transparent 0, transparent calc(20% - 1px), rgba(15,23,34,0.8) calc(20% - 1px), rgba(15,23,34,0.8) 20%)',
+                                            width: `${Math.min(100, Math.round((activeBattleUnit.shield / activeBattleUnit.maxHp) * 100))}%`,
                                           }}
                                         />
                                       </div>
+                                    )}
+                                    <div className="h-[3px] w-full bg-[#0b1016]/90 border border-[#4c1d95]/85 rounded-[2px] overflow-hidden shadow-sm">
+                                      <div
+                                        className={`h-full transition-[width] duration-150 ${
+                                          isPlayerTeam ? 'bg-purple-400' : 'bg-rose-400'
+                                        }`}
+                                        style={{
+                                          width: `${Math.max(0, Math.min(100, Math.round((activeBattleUnit.currentHp / activeBattleUnit.maxHp) * 100)))}%`,
+                                        }}
+                                      />
                                     </div>
                                   </div>
-                                </div>
+                                ) : (
+                                  <div className="pointer-events-none absolute bottom-[92%] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
+                                    <div className="inline-flex items-center gap-[2px] rounded-sm bg-[#0f1722]/90 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm">
+                                      <span className={`text-[5.5px] lg:text-[7px] font-black leading-none ${starTone}`}>
+                                        {starTag}
+                                      </span>
+                                      {subRoleLabel && (
+                                        <span className="text-[5px] lg:text-[6px] font-bold text-[#cbd5e1] uppercase leading-none">
+                                          {subRoleLabel}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div
+                                      className={`flex flex-col items-center rounded border px-1 py-[1px] shadow-[0_1px_3px_rgba(0,0,0,0.5)] ${
+                                        isPlayerTeam
+                                          ? 'border-emerald-400/70 bg-[#10221e]/90'
+                                          : 'border-rose-400/70 bg-[#291416]/90'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-[2px] leading-none">
+                                        {primaryRole && <RoleVectorIcon roleId={primaryRole} size={7} />}
+                                        <span className="text-[5.5px] lg:text-[7px] font-extrabold text-[#f8f1e4] max-w-[38px] lg:max-w-[46px] truncate leading-none">
+                                          {activeBattleUnit.specialKind
+                                            ? activeBattleUnit.customName || starTag
+                                            : bDef?.name}
+                                        </span>
+                                      </div>
+                                      <div className="w-8 sm:w-9 lg:w-11 mt-[1.5px] flex flex-col gap-[1px]">
+                                        {activeBattleUnit.shield > 0 && (
+                                          <div className="h-[2px] w-full bg-[#0b1016]/85 rounded-full overflow-hidden">
+                                            <div
+                                              className="h-full bg-sky-300"
+                                              style={{
+                                                width: `${Math.min(100, Math.round((activeBattleUnit.shield / activeBattleUnit.maxHp) * 100))}%`,
+                                              }}
+                                            />
+                                          </div>
+                                        )}
+                                        <div className="relative h-[3.5px] w-full bg-[#0b1016]/90 border border-[#1b222c] rounded-[2px] overflow-hidden">
+                                          <div
+                                            className={`h-full transition-[width] duration-150 ${
+                                              isPlayerTeam ? 'bg-emerald-400' : 'bg-rose-400'
+                                            }`}
+                                            style={{
+                                              width: `${Math.max(0, Math.min(100, Math.round((activeBattleUnit.currentHp / activeBattleUnit.maxHp) * 100)))}%`,
+                                            }}
+                                          />
+                                          <div
+                                            className="pointer-events-none absolute inset-0"
+                                            style={{
+                                              backgroundImage:
+                                                'repeating-linear-gradient(to right, transparent 0, transparent calc(20% - 1px), rgba(15,23,34,0.8) calc(20% - 1px), rgba(15,23,34,0.8) 20%)',
+                                            }}
+                                          />
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                )}
 
                                 {activeBattleUnit.specialKind ? (
                                   <SpecialUnitVector
                                     kind={activeBattleUnit.specialKind}
                                     team={activeBattleUnit.team}
                                     star={activeBattleUnit.star}
+                                    facing={activeBattleUnit.team === 'bot' ? 'left' : 'right'}
                                     isHitFlash={activeBattleUnit.isHitFlash}
-                                    size={32}
-                                    className="relative z-[16] w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10"
+                                    size={activeBattleUnit.isSummonedMinion ? 26 : 32}
+                                    className={
+                                      activeBattleUnit.isSummonedMinion
+                                        ? 'relative z-[16] w-5 h-5 sm:w-6 sm:h-6 lg:w-7 lg:h-7'
+                                        : 'relative z-[16] w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10'
+                                    }
                                   />
                                 ) : (
                                   <MiniChessHeroVector
                                     heroId={activeBattleUnit.heroId}
                                     team={activeBattleUnit.team}
                                     star={activeBattleUnit.star}
+                                    facing={activeBattleUnit.team === 'bot' ? 'left' : 'right'}
                                     isHitFlash={activeBattleUnit.isHitFlash}
                                     size={32}
-                                    className="relative z-[16] w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10"
+                                    className="relative z-[16] w-6 h-6 sm:w-7 sm:h-7 lg:w-9 lg:h-9"
                                   />
                                 )}
                               </div>
@@ -2503,7 +2541,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                   : 'text-[#f6efe2]';
                             return (
                               <div className={`relative w-full h-full flex flex-col items-center justify-end pb-[2px] ${isMergedPop ? 'ssm-mc-merge-pop' : ''}`}>
-                                <div className="pointer-events-none absolute -top-2.5 sm:-top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
+                                <div className="pointer-events-none absolute bottom-[92%] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
                                   <div className="inline-flex items-center gap-[2px] rounded-sm bg-[#0f1722]/90 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm">
                                     <span className={`text-[5.5px] lg:text-[7px] font-black leading-none ${starTone}`}>
                                       ★{prepPlayerUnit.star}
@@ -2525,8 +2563,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                   heroId={prepPlayerUnit.heroId}
                                   team="player"
                                   star={prepPlayerUnit.star}
+                                  facing="right"
                                   size={34}
-                                  className="w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10"
+                                  className="w-6 h-6 sm:w-7 sm:h-7 lg:w-9 lg:h-9"
                                 />
                               </div>
                             );
@@ -2535,7 +2574,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                           {/* Prep Player Tower */}
                           {prepTower && (
                             <div className="relative w-full h-full flex flex-col items-center justify-end pb-[2px] bg-amber-100/35 pointer-events-none">
-                              <div className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
+                              <div className="pointer-events-none absolute bottom-[92%] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
                                 <div className="inline-flex items-center gap-[2px] rounded-sm bg-[#0f1722]/90 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm">
                                   <span className="text-[5.5px] lg:text-[7px] font-black text-amber-300">TWR</span>
                                 </div>
@@ -2553,7 +2592,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                           {/* Prep Creep */}
                           {prepCreepUnit?.specialKind && (
                             <div className="relative w-full h-full flex flex-col items-center justify-end pb-[2px]">
-                              <div className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
+                              <div className="pointer-events-none absolute bottom-[92%] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
                                 <div className="inline-flex items-center gap-[2px] rounded-sm bg-[#0f1722]/90 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm">
                                   <span className="text-[5.5px] lg:text-[7px] font-black text-red-300">
                                     {prepCreepUnit.isBoss ? 'BOSS' : 'PvE'}
@@ -2572,7 +2611,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                           {/* Prep Bot Tower */}
                           {prepBotTower && (
                             <div className="relative w-full h-full flex flex-col items-center justify-end pb-[2px] bg-rose-100/35">
-                              <div className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
+                              <div className="pointer-events-none absolute bottom-[92%] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
                                 <div className="inline-flex items-center gap-[2px] rounded-sm bg-[#0f1722]/90 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm">
                                   <span className="text-[5.5px] lg:text-[7px] font-black text-rose-300">TWR</span>
                                 </div>
@@ -2600,7 +2639,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                   : 'text-[#f6efe2]';
                             return (
                               <div className="relative w-full h-full flex flex-col items-center justify-end pb-[2px] opacity-95">
-                                <div className="pointer-events-none absolute -top-2.5 sm:-top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
+                                <div className="pointer-events-none absolute bottom-[92%] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-[1px] whitespace-nowrap">
                                   <div className="inline-flex items-center gap-[2px] rounded-sm bg-[#0f1722]/90 border border-[#1b222c] px-1 py-[0.5px] leading-none shadow-sm">
                                     <span className={`text-[5.5px] lg:text-[7px] font-black leading-none ${starTone}`}>
                                       ★{prepBotUnit.star}
@@ -2622,8 +2661,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
                                   heroId={prepBotUnit.heroId}
                                   team="bot"
                                   star={prepBotUnit.star}
+                                  facing="left"
                                   size={34}
-                                  className="w-6 h-6 sm:w-7 sm:h-7 lg:w-10 lg:h-10"
+                                  className="w-6 h-6 sm:w-7 sm:h-7 lg:w-9 lg:h-9"
                                 />
                               </div>
                             );
