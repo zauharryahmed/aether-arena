@@ -303,11 +303,38 @@ export interface ParticipantState {
   maxHp: number;
   eliminated: boolean;
   eliminatedRound: number | null;
+  koOrder?: number;
   avatarHero: HeroId;
   accentHex: string;
   wins: number;
   losses: number;
   botTower?: SummonedTower;
+}
+
+export interface LiveMatchupInfo {
+  id: string;
+  round: number;
+  kind: 'pvp_player' | 'pvp_bot' | 'pve_player';
+  aId: string;
+  aName: string;
+  bId: string;
+  bName: string;
+  bIsMirror?: boolean;
+  bIsCreep?: boolean;
+  aStartUnits: number;
+  bStartUnits: number;
+  aAliveUnits: number;
+  bAliveUnits: number;
+  aHp: number;
+  bHp: number;
+  aMaxHp: number;
+  bMaxHp: number;
+  aHpDelta: number;
+  bHpDelta: number;
+  damageDealt: number;
+  status: 'prep' | 'fighting' | 'finished';
+  winnerId: string | null;
+  tick: number;
 }
 
 export interface RoundBannerSummary {

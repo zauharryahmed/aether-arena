@@ -65,9 +65,12 @@ import {
 } from './constants';
 import {
   calculateGoldInterest,
+  computeBattleDamageFromUnits,
   computeSynergies,
   createBattleUnitsFromTeam,
+  createBotVsBotBattleUnits,
   createRandomSummonedTower,
+  createSeededRng,
   createUnitUid,
   findFreeBenchIndex,
   generateBotArmy,
@@ -89,7 +92,6 @@ import {
   playMiniChessSfx,
   previewUnitCombatStats,
   resolveAutoMerges,
-  resolveBotMirrorPairing,
   rollGoGoCardOptions,
   rollTwoCostHeroRewardChoices,
   rollShopSlots,
@@ -122,6 +124,7 @@ import type {
   HeroDef,
   HeroId,
   Language,
+  LiveMatchupInfo,
   MidMonsterRewardDef,
   OwnedUnit,
   ParticipantState,
@@ -167,6 +170,29 @@ interface PendingRewardItem {
     | 'mid_monster_reward'
     | 'boss_special_offer';
   heroChoices?: HeroDef[];
+}
+
+interface BotMirrorSimRuntime {
+  round: number;
+  aId: string;
+  aName: string;
+  bId: string;
+  bName: string;
+  bIsMirror: boolean;
+  units: BattleUnit[];
+  aStartUnits: number;
+  bStartUnits: number;
+  aAliveUnits: number;
+  bAliveUnits: number;
+  aStartHp: number;
+  bStartHp: number;
+  tick: number;
+  rng: () => number;
+  finished: boolean;
+  applied: boolean;
+  winnerSide: 'a' | 'b' | null;
+  dmg: number;
+  finishTick: number | null;
 }
 
 function createInitialParticipants(
@@ -494,6 +520,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const seen2DEffectIdsRef = useRef<Set<string>>(new Set());
   const seen2DUnitUidsRef = useRef<Set<string>>(new Set());
   const [roundSummary, setRoundSummary] = useState<RoundBannerSummary | null>(null);
+  const [playerDuelResult, setPlayerDuelResult] = useState<LiveMatchupInfo | null>(null);
+  const [botDuelMatchup, setBotDuelMatchup] = useState<LiveMatchupInfo | null>(null);
+  const [inspectedMatchupKey, setInspectedMatchupKey] = useState<string | null>(null);
   const [activeOpponentBotId, setActiveOpponentBotId] = useState<string>(
     BOT_PARTICIPANT_TEMPLATES[0].id
   );
@@ -631,10 +660,40 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
   const participantsRef = useRef(participants);
   participantsRef.current = participants;
   const activeOpponentRef = useRef<ParticipantState | null>(null);
+  const botMirrorSimRef = useRef<BotMirrorSimRuntime | null>(null);
+  const playerDuelMetaRef = useRef<{
+    round: number;
+    aId: string;
+    aName: string;
+    bId: string;
+    bName: string;
+    bIsCreep: boolean;
+    aStartUnits: number;
+    bStartUnits: number;
+    aStartHp: number;
+    bStartHp: number;
+  } | null>(null);
+  const koCounterRef = useRef(0);
+  const matchResetKeyRef = useRef(matchResetKey);
+  matchResetKeyRef.current = matchResetKey;
+  const matchupRailRef = useRef<HTMLDivElement | null>(null);
   const awardedFinalRef = useRef(false);
   const onMatchFinishedRef = useRef(onMatchFinished);
   onMatchFinishedRef.current = onMatchFinished;
   const handleStartBattleRef = useRef<() => void>(() => {});
+
+  const markParticipantEliminated = useCallback(
+    (entry: ParticipantState, currentRound: number) => {
+      if (!entry.eliminated && entry.hp <= 0) {
+        entry.hp = 0;
+        entry.eliminated = true;
+        entry.eliminatedRound = currentRound;
+        koCounterRef.current += 1;
+        entry.koOrder = koCounterRef.current;
+      }
+    },
+    []
+  );
 
   const clearBattleTimer = useCallback(() => {
     if (battleIntervalRef.current !== null) {
@@ -969,6 +1028,25 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     };
   }, [synergyOpen]);
 
+  useEffect(() => {
+    if (!inspectedMatchupKey) return;
+    const handleOutsideMatchupPointer = (e: PointerEvent) => {
+      const railEl = matchupRailRef.current;
+      const target = e.target;
+      if (railEl && target instanceof Node && railEl.contains(target)) {
+        return;
+      }
+      if (target instanceof Element && target.closest('[data-mc-matchup-rail="1"]')) {
+        return;
+      }
+      setInspectedMatchupKey(null);
+    };
+    window.addEventListener('pointerdown', handleOutsideMatchupPointer, true);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutsideMatchupPointer, true);
+    };
+  }, [inspectedMatchupKey]);
+
   const nextOpponentBot = useMemo(() => {
     const aliveOthers = participants.filter(
       (p) => !p.isPlayer && !p.eliminated && p.hp > 0
@@ -1024,6 +1102,8 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         if (a.eliminated && b.eliminated) {
           const rd = (b.eliminatedRound ?? 0) - (a.eliminatedRound ?? 0);
           if (rd !== 0) return rd;
+          const ko = (b.koOrder ?? 0) - (a.koOrder ?? 0);
+          if (ko !== 0) return ko;
         }
         if (b.hp !== a.hp) return b.hp - a.hp;
         return b.wins - a.wins;
@@ -1845,12 +1925,17 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       }
 
       setSelectedUid(null);
+      setInspectedMatchupKey(null);
       setRound(nextRound);
       if (!shopLockedRef.current) setShopSlots(rollShopSlots(nextRound));
       battleUnitsRef.current = [];
+      botMirrorSimRef.current = null;
+      playerDuelMetaRef.current = null;
       setBattleUnits([]);
       setPopups([]);
       setRoundSummary(null);
+      setPlayerDuelResult(null);
+      setBotDuelMatchup(null);
       setPrepSecondsLeft(25);
 
       const maxAllowedCap = MAX_DEPLOY_CAP + (extraSlotCardUsedRef.current ? 1 : 0);
@@ -1902,8 +1987,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
 
       const allySurv = finalUnits.filter((u) => u.team === 'player' && u.currentHp > 0 && !u.isSummonedMinion);
       const enemySurv = finalUnits.filter((u) => u.team === 'bot' && u.currentHp > 0 && !u.isSummonedMinion);
-      const allyVal = allySurv.reduce((s, u) => s + (HERO_BY_ID[u.heroId]?.cost ?? 1) * u.star, 0);
-      const enemyVal = enemySurv.reduce((s, u) => s + (HERO_BY_ID[u.heroId]?.cost ?? 1) * u.star, 0);
+      const playerDmgDealt = computeBattleDamageFromUnits(finalUnits, rawWinner);
 
       const playerWon = rawWinner === 'player';
       const nextParticipants = participantsRef.current.map((p) => ({ ...p }));
@@ -1911,6 +1995,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       const botEntry = !isCreepRound && opponent ? nextParticipants.find((p) => p.id === opponent.id) ?? null : null;
 
       let hpDelta = 0;
+      let oppHpDelta = 0;
       if (isCreepRound) {
         if (playerWon) {
           playerEntry.wins += 1;
@@ -1920,36 +2005,125 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
           playerEntry.losses += 1;
           playerEntry.hp = Math.max(0, playerEntry.hp - dmg);
           if (playerEntry.hp === 0) {
-            playerEntry.eliminated = true;
-            playerEntry.eliminatedRound = currentRound;
+            markParticipantEliminated(playerEntry, currentRound);
           }
         }
       } else if (playerWon) {
-        const dmg = Math.max(3, allyVal);
+        const dmg = playerDmgDealt;
+        oppHpDelta = -dmg;
         playerEntry.wins += 1;
         if (botEntry) {
           botEntry.losses += 1;
           botEntry.hp = Math.max(0, botEntry.hp - dmg);
           if (botEntry.hp === 0) {
-            botEntry.eliminated = true;
-            botEntry.eliminatedRound = currentRound;
+            markParticipantEliminated(botEntry, currentRound);
           }
         }
       } else {
-        const dmg = Math.max(3, enemyVal);
+        const dmg = playerDmgDealt;
         hpDelta = -dmg;
         playerEntry.losses += 1;
         playerEntry.hp = Math.max(0, playerEntry.hp - dmg);
         if (playerEntry.hp === 0) {
-          playerEntry.eliminated = true;
-          playerEntry.eliminatedRound = currentRound;
+          markParticipantEliminated(playerEntry, currentRound);
         }
         if (botEntry) botEntry.wins += 1;
       }
 
-      const otherUpdates = isCreepRound
-        ? []
-        : resolveBotMirrorPairing(nextParticipants, currentRound, opponent?.id ?? '', languageRef.current);
+      const otherUpdates: string[] = [];
+      const sim = botMirrorSimRef.current;
+      if (!isCreepRound && sim && sim.round === currentRound) {
+        while (!sim.finished && sim.tick < MAX_BATTLE_TICKS) {
+          sim.tick += 1;
+          const simOut = stepBattleTick(sim.units, sim.tick, languageRef.current, sim.rng);
+          sim.units = simOut.units;
+          sim.aAliveUnits = simOut.units.filter(
+            (u) => u.team === 'player' && u.currentHp > 0 && !u.isSummonedMinion
+          ).length;
+          sim.bAliveUnits = simOut.units.filter(
+            (u) => u.team === 'bot' && u.currentHp > 0 && !u.isSummonedMinion
+          ).length;
+          if (simOut.winner) {
+            sim.winnerSide = simOut.winner === 'player' ? 'a' : 'b';
+          } else if (sim.tick >= MAX_BATTLE_TICKS) {
+            const aSum = simOut.units
+              .filter((u) => u.team === 'player' && u.currentHp > 0 && !u.isSummonedMinion)
+              .reduce((s, u) => s + u.currentHp, 0);
+            const bSum = simOut.units
+              .filter((u) => u.team === 'bot' && u.currentHp > 0 && !u.isSummonedMinion)
+              .reduce((s, u) => s + u.currentHp, 0);
+            sim.winnerSide = aSum >= bSum ? 'a' : 'b';
+          }
+          if (sim.winnerSide) {
+            sim.finished = true;
+            sim.finishTick = sim.tick;
+            sim.units = simOut.units.filter((u) => !u.isSummonedMinion);
+            sim.dmg = computeBattleDamageFromUnits(
+              sim.units,
+              sim.winnerSide === 'a' ? 'player' : 'bot'
+            );
+          }
+        }
+
+        if (sim.finished && sim.winnerSide && !sim.applied) {
+          sim.applied = true;
+          const aEntry = nextParticipants.find((p) => p.id === sim.aId);
+          const bEntry = !sim.bIsMirror
+            ? nextParticipants.find((p) => p.id === sim.bId)
+            : undefined;
+          if (sim.winnerSide === 'a') {
+            if (aEntry) aEntry.wins += 1;
+            if (bEntry) {
+              bEntry.losses += 1;
+              bEntry.hp = Math.max(0, bEntry.hp - sim.dmg);
+              if (bEntry.hp === 0) markParticipantEliminated(bEntry, currentRound);
+            }
+          } else {
+            if (aEntry) {
+              aEntry.losses += 1;
+              aEntry.hp = Math.max(0, aEntry.hp - sim.dmg);
+              if (aEntry.hp === 0) markParticipantEliminated(aEntry, currentRound);
+            }
+            if (bEntry) bEntry.wins += 1;
+          }
+        }
+
+        if (sim.winnerSide) {
+          const aEntry = nextParticipants.find((p) => p.id === sim.aId);
+          const bEntry = nextParticipants.find((p) => p.id === sim.bId);
+          const winnerName = sim.winnerSide === 'a' ? sim.aName : sim.bName;
+          const loserName = sim.winnerSide === 'a' ? sim.bName : sim.aName;
+          otherUpdates.push(
+            languageRef.current === 'en'
+              ? `${winnerName} beat ${loserName}`
+              : `${winnerName} mengalahkan ${loserName}`
+          );
+          setBotDuelMatchup({
+            id: 'bot_duel',
+            round: currentRound,
+            kind: 'pvp_bot',
+            aId: sim.aId,
+            aName: sim.aName,
+            bId: sim.bId,
+            bName: sim.bName,
+            bIsMirror: sim.bIsMirror,
+            aStartUnits: sim.aStartUnits,
+            bStartUnits: sim.bStartUnits,
+            aAliveUnits: sim.aAliveUnits,
+            bAliveUnits: sim.bAliveUnits,
+            aHp: aEntry?.hp ?? sim.aStartHp,
+            bHp: bEntry?.hp ?? sim.bStartHp,
+            aMaxHp: aEntry?.maxHp ?? TACTICIAN_MAX_HP,
+            bMaxHp: bEntry?.maxHp ?? TACTICIAN_MAX_HP,
+            aHpDelta: sim.winnerSide === 'a' ? 0 : -sim.dmg,
+            bHpDelta: sim.winnerSide === 'b' ? 0 : sim.bIsMirror ? 0 : -sim.dmg,
+            damageDealt: sim.dmg,
+            status: 'finished',
+            winnerId: sim.winnerSide === 'a' ? sim.aId : sim.bId,
+            tick: sim.finishTick ?? sim.tick,
+          });
+        }
+      }
 
       const baseGoldEarned =
         isCreepRound && (creepRoundKind === 'boss' || creepRoundKind === 'mid_monster') && playerWon
@@ -1969,6 +2143,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         getCommanderEffects(commanderIdRef.current, currentRound).roundGoldBonus + sustainGold;
       const goldEarned = baseGoldEarned + interestEarned + commanderGoldEarned;
 
+      participantsRef.current = nextParticipants;
       setParticipants(nextParticipants);
       applyGoldDelta(goldEarned);
 
@@ -1986,6 +2161,33 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
               : MINI_CHESS_UI[activeLang].creepNormalName
         : opponent?.name ?? 'Bot';
 
+      const duelMeta = playerDuelMetaRef.current;
+      const bId = duelMeta?.bId ?? (isCreepRound ? `pve_${currentRound}` : opponent?.id ?? 'bot');
+      setPlayerDuelResult({
+        id: 'player_duel',
+        round: currentRound,
+        kind: isCreepRound ? 'pve_player' : 'pvp_player',
+        aId: playerEntry.id,
+        aName: duelMeta?.aName ?? (MINI_CHESS_UI[activeLang].you || 'Kamu'),
+        bId,
+        bName: oppName,
+        bIsCreep: isCreepRound,
+        aStartUnits: duelMeta?.aStartUnits ?? Math.max(allySurv.length, 1),
+        bStartUnits: duelMeta?.bStartUnits ?? Math.max(enemySurv.length, 1),
+        aAliveUnits: allySurv.length,
+        bAliveUnits: enemySurv.length,
+        aHp: playerEntry.hp,
+        bHp: isCreepRound ? (enemySurv.length > 0 ? 100 : 0) : (botEntry?.hp ?? 0),
+        aMaxHp: playerEntry.maxHp,
+        bMaxHp: isCreepRound ? 100 : (botEntry?.maxHp ?? TACTICIAN_MAX_HP),
+        aHpDelta: hpDelta,
+        bHpDelta: isCreepRound ? (playerWon ? -100 : 0) : oppHpDelta,
+        damageDealt: playerWon ? (isCreepRound ? 100 : playerDmgDealt) : playerDmgDealt,
+        status: 'finished',
+        winnerId: playerWon ? playerEntry.id : bId,
+        tick: tickCountRef.current,
+      });
+
       setRoundSummary({
         won: playerWon,
         opponentName: oppName,
@@ -2000,7 +2202,12 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       if (matchFinished) {
         const sorted = [...nextParticipants].sort((a, b) => {
           if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
-          if (a.eliminated && b.eliminated) return (b.eliminatedRound ?? 0) - (a.eliminatedRound ?? 0);
+          if (a.eliminated && b.eliminated) {
+            const rd = (b.eliminatedRound ?? 0) - (a.eliminatedRound ?? 0);
+            if (rd !== 0) return rd;
+            const ko = (b.koOrder ?? 0) - (a.koOrder ?? 0);
+            if (ko !== 0) return ko;
+          }
           if (b.hp !== a.hp) return b.hp - a.hp;
           return b.wins - a.wins;
         });
@@ -2039,7 +2246,7 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
         advanceFromRound(currentRound, nextParticipants);
       }, 1550);
     },
-    [advanceFromRound, applyGoldDelta, clearBattleTimer]
+    [advanceFromRound, applyGoldDelta, clearBattleTimer, markParticipantEliminated]
   );
 
   // Prep countdown interval (fixed deps so interval never thrashes)
@@ -2154,6 +2361,127 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     const combined = [...playerBattleUnits, ...botUnits];
     battleUnitsRef.current = combined;
     tickCountRef.current = 0;
+
+    const currentParticipants = participantsRef.current;
+    const playerPart = currentParticipants.find((p) => p.isPlayer);
+    const activeOpp = activeOpponentRef.current;
+    const creepOppName = activeCreep
+      ? activeCreep === 'boss'
+        ? mc.creepBossName
+        : activeCreep === 'mid_monster'
+          ? mc.creepMidMonsterName
+          : activeCreep === 'mid_gold_hp'
+            ? mc.creepMidName
+            : mc.creepNormalName
+      : activeOpp?.name ?? 'Bot';
+
+    playerDuelMetaRef.current = {
+      round,
+      aId: playerPart?.id ?? 'player',
+      aName: mc.you,
+      bId: activeCreep ? `pve_${round}` : activeOpp?.id ?? 'bot',
+      bName: creepOppName,
+      bIsCreep: Boolean(activeCreep),
+      aStartUnits: playerBattleUnits.filter((u) => !u.isSummonedMinion).length,
+      bStartUnits: botUnits.filter((u) => !u.isSummonedMinion).length,
+      aStartHp: playerPart?.hp ?? TACTICIAN_MAX_HP,
+      bStartHp: activeCreep ? 100 : (activeOpp?.hp ?? TACTICIAN_MAX_HP),
+    };
+    setPlayerDuelResult(null);
+
+    if (!activeCreep) {
+      const aliveOthers = currentParticipants.filter(
+        (p) => !p.isPlayer && !p.eliminated && p.hp > 0 && p.id !== activeOpp?.id
+      );
+      if (aliveOthers.length >= 1) {
+        const botA = aliveOthers[0];
+        const botB = aliveOthers.length >= 2 ? aliveOthers[1] : activeOpp;
+        const bIsMirror = aliveOthers.length < 2;
+        if (botB) {
+          const botAIdx = Math.max(
+            0,
+            BOT_PARTICIPANT_TEMPLATES.findIndex((b) => b.id === botA.id)
+          );
+          const botBIdx = Math.max(
+            0,
+            BOT_PARTICIPANT_TEMPLATES.findIndex((b) => b.id === botB.id)
+          );
+          const simUnits = createBotVsBotBattleUnits(
+            round,
+            botAIdx,
+            botBIdx,
+            botA.botTower,
+            botB.botTower
+          );
+          const aCount = simUnits.filter((u) => u.team === 'player' && !u.isSummonedMinion).length;
+          const bCount = simUnits.filter((u) => u.team === 'bot' && !u.isSummonedMinion).length;
+          const bDisplayName = bIsMirror
+            ? `${botB.name.replace('Bot ', '')}*`
+            : botB.name;
+          const seed =
+            (matchResetKeyRef.current + 1) * 10007 +
+            round * 7919 +
+            (botAIdx + 1) * 131 +
+            (botBIdx + 1) * 37;
+          botMirrorSimRef.current = {
+            round,
+            aId: botA.id,
+            aName: botA.name,
+            bId: botB.id,
+            bName: bDisplayName,
+            bIsMirror,
+            units: simUnits,
+            aStartUnits: aCount,
+            bStartUnits: bCount,
+            aAliveUnits: aCount,
+            bAliveUnits: bCount,
+            aStartHp: botA.hp,
+            bStartHp: botB.hp,
+            tick: 0,
+            rng: createSeededRng(seed),
+            finished: false,
+            applied: false,
+            winnerSide: null,
+            dmg: 0,
+            finishTick: null,
+          };
+          setBotDuelMatchup({
+            id: 'bot_duel',
+            round,
+            kind: 'pvp_bot',
+            aId: botA.id,
+            aName: botA.name,
+            bId: botB.id,
+            bName: bDisplayName,
+            bIsMirror,
+            aStartUnits: aCount,
+            bStartUnits: bCount,
+            aAliveUnits: aCount,
+            bAliveUnits: bCount,
+            aHp: botA.hp,
+            bHp: botB.hp,
+            aMaxHp: botA.maxHp,
+            bMaxHp: botB.maxHp,
+            aHpDelta: 0,
+            bHpDelta: 0,
+            damageDealt: 0,
+            status: 'fighting',
+            winnerId: null,
+            tick: 0,
+          });
+        } else {
+          botMirrorSimRef.current = null;
+          setBotDuelMatchup(null);
+        }
+      } else {
+        botMirrorSimRef.current = null;
+        setBotDuelMatchup(null);
+      }
+    } else {
+      botMirrorSimRef.current = null;
+      setBotDuelMatchup(null);
+    }
+
     setBattleUnits(combined);
     setPopups([]);
     setCombatEffects([]);
@@ -2167,6 +2495,112 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
       const outcome = stepBattleTick(battleUnitsRef.current, tickCountRef.current, languageRef.current);
       battleUnitsRef.current = outcome.units;
       setBattleUnits(outcome.units.filter((u) => u.currentHp > 0));
+
+      // Lightweight seeded background simulation tick for Bot vs Bot matchup
+      const sim = botMirrorSimRef.current;
+      if (sim && !sim.finished) {
+        sim.tick += 1;
+        const simOut = stepBattleTick(sim.units, sim.tick, languageRef.current, sim.rng);
+        sim.units = simOut.units;
+        const nextAAlive = simOut.units.filter(
+          (u) => u.team === 'player' && u.currentHp > 0 && !u.isSummonedMinion
+        ).length;
+        const nextBAlive = simOut.units.filter(
+          (u) => u.team === 'bot' && u.currentHp > 0 && !u.isSummonedMinion
+        ).length;
+
+        let simWinnerSide: 'a' | 'b' | null =
+          simOut.winner === 'player' ? 'a' : simOut.winner === 'bot' ? 'b' : null;
+        if (!simWinnerSide && sim.tick >= MAX_BATTLE_TICKS) {
+          const aSum = simOut.units
+            .filter((u) => u.team === 'player' && u.currentHp > 0 && !u.isSummonedMinion)
+            .reduce((s, u) => s + u.currentHp, 0);
+          const bSum = simOut.units
+            .filter((u) => u.team === 'bot' && u.currentHp > 0 && !u.isSummonedMinion)
+            .reduce((s, u) => s + u.currentHp, 0);
+          simWinnerSide = aSum >= bSum ? 'a' : 'b';
+        }
+
+        const countsChanged =
+          nextAAlive !== sim.aAliveUnits || nextBAlive !== sim.bAliveUnits;
+        sim.aAliveUnits = nextAAlive;
+        sim.bAliveUnits = nextBAlive;
+
+        if (simWinnerSide) {
+          sim.finished = true;
+          sim.finishTick = sim.tick;
+          sim.winnerSide = simWinnerSide;
+          sim.units = simOut.units.filter((u) => !u.isSummonedMinion);
+          sim.dmg = computeBattleDamageFromUnits(
+            sim.units,
+            simWinnerSide === 'a' ? 'player' : 'bot'
+          );
+
+          if (!sim.applied) {
+            sim.applied = true;
+            const nextParticipants = participantsRef.current.map((p) => ({ ...p }));
+            const aEntry = nextParticipants.find((p) => p.id === sim.aId);
+            const bEntry = !sim.bIsMirror
+              ? nextParticipants.find((p) => p.id === sim.bId)
+              : undefined;
+            if (simWinnerSide === 'a') {
+              if (aEntry) aEntry.wins += 1;
+              if (bEntry) {
+                bEntry.losses += 1;
+                bEntry.hp = Math.max(0, bEntry.hp - sim.dmg);
+                if (bEntry.hp === 0) markParticipantEliminated(bEntry, sim.round);
+              }
+            } else {
+              if (aEntry) {
+                aEntry.losses += 1;
+                aEntry.hp = Math.max(0, aEntry.hp - sim.dmg);
+                if (aEntry.hp === 0) markParticipantEliminated(aEntry, sim.round);
+              }
+              if (bEntry) bEntry.wins += 1;
+            }
+            participantsRef.current = nextParticipants;
+            setParticipants(nextParticipants);
+          }
+
+          const aNow = participantsRef.current.find((p) => p.id === sim.aId);
+          const bNow = participantsRef.current.find((p) => p.id === sim.bId);
+          setBotDuelMatchup({
+            id: 'bot_duel',
+            round: sim.round,
+            kind: 'pvp_bot',
+            aId: sim.aId,
+            aName: sim.aName,
+            bId: sim.bId,
+            bName: sim.bName,
+            bIsMirror: sim.bIsMirror,
+            aStartUnits: sim.aStartUnits,
+            bStartUnits: sim.bStartUnits,
+            aAliveUnits: sim.aAliveUnits,
+            bAliveUnits: sim.bAliveUnits,
+            aHp: aNow?.hp ?? sim.aStartHp,
+            bHp: bNow?.hp ?? sim.bStartHp,
+            aMaxHp: aNow?.maxHp ?? TACTICIAN_MAX_HP,
+            bMaxHp: bNow?.maxHp ?? TACTICIAN_MAX_HP,
+            aHpDelta: simWinnerSide === 'a' ? 0 : -sim.dmg,
+            bHpDelta: simWinnerSide === 'b' ? 0 : sim.bIsMirror ? 0 : -sim.dmg,
+            damageDealt: sim.dmg,
+            status: 'finished',
+            winnerId: simWinnerSide === 'a' ? sim.aId : sim.bId,
+            tick: sim.finishTick,
+          });
+        } else if (countsChanged || sim.tick % 2 === 0) {
+          setBotDuelMatchup((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  aAliveUnits: sim.aAliveUnits,
+                  bAliveUnits: sim.bAliveUnits,
+                  tick: sim.tick,
+                }
+              : prev
+          );
+        }
+      }
 
       if (outcome.popups.length > 0) {
         setPopups((prev) => [...prev, ...outcome.popups].slice(-MAX_ACTIVE_POPUPS));
@@ -2217,14 +2651,22 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     clearAllTimers();
     stopMiniChessBgm();
     setIsRewardModalOpen(false);
+    setInspectedMatchupKey(null);
+    botMirrorSimRef.current = null;
+    playerDuelMetaRef.current = null;
     pointerDownInsideShopRef.current = false;
     pointerDownInsideSynergyRef.current = false;
     setIsShopCollapsed(true);
     setSynergyOpen(false);
     setInspectedSynergyId(null);
-    setParticipants((prev) =>
-      prev.map((p) => (p.isPlayer ? { ...p, hp: 0, eliminated: true, eliminatedRound: round } : p))
-    );
+    const nextParticipants = participantsRef.current.map((p) => {
+      if (!p.isPlayer) return p;
+      const copy: ParticipantState = { ...p, hp: 0 };
+      markParticipantEliminated(copy, round);
+      return copy;
+    });
+    participantsRef.current = nextParticipants;
+    setParticipants(nextParticipants);
     setPhase('GAME_OVER');
     playMiniChessSfx('defeat', isSoundEnabled);
     if (!awardedFinalRef.current) {
@@ -2238,6 +2680,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     unlockMiniChessAudio();
     awardedFinalRef.current = false;
     battleUnitsRef.current = [];
+    botMirrorSimRef.current = null;
+    playerDuelMetaRef.current = null;
+    koCounterRef.current = 0;
     tickCountRef.current = 0;
     clearHeroSpriteCache();
     clearCommanderSpriteCache();
@@ -2279,7 +2724,9 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     pointerDownInsideSynergyRef.current = false;
     setIsShopCollapsed(true);
     setSynergyOpen(false);
-    setParticipants(createInitialParticipants(playerName, mc.you));
+    const freshParticipants = createInitialParticipants(playerName, mc.you);
+    participantsRef.current = freshParticipants;
+    setParticipants(freshParticipants);
     setOwnedUnits(createStarterOwnedUnits());
     setShopSlots(rollShopSlots(1));
     shopLockedRef.current = false;
@@ -2289,11 +2736,14 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
     setGoGoChoices([]);
     setOfferedGoGoRounds([]);
     setInspectedSynergyId(null);
+    setInspectedMatchupKey(null);
     setNoticeText(null);
     setBattleUnits([]);
     setPopups([]);
     setCombatEffects([]);
     setRoundSummary(null);
+    setPlayerDuelResult(null);
+    setBotDuelMatchup(null);
     setActiveOpponentBotId(BOT_PARTICIPANT_TEMPLATES[0].id);
     setMatchResetKey((k) => k + 1);
     playMiniChessSfx('place', isSoundEnabled);
@@ -3701,52 +4151,736 @@ export const AetherChessArena: React.FC<AetherChessArenaProps> = ({
             )}
           </div>
 
-          {/* Right Floating Rail: Thin 4-Player HP Column + Right-Edge Selected Hero Inspector */}
+          {/* Right Floating Rail: Active Matchups ("A vs B") + HP/KO Status + Clickable Summary Popover */}
           <div className="pointer-events-none h-full min-h-0 flex flex-col items-end gap-1 shrink-0">
-            <div className="pointer-events-none shrink-0 w-[82px] sm:w-[98px] lg:w-[116px] flex flex-col gap-0.5 sm:gap-1">
-              {participants.map((p) => {
-                const isOpp = !p.isPlayer && nextOpponentBot?.id === p.id && !p.eliminated;
-                const hpPct = Math.max(0, Math.min(100, Math.round((p.hp / p.maxHp) * 100)));
+            {(() => {
+              const playerEntry = participants.find((p) => p.isPlayer) ?? participants[0];
+              const rankById = new Map<string, number>();
+              rankedParticipants.forEach((rp, idx) => rankById.set(rp.id, idx + 1));
+
+              const shortParticipantName = (p: ParticipantState) =>
+                p.isPlayer ? mc.you : p.name.replace('Bot ', '');
+
+              const creepTitle = creepKind
+                ? creepKind === 'boss'
+                  ? mc.creepBossName
+                  : creepKind === 'mid_monster'
+                    ? mc.creepMidMonsterName
+                    : creepKind === 'mid_gold_hp'
+                      ? mc.creepMidName
+                      : mc.creepNormalName
+                : null;
+
+              // Build Player Duel card data (PREP live preview, BATTLE live counts, ROUND_RESULT final)
+              const livePlayerUnits =
+                phase === 'BATTLE'
+                  ? battleUnits.filter((u) => u.team === 'player' && u.currentHp > 0 && !u.isSummonedMinion)
+                  : [];
+              const liveEnemyUnits =
+                phase === 'BATTLE'
+                  ? battleUnits.filter((u) => u.team === 'bot' && u.currentHp > 0 && !u.isSummonedMinion)
+                  : [];
+
+              let playerDuel: LiveMatchupInfo;
+              if (playerDuelResult && phase === 'ROUND_RESULT') {
+                playerDuel = playerDuelResult;
+              } else if (phase === 'BATTLE') {
+                const meta = playerDuelMetaRef.current;
+                const bPart = nextOpponentBot;
+                const creepTotalMax = battleUnits
+                  .filter((u) => u.team === 'bot' && !u.isSummonedMinion)
+                  .reduce((s, u) => s + u.maxHp, 0);
+                const creepCurHp = liveEnemyUnits.reduce((s, u) => s + u.currentHp, 0);
+                playerDuel = {
+                  id: 'player_duel',
+                  round,
+                  kind: creepKind ? 'pve_player' : 'pvp_player',
+                  aId: playerEntry.id,
+                  aName: mc.you,
+                  bId: meta?.bId ?? (creepKind ? `pve_${round}` : bPart?.id ?? 'bot'),
+                  bName: meta?.bName ?? (creepTitle ?? bPart?.name ?? 'Bot'),
+                  bIsCreep: Boolean(creepKind),
+                  aStartUnits: meta?.aStartUnits ?? Math.max(1, boardUnits.length + placedTowers.length),
+                  bStartUnits:
+                    meta?.bStartUnits ??
+                    (creepKind
+                      ? Math.max(1, previewCreepUnits.length)
+                      : Math.max(1, previewBotUnits.length + placedBotTowers.length)),
+                  aAliveUnits: livePlayerUnits.length,
+                  bAliveUnits: liveEnemyUnits.length,
+                  aHp: playerEntry.hp,
+                  bHp: creepKind
+                    ? creepTotalMax > 0
+                      ? Math.round((creepCurHp / creepTotalMax) * 100)
+                      : 100
+                    : (bPart?.hp ?? TACTICIAN_MAX_HP),
+                  aMaxHp: playerEntry.maxHp,
+                  bMaxHp: creepKind ? 100 : (bPart?.maxHp ?? TACTICIAN_MAX_HP),
+                  aHpDelta: 0,
+                  bHpDelta: 0,
+                  damageDealt: 0,
+                  status: 'fighting',
+                  winnerId: null,
+                  tick: tickCountRef.current,
+                };
+              } else {
+                const oppBot = nextOpponentBot;
+                playerDuel = {
+                  id: 'player_duel',
+                  round,
+                  kind: creepKind ? 'pve_player' : 'pvp_player',
+                  aId: playerEntry.id,
+                  aName: mc.you,
+                  bId: creepKind ? `pve_${round}` : oppBot?.id ?? 'bot',
+                  bName: creepTitle ?? oppBot?.name ?? 'Bot',
+                  bIsCreep: Boolean(creepKind),
+                  aStartUnits: boardUnits.length + placedTowers.length,
+                  bStartUnits: creepKind
+                    ? previewCreepUnits.length
+                    : previewBotUnits.length + placedBotTowers.length,
+                  aAliveUnits: boardUnits.length + placedTowers.length,
+                  bAliveUnits: creepKind
+                    ? previewCreepUnits.length
+                    : previewBotUnits.length + placedBotTowers.length,
+                  aHp: playerEntry.hp,
+                  bHp: creepKind ? 100 : (oppBot?.hp ?? TACTICIAN_MAX_HP),
+                  aMaxHp: playerEntry.maxHp,
+                  bMaxHp: creepKind ? 100 : (oppBot?.maxHp ?? TACTICIAN_MAX_HP),
+                  aHpDelta: 0,
+                  bHpDelta: 0,
+                  damageDealt: 0,
+                  status: 'prep',
+                  winnerId: null,
+                  tick: 0,
+                };
+              }
+
+              // Build Bot vs Bot Duel card data (during PREP preview, BATTLE live, ROUND_RESULT final)
+              const aliveOthersForRail = participants.filter(
+                (p) => !p.isPlayer && !p.eliminated && p.hp > 0 && p.id !== playerDuel.bId
+              );
+              let botDuel: LiveMatchupInfo | null = null;
+              if (!creepKind) {
+                if ((phase === 'BATTLE' || phase === 'ROUND_RESULT') && botDuelMatchup) {
+                  const latestA = participants.find((p) => p.id === botDuelMatchup.aId);
+                  const latestB = participants.find((p) => p.id === botDuelMatchup.bId);
+                  botDuel = {
+                    ...botDuelMatchup,
+                    aHp: latestA?.hp ?? botDuelMatchup.aHp,
+                    bHp: latestB?.hp ?? botDuelMatchup.bHp,
+                  };
+                } else if (aliveOthersForRail.length >= 1) {
+                  const botA = aliveOthersForRail[0];
+                  const botB =
+                    aliveOthersForRail.length >= 2 ? aliveOthersForRail[1] : nextOpponentBot;
+                  if (botB) {
+                    const bIsMirror = aliveOthersForRail.length < 2;
+                    const botAIdx = Math.max(
+                      0,
+                      BOT_PARTICIPANT_TEMPLATES.findIndex((b) => b.id === botA.id)
+                    );
+                    const botBIdx = Math.max(
+                      0,
+                      BOT_PARTICIPANT_TEMPLATES.findIndex((b) => b.id === botB.id)
+                    );
+                    const aStart =
+                      generateBotArmy(round, botAIdx).length + (round >= 10 && botA.botTower ? 1 : 0);
+                    const bStart =
+                      generateBotArmy(round, botBIdx).length + (round >= 10 && botB.botTower ? 1 : 0);
+                    botDuel = {
+                      id: 'bot_duel',
+                      round,
+                      kind: 'pvp_bot',
+                      aId: botA.id,
+                      aName: botA.name,
+                      bId: botB.id,
+                      bName: bIsMirror ? `${botB.name.replace('Bot ', '')}*` : botB.name,
+                      bIsMirror,
+                      aStartUnits: aStart,
+                      bStartUnits: bStart,
+                      aAliveUnits: aStart,
+                      bAliveUnits: bStart,
+                      aHp: botA.hp,
+                      bHp: botB.hp,
+                      aMaxHp: botA.maxHp,
+                      bMaxHp: botB.maxHp,
+                      aHpDelta: 0,
+                      bHpDelta: 0,
+                      damageDealt: 0,
+                      status: 'prep',
+                      winnerId: null,
+                      tick: 0,
+                    };
+                  }
+                }
+              }
+
+              const eliminatedParticipants = rankedParticipants.filter((p) => p.eliminated);
+              const activeInspectedMatchup =
+                inspectedMatchupKey === 'player_duel'
+                  ? playerDuel
+                  : inspectedMatchupKey === 'bot_duel'
+                    ? botDuel
+                    : null;
+              const activeInspectedElim =
+                inspectedMatchupKey?.startsWith('elim_')
+                  ? eliminatedParticipants.find(
+                      (p) => `elim_${p.id}` === inspectedMatchupKey
+                    ) ?? null
+                  : null;
+              const activeInspectedSoloPve =
+                inspectedMatchupKey?.startsWith('pve_bot_')
+                  ? participants.find(
+                      (p) => `pve_bot_${p.id}` === inspectedMatchupKey
+                    ) ?? null
+                  : null;
+
+              const renderStatusTag = (
+                participant: ParticipantState | null,
+                matchup: LiveMatchupInfo,
+                sideId: string,
+                isMirrorSide = false,
+                isCreepSide = false
+              ) => {
+                if (participant?.eliminated) {
+                  const rnk = rankById.get(participant.id);
+                  return (
+                    <span className="px-1 py-[1px] rounded bg-stone-800/95 border border-stone-500/70 text-[6.5px] font-black text-stone-300 leading-none shrink-0">
+                      KO{rnk ? ` #${rnk}` : ''}
+                    </span>
+                  );
+                }
+                if (matchup.status === 'finished' && matchup.winnerId) {
+                  const isWin = matchup.winnerId === sideId && !isMirrorSide;
+                  if (isCreepSide) {
+                    const creepLost = matchup.winnerId === playerEntry.id;
+                    return (
+                      <span
+                        className={`px-1 py-[1px] rounded text-[6.5px] font-black leading-none shrink-0 ${
+                          creepLost
+                            ? 'bg-stone-800/90 text-stone-300 border border-stone-500/60'
+                            : 'bg-rose-900/90 text-rose-200 border border-rose-400/70'
+                        }`}
+                      >
+                        {creepLost ? 'KO' : language === 'en' ? 'WIN' : 'MNG'}
+                      </span>
+                    );
+                  }
+                  if (isMirrorSide) {
+                    return (
+                      <span className="px-1 py-[1px] rounded bg-violet-950/90 border border-violet-400/60 text-[6.5px] font-black text-violet-200 leading-none shrink-0">
+                        {matchup.winnerId === sideId ? (language === 'en' ? 'WIN' : 'MNG') : 'KO'}
+                      </span>
+                    );
+                  }
+                  return (
+                    <span
+                      className={`px-1 py-[1px] rounded text-[6.5px] font-black leading-none shrink-0 ${
+                        isWin
+                          ? 'bg-emerald-900/90 text-emerald-200 border border-emerald-400/75'
+                          : 'bg-rose-900/90 text-rose-200 border border-rose-400/70'
+                      }`}
+                    >
+                      {isWin ? (language === 'en' ? 'WIN' : 'MNG') : 'KO'}
+                    </span>
+                  );
+                }
+                if (matchup.status === 'fighting') {
+                  const unitsLeft = sideId === matchup.aId && !isMirrorSide ? matchup.aAliveUnits : matchup.bAliveUnits;
+                  return (
+                    <span className="px-1 py-[1px] rounded bg-amber-950/90 border border-amber-400/60 text-[6.5px] font-black text-amber-200 leading-none tabular-nums shrink-0">
+                      {unitsLeft}u
+                    </span>
+                  );
+                }
+                const rnk = participant ? rankById.get(participant.id) : null;
+                return rnk ? (
+                  <span className="text-[7px] font-black text-amber-200/80 leading-none tabular-nums shrink-0">
+                    #{rnk}
+                  </span>
+                ) : null;
+              };
+
+              const renderMatchupRow = (
+                matchup: LiveMatchupInfo,
+                side: 'a' | 'b',
+                matchKey: string
+              ) => {
+                const isSideA = side === 'a';
+                const id = isSideA ? matchup.aId : matchup.bId;
+                const isMirror = !isSideA && Boolean(matchup.bIsMirror);
+                const isCreep = !isSideA && Boolean(matchup.bIsCreep);
+                const p = !isCreep ? participants.find((item) => item.id === id) ?? null : null;
+                const hp = isSideA ? matchup.aHp : matchup.bHp;
+                const maxHp = Math.max(1, isSideA ? matchup.aMaxHp : matchup.bMaxHp);
+                const hpPct = Math.max(0, Math.min(100, Math.round((hp / maxHp) * 100)));
+                const displayName = isCreep
+                  ? matchup.bName
+                  : isMirror
+                    ? matchup.bName
+                    : p
+                      ? shortParticipantName(p)
+                      : matchup.bName.replace('Bot ', '');
+                const isElim = Boolean(p?.eliminated);
+                const isSelectedRow = inspectedMatchupKey === matchKey;
+                const barTone = isElim
+                  ? 'bg-stone-500'
+                  : p?.isPlayer
+                    ? 'bg-emerald-400'
+                    : isCreep
+                      ? 'bg-amber-400'
+                      : isMirror
+                        ? 'bg-violet-400'
+                        : 'bg-rose-400';
+
                 return (
-                  <div
-                    key={p.id}
-                    className={`rounded-lg border px-1.5 py-1 flex items-center gap-1 min-w-0 shadow-md ${
-                      p.eliminated
-                        ? 'bg-stone-900/65 border-stone-600/50 opacity-60 text-stone-300'
-                        : isOpp
-                          ? 'bg-rose-950/84 border-rose-400/80 text-rose-100'
-                          : p.isPlayer
-                            ? 'bg-emerald-950/84 border-emerald-400/80 text-emerald-100'
-                            : 'bg-[#1a1510]/80 border-[#c8a97e]/40 text-[#f3e8d5]'
-                    }`}
+                  <button
+                    key={`${matchKey}-${side}-${id}`}
+                    type="button"
+                    onClick={() =>
+                      setInspectedMatchupKey((prev) => (prev === matchKey ? null : matchKey))
+                    }
+                    className={`w-full text-left rounded-md px-1 py-[3px] flex items-center gap-1 min-w-0 transition-colors cursor-pointer ${
+                      isSelectedRow
+                        ? 'bg-amber-400/20 ring-1 ring-amber-300/80'
+                        : 'hover:bg-white/10'
+                    } ${isElim ? 'opacity-65' : ''}`}
                   >
-                    <ParticipantVectorAvatar
-                      heroId={p.avatarHero}
-                      accentHex={p.accentHex}
-                      isPlayer={p.isPlayer}
-                      eliminated={p.eliminated}
-                      size={18}
-                    />
+                    {p ? (
+                      <ParticipantVectorAvatar
+                        heroId={p.avatarHero}
+                        accentHex={p.accentHex}
+                        isPlayer={p.isPlayer}
+                        eliminated={p.eliminated}
+                        size={16}
+                      />
+                    ) : (
+                      <span className="w-4 h-4 rounded-full bg-rose-950/90 border border-amber-400/70 flex items-center justify-center text-[8px] font-black text-amber-300 shrink-0">
+                        ⚔
+                      </span>
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-0.5 leading-none">
-                        <span className="text-[8px] lg:text-[9.5px] font-extrabold truncate">
-                          {p.isPlayer ? mc.you : p.name.replace('Bot ', '')}
+                        <span className="text-[7.5px] lg:text-[9px] font-extrabold truncate">
+                          {displayName}
                         </span>
-                        <span className="text-[8px] lg:text-[9.5px] font-black tabular-nums">
-                          {p.eliminated ? 'KO' : p.hp}
-                        </span>
+                        {renderStatusTag(p, matchup, id, isMirror, isCreep)}
                       </div>
-                      <div className="h-[3px] w-full bg-black/45 rounded-full overflow-hidden mt-[3px]">
-                        <div
-                          className={`h-full transition-[width] duration-200 ${p.isPlayer ? 'bg-emerald-400' : 'bg-rose-400'}`}
-                          style={{ width: `${hpPct}%` }}
-                        />
+                      <div className="flex items-center gap-1 mt-[2px]">
+                        <div className="h-[3px] flex-1 bg-black/50 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full transition-[width] duration-200 ${barTone}`}
+                            style={{ width: `${hpPct}%` }}
+                          />
+                        </div>
+                        <span className="text-[7px] lg:text-[8px] font-black tabular-nums leading-none shrink-0">
+                          {isElim ? '0' : isCreep ? `${hpPct}%` : hp}
+                        </span>
                       </div>
                     </div>
-                  </div>
+                  </button>
                 );
-              })}
-            </div>
+              };
+
+              return (
+                <div
+                  ref={matchupRailRef}
+                  data-mc-hud-block="1"
+                  data-mc-matchup-rail="1"
+                  className="pointer-events-auto relative shrink-0 w-[96px] sm:w-[116px] lg:w-[136px] flex flex-col gap-1"
+                >
+                  {/* Duel 1: Player's Active Matchup */}
+                  <div
+                    className={`rounded-lg border p-1 shadow-md ${
+                      phase === 'BATTLE'
+                        ? 'bg-[#10241f]/90 border-amber-400/85'
+                        : 'bg-[#10221d]/85 border-emerald-400/70'
+                    } text-[#f7f0e2]`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setInspectedMatchupKey((prev) =>
+                          prev === 'player_duel' ? null : 'player_duel'
+                        )
+                      }
+                      className="w-full flex items-center justify-between gap-1 px-0.5 pb-[2px] mb-[2px] border-b border-emerald-300/25 cursor-pointer"
+                    >
+                      <span className="text-[7px] lg:text-[8px] font-black text-amber-300 truncate leading-none">
+                        ⚔ {shortParticipantName(playerEntry)} vs{' '}
+                        {playerDuel.bIsCreep
+                          ? playerDuel.bName
+                          : playerDuel.bName.replace('Bot ', '')}
+                      </span>
+                      <span
+                        className={`text-[6px] font-black uppercase px-1 py-[0.5px] rounded leading-none shrink-0 ${
+                          playerDuel.status === 'fighting'
+                            ? 'bg-amber-500/25 text-amber-200 animate-pulse'
+                            : playerDuel.status === 'finished'
+                              ? playerDuel.winnerId === playerEntry.id
+                                ? 'bg-emerald-500/25 text-emerald-200'
+                                : 'bg-rose-500/25 text-rose-200'
+                              : 'bg-emerald-500/20 text-emerald-200'
+                        }`}
+                      >
+                        {playerDuel.status === 'fighting'
+                          ? 'LIVE'
+                          : playerDuel.status === 'finished'
+                            ? playerDuel.winnerId === playerEntry.id
+                              ? language === 'en'
+                                ? 'WIN'
+                                : 'MNG'
+                              : 'KO'
+                            : 'YOU'}
+                      </span>
+                    </button>
+                    <div className="flex flex-col gap-[2px]">
+                      {renderMatchupRow(playerDuel, 'a', 'player_duel')}
+                      {renderMatchupRow(playerDuel, 'b', 'player_duel')}
+                    </div>
+                  </div>
+
+                  {/* Duel 2: Bot vs Bot Active Matchup (PvP rounds with >= 3 alive) */}
+                  {botDuel && (
+                    <div className="rounded-lg border border-[#c8a97e]/50 bg-[#1a1510]/86 p-1 text-[#f3e8d5] shadow-md">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setInspectedMatchupKey((prev) =>
+                            prev === 'bot_duel' ? null : 'bot_duel'
+                          )
+                        }
+                        className="w-full flex items-center justify-between gap-1 px-0.5 pb-[2px] mb-[2px] border-b border-[#c8a97e]/25 cursor-pointer"
+                      >
+                        <span className="text-[7px] lg:text-[8px] font-black text-[#e6cfab] truncate leading-none">
+                          ⚔ {botDuel.aName.replace('Bot ', '')} vs{' '}
+                          {botDuel.bName.replace('Bot ', '')}
+                        </span>
+                        <span
+                          className={`text-[6px] font-black uppercase px-1 py-[0.5px] rounded leading-none shrink-0 ${
+                            botDuel.status === 'fighting'
+                              ? 'bg-amber-500/25 text-amber-200 animate-pulse'
+                              : botDuel.status === 'finished'
+                                ? 'bg-sky-500/25 text-sky-200'
+                                : 'bg-stone-500/25 text-stone-300'
+                          }`}
+                        >
+                          {botDuel.status === 'fighting'
+                            ? 'LIVE'
+                            : botDuel.status === 'finished'
+                              ? language === 'en'
+                                ? 'DONE'
+                                : 'SELESAI'
+                              : 'AI'}
+                        </span>
+                      </button>
+                      <div className="flex flex-col gap-[2px]">
+                        {renderMatchupRow(botDuel, 'a', 'bot_duel')}
+                        {renderMatchupRow(botDuel, 'b', 'bot_duel')}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Other Alive Bots during PvE Creep Rounds */}
+                  {creepKind &&
+                    participants
+                      .filter((p) => !p.isPlayer && !p.eliminated && p.hp > 0)
+                      .map((p) => {
+                        const hpPct = Math.max(0, Math.min(100, Math.round((p.hp / p.maxHp) * 100)));
+                        const rowKey = `pve_bot_${p.id}`;
+                        const rnk = rankById.get(p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() =>
+                              setInspectedMatchupKey((prev) => (prev === rowKey ? null : rowKey))
+                            }
+                            className={`w-full text-left rounded-lg border px-1.5 py-1 flex items-center gap-1 min-w-0 shadow-md cursor-pointer ${
+                              inspectedMatchupKey === rowKey
+                                ? 'bg-[#2a2117]/92 border-amber-400/80 text-amber-100'
+                                : 'bg-[#1a1510]/80 border-[#c8a97e]/40 text-[#f3e8d5] hover:bg-[#261e16]/85'
+                            }`}
+                          >
+                            <ParticipantVectorAvatar
+                              heroId={p.avatarHero}
+                              accentHex={p.accentHex}
+                              isPlayer={false}
+                              eliminated={false}
+                              size={16}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-0.5 leading-none">
+                                <span className="text-[7.5px] lg:text-[9px] font-extrabold truncate">
+                                  {shortParticipantName(p)}
+                                </span>
+                                <span className="text-[6.5px] font-black text-amber-300/90 leading-none shrink-0">
+                                  PvE{rnk ? ` #${rnk}` : ''}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1 mt-[2px]">
+                                <div className="h-[3px] flex-1 bg-black/50 rounded-full overflow-hidden">
+                                  <div
+                                    className="h-full bg-rose-400 transition-[width] duration-200"
+                                    style={{ width: `${hpPct}%` }}
+                                  />
+                                </div>
+                                <span className="text-[7px] font-black tabular-nums leading-none shrink-0">
+                                  {p.hp}
+                                </span>
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+
+                  {/* Eliminated Participants (ordered by rank / KO order) */}
+                  {eliminatedParticipants.length > 0 && (
+                    <div className="flex flex-col gap-0.5">
+                      {eliminatedParticipants.map((p) => {
+                        const rnk = rankById.get(p.id) ?? 4;
+                        const rowKey = `elim_${p.id}`;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() =>
+                              setInspectedMatchupKey((prev) => (prev === rowKey ? null : rowKey))
+                            }
+                            className={`w-full text-left rounded-lg border px-1.5 py-0.5 flex items-center gap-1 min-w-0 shadow-sm opacity-70 cursor-pointer ${
+                              inspectedMatchupKey === rowKey
+                                ? 'bg-stone-800/90 border-amber-400/70 text-stone-100'
+                                : 'bg-stone-900/75 border-stone-600/55 text-stone-300 hover:bg-stone-800/80'
+                            }`}
+                          >
+                            <ParticipantVectorAvatar
+                              heroId={p.avatarHero}
+                              accentHex={p.accentHex}
+                              isPlayer={p.isPlayer}
+                              eliminated={true}
+                              size={15}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-0.5 leading-none">
+                                <span className="text-[7.5px] font-bold truncate">
+                                  {shortParticipantName(p)}
+                                </span>
+                                <span className="text-[6.5px] font-black text-rose-300 leading-none shrink-0">
+                                  #{rnk} KO R{p.eliminatedRound ?? round}
+                                </span>
+                              </div>
+                              <div className="h-[2.5px] w-full bg-black/50 rounded-full overflow-hidden mt-[2px]">
+                                <div className="h-full bg-stone-600 w-0" />
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Click-to-open Compact Matchup Summary Popover */}
+                  {(activeInspectedMatchup || activeInspectedElim || activeInspectedSoloPve) && (
+                    <div
+                      data-mc-hud-block="1"
+                      className="pointer-events-auto absolute right-full mr-1.5 top-0 z-40 w-[186px] sm:w-[214px] max-w-[calc(100vw-112px)] rounded-xl bg-[#19140f]/95 border border-[#c8a97e]/80 p-2 text-[#f7f0e2] shadow-2xl space-y-1.5"
+                    >
+                      {activeInspectedMatchup && (() => {
+                        const m = activeInspectedMatchup;
+                        const aP = participants.find((item) => item.id === m.aId) ?? null;
+                        const bP = !m.bIsCreep
+                          ? participants.find((item) => item.id === m.bId) ?? null
+                          : null;
+                        const statusText =
+                          m.status === 'fighting'
+                            ? language === 'en'
+                              ? `Battling · Tick ${m.tick}`
+                              : `Bertarung · Tick ${m.tick}`
+                            : m.status === 'finished'
+                              ? language === 'en'
+                                ? `Finished · ${(m.winnerId === m.aId ? m.aName : m.bName).replace('Bot ', '')} Won`
+                                : `Selesai · ${(m.winnerId === m.aId ? m.aName : m.bName).replace('Bot ', '')} Menang`
+                              : language === 'en'
+                                ? `Round ${m.round} Prep`
+                                : `Persiapan Ronde ${m.round}`;
+
+                        const renderSideBox = (side: 'a' | 'b') => {
+                          const isA = side === 'a';
+                          const sId = isA ? m.aId : m.bId;
+                          const sName = (isA ? m.aName : m.bName).replace('Bot ', '');
+                          const startU = isA ? m.aStartUnits : m.bStartUnits;
+                          const aliveU = isA ? m.aAliveUnits : m.bAliveUnits;
+                          const hp = isA ? m.aHp : m.bHp;
+                          const maxHp = Math.max(1, isA ? m.aMaxHp : m.bMaxHp);
+                          const hpDelta = isA ? m.aHpDelta : m.bHpDelta;
+                          const pObj = isA ? aP : bP;
+                          const isMir = !isA && Boolean(m.bIsMirror);
+                          const isCreepSide = !isA && Boolean(m.bIsCreep);
+                          const isWin = m.status === 'finished' && m.winnerId === sId && !isMir;
+                          const isLoss = m.status === 'finished' && m.winnerId !== null && m.winnerId !== sId;
+
+                          const sideState = pObj?.eliminated
+                            ? `${language === 'en' ? 'Elim' : 'Eliminasi'} #${rankById.get(pObj.id) ?? 4}`
+                            : m.status === 'fighting'
+                              ? language === 'en'
+                                ? 'Fighting'
+                                : 'Duel'
+                              : isWin
+                                ? language === 'en'
+                                  ? 'Winner'
+                                  : 'Menang'
+                                : isLoss
+                                  ? language === 'en'
+                                    ? 'Defeated'
+                                    : 'Kalah'
+                                  : isMir
+                                    ? language === 'en'
+                                      ? 'Mirror'
+                                      : 'Bayangan'
+                                    : language === 'en'
+                                      ? 'Ready'
+                                      : 'Siap';
+
+                          const deltaLabel =
+                            hpDelta < 0
+                              ? `${hpDelta} HP`
+                              : isWin && m.damageDealt > 0
+                                ? `+${m.damageDealt} DMG`
+                                : '0 HP';
+
+                          return (
+                            <div
+                              className={`rounded-lg border p-1.5 space-y-0.5 ${
+                                isWin
+                                  ? 'bg-emerald-950/55 border-emerald-400/60'
+                                  : isLoss
+                                    ? 'bg-rose-950/55 border-rose-400/55'
+                                    : 'bg-[#261f18]/85 border-[#c8a97e]/35'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-[9px] font-extrabold truncate">
+                                  {sName}
+                                </span>
+                                <span
+                                  className={`text-[7.5px] font-black shrink-0 ${
+                                    isWin
+                                      ? 'text-emerald-300'
+                                      : isLoss
+                                        ? 'text-rose-300'
+                                        : 'text-amber-300'
+                                  }`}
+                                >
+                                  {sideState}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between text-[8px] text-[#ded0b9] tabular-nums">
+                                <span>{language === 'en' ? 'Units' : 'Sisa Unit'}</span>
+                                <strong className="text-[#f7f0e2]">
+                                  {aliveU}/{startU}
+                                </strong>
+                              </div>
+                              <div className="flex items-center justify-between text-[8px] text-[#ded0b9] tabular-nums">
+                                <span>{isWin ? 'Damage' : 'Delta HP'}</span>
+                                <strong
+                                  className={
+                                    hpDelta < 0
+                                      ? 'text-rose-300'
+                                      : isWin && m.damageDealt > 0
+                                        ? 'text-emerald-300'
+                                        : 'text-[#f7f0e2]'
+                                  }
+                                >
+                                  {deltaLabel}
+                                </strong>
+                              </div>
+                              <div className="flex items-center justify-between text-[8px] text-[#ded0b9] tabular-nums">
+                                <span>HP</span>
+                                <strong className="text-[#f7f0e2]">
+                                  {isCreepSide
+                                    ? `${Math.max(0, Math.round((hp / maxHp) * 100))}%`
+                                    : `${hp}/${maxHp}`}
+                                </strong>
+                              </div>
+                            </div>
+                          );
+                        };
+
+                        return (
+                          <>
+                            <div className="flex items-center justify-between gap-1 border-b border-[#c8a97e]/30 pb-1">
+                              <div className="min-w-0">
+                                <p className="text-[9.5px] font-black text-amber-300 truncate leading-tight">
+                                  ⚔ {m.aName.replace('Bot ', '')} vs {m.bName.replace('Bot ', '')}
+                                </p>
+                                <p className="text-[7.5px] font-bold text-[#d8c7ad] leading-tight">
+                                  R{m.round} · {statusText}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setInspectedMatchupKey(null)}
+                                className="text-xs font-bold text-[#d8c7ad] hover:text-white cursor-pointer leading-none px-0.5 shrink-0"
+                                aria-label={language === 'en' ? 'Close matchup' : 'Tutup matchup'}
+                              >
+                                ×
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-2 gap-1">
+                              {renderSideBox('a')}
+                              {renderSideBox('b')}
+                            </div>
+                          </>
+                        );
+                      })()}
+
+                      {(activeInspectedElim || activeInspectedSoloPve) && (() => {
+                        const targetP = (activeInspectedElim ?? activeInspectedSoloPve)!;
+                        const rnk = rankById.get(targetP.id) ?? 4;
+                        return (
+                          <>
+                            <div className="flex items-center justify-between gap-1 border-b border-[#c8a97e]/30 pb-1">
+                              <p className="text-[9.5px] font-black text-amber-300 truncate">
+                                {targetP.isPlayer ? mc.you : targetP.name} · #{rnk}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setInspectedMatchupKey(null)}
+                                className="text-xs font-bold text-[#d8c7ad] hover:text-white cursor-pointer leading-none px-0.5 shrink-0"
+                              >
+                                ×
+                              </button>
+                            </div>
+                            <div className="space-y-0.5 text-[8px] text-[#ded0b9] tabular-nums">
+                              <div className="flex justify-between">
+                                <span>Status</span>
+                                <strong className={targetP.eliminated ? 'text-rose-300' : 'text-amber-300'}>
+                                  {targetP.eliminated
+                                    ? `KO R${targetP.eliminatedRound ?? round} (#${rnk})`
+                                    : `PvE R${round}`}
+                                </strong>
+                              </div>
+                              <div className="flex justify-between">
+                                <span>HP</span>
+                                <strong className="text-[#f7f0e2]">
+                                  {targetP.hp}/{targetP.maxHp}
+                                </strong>
+                              </div>
+                              <div className="flex justify-between">
+                                <span>{language === 'en' ? 'Record' : 'Rekor'}</span>
+                                <strong className="text-[#f7f0e2]">
+                                  {targetP.wins}W - {targetP.losses}L
+                                </strong>
+                              </div>
+                            </div>
+                          </>
+                        );
+                      })()}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Right-Edge Hero Inspector (appears only on right edge when hero is tapped) */}
             {isHeroInspectorVisible && selectedUnit && (() => {

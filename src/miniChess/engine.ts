@@ -69,6 +69,16 @@ export function createUnitUid(prefix = 'u'): string {
   return `${prefix}_${Date.now().toString(36)}_${uidSeq}`;
 }
 
+export function createSeededRng(seed: number): () => number {
+  let state = (seed >>> 0) || 1;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export function getHeroFactions(hero: HeroDef): FactionId[] {
   return hero.extraFaction ? [hero.faction, hero.extraFaction] : [hero.faction];
 }
@@ -1157,6 +1167,80 @@ export function generateBotArmy(
   return army;
 }
 
+export function createBotVsBotBattleUnits(
+  round: number,
+  botAIndex: number,
+  botBIndex: number,
+  botATower?: SummonedTower,
+  botBTower?: SummonedTower
+): BattleUnit[] {
+  const botScaling: TeamPermanentBuffs = {
+    hpPct: Math.max(0, (round - 2) * 0.04),
+    atkPct: Math.max(0, (round - 2) * 0.03),
+    flatShield: 0,
+  };
+  const armyA = generateBotArmy(round, Math.max(0, botAIndex)).map((u) => ({
+    uid: `simA_${u.uid}`,
+    heroId: u.heroId,
+    star: u.star,
+    row: BOARD_ROWS - 1 - u.row,
+    col: BOARD_COLS - 1 - u.col,
+  }));
+  const armyB = generateBotArmy(round, Math.max(0, botBIndex)).map((u) => ({
+    uid: `simB_${u.uid}`,
+    heroId: u.heroId,
+    star: u.star,
+    row: u.row,
+    col: u.col,
+  }));
+  const towersA: SummonedTower[] =
+    round >= 10 && botATower
+      ? [
+          {
+            ...botATower,
+            id: `simA_${botATower.id}`,
+            row: BOARD_ROWS - 1 - botATower.row,
+            col: BOARD_COLS - 1 - botATower.col,
+          },
+        ]
+      : [];
+  const towersB: SummonedTower[] =
+    round >= 10 && botBTower
+      ? [
+          {
+            ...botBTower,
+            id: `simB_${botBTower.id}`,
+          },
+        ]
+      : [];
+
+  const unitsA = createBattleUnitsFromTeam(
+    armyA,
+    'player',
+    botScaling,
+    undefined,
+    towersA
+  );
+  const unitsB = createBattleUnitsFromTeam(
+    armyB,
+    'bot',
+    botScaling,
+    undefined,
+    towersB
+  );
+  return [...unitsA, ...unitsB];
+}
+
+export function computeBattleDamageFromUnits(
+  finalUnits: BattleUnit[],
+  winnerTeam: UnitTeam
+): number {
+  const survivingValue = finalUnits
+    .filter((u) => u.team === winnerTeam && u.currentHp > 0 && !u.isSummonedMinion)
+    .reduce((sum, u) => sum + (HERO_BY_ID[u.heroId]?.cost ?? 1) * u.star, 0);
+  return Math.max(3, survivingValue);
+}
+
 export function generateCreepWave(
   kind: CreepRoundKind,
   round: number,
@@ -1486,7 +1570,8 @@ function findNextStepToward(
 export function stepBattleTick(
   prevUnits: BattleUnit[],
   tickNum: number,
-  language: Language
+  language: Language,
+  rng: () => number = Math.random
 ): {
   units: BattleUnit[];
   popups: FloatingCombatPopup[];
@@ -1505,7 +1590,7 @@ export function stepBattleTick(
 
   const applyDamage = (target: BattleUnit, rawDmg: number, isCrit: boolean, isSkill: boolean) => {
     if (target.currentHp <= 0) return 0;
-    if (!isSkill && Math.random() < target.dodgeChance) {
+    if (!isSkill && rng() < target.dodgeChance) {
       popups.push({
         id: `pop_${tickNum}_${createUnitUid('d')}`,
         row: target.row,
@@ -1687,7 +1772,7 @@ export function stepBattleTick(
         applyDamage(target, skillDmg, isCritSkill, true);
       }
     } else {
-      const isCrit = Math.random() < unit.critChance;
+      const isCrit = rng() < unit.critChance;
       const dmg = unit.atk * (isCrit ? 1.55 : 1);
       const dealt = applyDamage(target, dmg, isCrit, false);
       sfxEvents.push('hit');
